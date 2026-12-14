@@ -1,0 +1,42 @@
+{
+  "name": "StarfallCommand",
+  "servePort": 34872,
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": {
+        "$path": "src/ReplicatedStorage/Shared"
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "StarfallServer": {
+        "$path": "src/ServerScriptService"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "StarfallClient": {
+          "$path": "src/StarterPlayerScripts"
+        }
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Ambient": [0.12, 0.16, 0.22],
+        "Brightness": 2,
+        "ClockTime": 17,
+        "GlobalShadows": true
+      }
+    },
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": {
+        "StreamingEnabled": true
+      }
+    }
+  }
+}

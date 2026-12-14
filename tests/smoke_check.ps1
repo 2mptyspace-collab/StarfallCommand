@@ -1,0 +1,455 @@
+﻿$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+$required = @(
+    "default.project.json",
+    "build-place.ps1",
+    "AGENTS.md",
+    "DEVLOG.md",
+    "README.md",
+    "2D_ASSET_REQUEST_LIST.md",
+    "src\ReplicatedStorage\Shared\AssetCatalog.luau",
+    "src\ReplicatedStorage\Shared\AssetRegistry.luau",
+    "src\ReplicatedStorage\Shared\EntityVisuals.luau",
+    "src\ReplicatedStorage\Shared\Localization.luau",
+    "src\ReplicatedStorage\Shared\FactionRegistry.luau",
+    "src\ReplicatedStorage\Shared\Combat.luau",
+    "src\ReplicatedStorage\Shared\GameRules.luau",
+    "src\ReplicatedStorage\Shared\WaitingRoom.luau",
+    "src\ReplicatedStorage\Shared\CommandSystem.luau",
+    "src\ReplicatedStorage\Shared\MapRegistry.luau",
+    "src\ReplicatedStorage\Shared\MapRenderer.luau",
+    "src\ReplicatedStorage\Shared\Maps\LostCanyon.luau",
+    "src\ReplicatedStorage\Shared\Maps\FastInfinite.luau",
+    "src\ReplicatedStorage\Shared\Maps\Plains2v2.luau",
+    "src\ServerScriptService\Main.server.luau",
+    "src\ServerScriptService\PasswordCrypto.luau",
+    "src\ServerScriptService\RoomManager.luau",
+    "src\ServerScriptService\ServerRole.luau",
+    "tests\RoomManager_harness.luau",
+    "tests\Stage4_harness.luau",
+    "tests\Stage5_harness.luau",
+    "tests\Stage6_harness.luau",
+    "src\ReplicatedStorage\Shared\TerraEconomy.luau",
+    "src\ReplicatedStorage\Shared\TerraUnits.luau",
+    "src\ReplicatedStorage\Shared\UnitPathSystem.luau",
+    "src\StarterPlayerScripts\UITheme.luau",
+    "src\StarterPlayerScripts\Main.client.luau",
+    "tests\Stage7_harness.luau",
+    "src\ReplicatedStorage\Shared\MatchOutcomes.luau",
+    "tests\Stage8_harness.luau",
+    "src\ReplicatedStorage\Shared\Synchronization.luau",
+    "tests\Stage9_harness.luau",
+    "src\ServerScriptService\AdminAllowlist.luau",
+    "src\ServerScriptService\MapAdminService.luau",
+    "tests\Stage10_harness.luau"
+)
+
+foreach ($relative in $required) {
+    if (-not (Test-Path (Join-Path $root $relative))) {
+        throw "Missing required file: $relative"
+    }
+}
+
+$place = Join-Path $root "StarfallCommand.rbxlx"
+if (-not (Test-Path $place)) {
+    throw "Place file missing"
+}
+
+$text = Get-Content $place -Raw -Encoding UTF8
+if (-not $text.StartsWith("<roblox")) {
+    throw "Place output is not Roblox XML"
+}
+$null = [xml]$text
+foreach ($packagedName in @("AssetCatalog", "AssetRegistry", "EntityVisuals", "Localization", "PasswordCrypto", "UITheme", "GameRules", "LostCanyon", "FastInfinite", "Plains2v2", "MapRegistry", "MapRenderer", "TerraEconomy", "TerraUnits", "UnitPathSystem", "Synchronization")) {
+    if (-not $text.Contains($packagedName)) {
+        throw "Place XML is missing packaged source: $packagedName"
+    }
+}
+if (([regex]::Matches($text, '<string name="Name">Main</string>')).Count -lt 2) {
+    throw "Place XML is missing the server and client scripts"
+}
+
+$server = Get-Content (Join-Path $root "src\ServerScriptService\Main.server.luau") -Raw -Encoding UTF8
+$client = Get-Content (Join-Path $root "src\StarterPlayerScripts\Main.client.luau") -Raw -Encoding UTF8
+$roomManager = Get-Content (Join-Path $root "src\ServerScriptService\RoomManager.luau") -Raw -Encoding UTF8
+$passwordCrypto = Get-Content (Join-Path $root "src\ServerScriptService\PasswordCrypto.luau") -Raw -Encoding UTF8
+$localization = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\Localization.luau") -Raw -Encoding UTF8
+$serverRole = Get-Content (Join-Path $root "src\ServerScriptService\ServerRole.luau") -Raw -Encoding UTF8
+$roomHarness = Get-Content (Join-Path $root "tests\RoomManager_harness.luau") -Raw -Encoding UTF8
+$rules = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\GameRules.luau") -Raw -Encoding UTF8
+$waitingRoom = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\WaitingRoom.luau") -Raw -Encoding UTF8
+$commandSystem = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\CommandSystem.luau") -Raw -Encoding UTF8
+$stage4Harness = Get-Content (Join-Path $root "tests\Stage4_harness.luau") -Raw -Encoding UTF8
+$mapRegistry = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\MapRegistry.luau") -Raw -Encoding UTF8
+$mapRenderer = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\MapRenderer.luau") -Raw -Encoding UTF8
+$plains = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\Maps\Plains2v2.luau") -Raw -Encoding UTF8
+$stage5Harness = Get-Content (Join-Path $root "tests\Stage5_harness.luau") -Raw -Encoding UTF8
+$terraEconomy = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\TerraEconomy.luau") -Raw -Encoding UTF8
+$stage6Harness = Get-Content (Join-Path $root "tests\Stage6_harness.luau") -Raw -Encoding UTF8
+$terraUnits = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\TerraUnits.luau") -Raw -Encoding UTF8
+$unitPathSystem = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\UnitPathSystem.luau") -Raw -Encoding UTF8
+$stage7Harness = Get-Content (Join-Path $root "tests\Stage7_harness.luau") -Raw -Encoding UTF8
+$combat = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\Combat.luau") -Raw -Encoding UTF8
+$matchOutcomes = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\MatchOutcomes.luau") -Raw -Encoding UTF8
+$stage8Harness = Get-Content (Join-Path $root "tests\Stage8_harness.luau") -Raw -Encoding UTF8
+$synchronization = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\Synchronization.luau") -Raw -Encoding UTF8
+$stage9Harness = Get-Content (Join-Path $root "tests\Stage9_harness.luau") -Raw -Encoding UTF8
+$adminAllowlist = Get-Content (Join-Path $root "src\ServerScriptService\AdminAllowlist.luau") -Raw -Encoding UTF8
+$mapAdminService = Get-Content (Join-Path $root "src\ServerScriptService\MapAdminService.luau") -Raw -Encoding UTF8
+$stage10Harness = Get-Content (Join-Path $root "tests\Stage10_harness.luau") -Raw -Encoding UTF8
+$assetCatalog = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\AssetCatalog.luau") -Raw -Encoding UTF8
+$uiTheme = Get-Content (Join-Path $root "src\StarterPlayerScripts\UITheme.luau") -Raw -Encoding UTF8
+$entityVisuals = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\EntityVisuals.luau") -Raw -Encoding UTF8
+$assetRequestDoc = Get-Content (Join-Path $root "2D_ASSET_REQUEST_LIST.md") -Raw -Encoding UTF8
+$checks = @(
+    @{Source = $client; Needle = "TextChatService"; Name = "TextChatService lobby chat"},
+    @{Source = $client; Needle = "generalChannel:SendAsync"; Name = "safe TextChatService SendAsync usage"},
+    @{Source = $client; Needle = "LobbyRefresh"; Name = "lobby refresh control"},
+    @{Source = $client; Needle = 't("lobby.roomsHeader")'; Name = "game room lobby section"},
+    @{Source = $client; Needle = 't("lobby.socialHeader")'; Name = "friends and players section"},
+    @{Source = $client; Needle = "LobbyChat"; Name = "lobby chat section"},
+    @{Source = $client; Needle = "ViewportSize"; Name = "responsive viewport layout"},
+    @{Source = $client; Needle = 't("create.title")'; Name = "create-room UI callback"},
+    @{Source = $client; Needle = 't("lobby.joinRoom")'; Name = "join-room UI callback"},
+    @{Source = $client; Needle = 't("password.title")'; Name = "password prompt"},
+    @{Source = $client; Needle = 't("lobby.emptyOnly")'; Name = "empty-room filter"},
+    @{Source = $roomManager; Needle = "MemoryStoreService"; Name = "MemoryStore room authority"},
+    @{Source = $roomManager; Needle = "MemoryStoreService:GetSortedMap("; Name = "valid MemoryStoreSortedMap API"},
+    @{Source = $roomManager; Needle = "MemoryStoreService:GetHashMap("; Name = "valid MemoryStoreHashMap API"},
+    @{Source = $roomManager; Needle = "self.publicMap:SetAsync(record.id, copySafeRecord(record), ROOM_TTL, now())"; Name = "MemoryStoreSortedMap expiration before sortKey"},
+    @{Source = $roomManager; Needle = "entry.value"; Name = "MemoryStoreSortedMap lowercase entry.value"},
+    @{Source = $roomHarness; Needle = "GetHashMap"; Name = "MemoryStoreHashMap harness mock"},
+    @{Source = $roomHarness; Needle = "GetSortedMap"; Name = "MemoryStoreSortedMap harness mock"},
+    @{Source = $roomHarness; Needle = "MemoryStoreService has no GetMap method"; Name = "MemoryStoreService GetMap regression harness"},
+    @{Source = $server; Needle = "sendRoomError"; Name = "structured server room error delivery"},
+    @{Source = $server; Needle = 'type = "RoomError"'; Name = "RoomError remote payload type"},
+    @{Source = $client; Needle = "Enum.ZIndexBehavior.Sibling"; Name = "Sibling ZIndexBehavior for modal overlays"},
+    @{Source = $client; Needle = "RoomErrorOverlay"; Name = "dedicated room error popup"},
+    @{Source = $client; Needle = "RoomErrorMessage"; Name = "readable room error popup body"},
+    @{Source = $client; Needle = "CloseRoomError"; Name = "room error popup close control"},
+    @{Source = $client; Needle = "showRoomError"; Name = "client room error display helper"},
+    @{Source = $client; Needle = "roomErrorOverlay.Visible = false"; Name = "room error popup dismiss handler"},
+    @{Source = $passwordCrypto; Needle = "function PasswordCrypto.sha256Hex"; Name = "PasswordCrypto SHA-256 export"},
+    @{Source = $passwordCrypto; Needle = "function PasswordCrypto.hmacSha256Raw"; Name = "PasswordCrypto HMAC-SHA256 export"},
+    @{Source = $passwordCrypto; Needle = "function PasswordCrypto.constantTimeEqual"; Name = "PasswordCrypto constant-time compare"},
+    @{Source = $passwordCrypto; Needle = "function PasswordCrypto.hashPassword"; Name = "PasswordCrypto PBKDF2 hashPassword export"},
+    @{Source = $passwordCrypto; Needle = "function PasswordCrypto.verifyPassword"; Name = "PasswordCrypto PBKDF2 verifyPassword export"},
+    @{Source = $passwordCrypto; Needle = "PasswordCrypto.DEFAULT_ITERATIONS = 1000"; Name = "PasswordCrypto PBKDF2 default iterations"},
+    @{Source = $roomManager; Needle = "PasswordCrypto.hashPassword"; Name = "RoomManager salted PBKDF2 hashing on create"},
+    @{Source = $roomManager; Needle = "PasswordCrypto.verifyPassword"; Name = "RoomManager cross-lobby PBKDF2 verification on join"},
+    @{Source = $roomManager; Needle = "passwordSalt = passwordSalt"; Name = "RoomManager stores per-room salt in server record"},
+    @{Source = $roomManager; Needle = "passwordHash = passwordHash"; Name = "RoomManager stores derived hash in server record"},
+    @{Source = $roomManager; Needle = "self.passwordAttempts"; Name = "RoomManager per-player wrong-password throttling"},
+    @{Source = $roomHarness; Needle = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"; Name = "SHA-256 test vector in RoomManager harness"},
+    @{Source = $roomHarness; Needle = "safe record strips passwordHash"; Name = "copySafeRecord strips passwordHash harness"},
+    @{Source = $roomHarness; Needle = "public room clears stray password"; Name = "public room clears stray password harness"},
+    @{Source = $localization; Needle = 'Localization.DEFAULT_LANGUAGE = "ko"'; Name = "Localization default Korean locale"},
+    @{Source = $localization; Needle = 'en = {'; Name = "Localization English extensibility dictionary"},
+    @{Source = $localization; Needle = 'function Localization.setLanguage'; Name = "Localization runtime language switching"},
+    @{Source = $localization; Needle = '스타폴 커맨드'; Name = "Korean title localization"},
+    @{Source = $localization; Needle = '활성 게임방 목록'; Name = "Korean lobby rooms localization"},
+    @{Source = $localization; Needle = '방 만들기'; Name = "Korean create room localization"},
+    @{Source = $localization; Needle = '출격 대기실'; Name = "Korean waiting room localization"},
+    @{Source = $localization; Needle = '미네랄'; Name = "Korean minerals HUD localization"},
+    @{Source = $localization; Needle = '커맨드 센터'; Name = "Korean Command Center localization"},
+    @{Source = $localization; Needle = '배럭'; Name = "Korean Barracks localization"},
+    @{Source = $localization; Needle = '시즈 탱크'; Name = "Korean Siege Tank localization"},
+    @{Source = $localization; Needle = '비공개 방은 비밀번호를 입력해 주세요.'; Name = "Korean private room password validation"},
+    @{Source = $localization; Needle = 'Arca Civilization'; Name = "locked Arca race entry"},
+    @{Source = $localization; Needle = 'Nekra Legion'; Name = "locked Nekra race entry"},
+    @{Source = $client; Needle = "LanguageToggle"; Name = "Settings language switcher button"},
+    @{Source = $roomManager; Needle = "reservation recovery failed"; Name = "teleport reservation recovery diagnostic"},
+    @{Source = $roomHarness; Needle = "empty cleanup"; Name = "empty room cleanup harness"},
+    @{Source = $server; Needle = "Match actions require a reserved battle server"; Name = "battle match-action boundary"},
+    @{Source = $server; Needle = "roomManager:start"; Name = "Stage 3 authoritative match-start path"},
+    @{Source = $serverRole; Needle = 'privateServerId ~= ""'; Name = "private battle-server role detection"},
+    @{Source = $serverRole; Needle = 'role ~= "lobby"'; Name = "server role boundary"},
+    @{Source = $roomManager; Needle = "MessagingService"; Name = "Messaging invalidation service"},
+    @{Source = $roomManager; Needle = "ReserveServerAsync"; Name = "reserved-server transport"},
+    @{Source = $roomManager; Needle = "TeleportToPrivateServerAsync"; Name = "private-server teleport"},
+    @{Source = $roomHarness; Needle = "failedTeleport"; Name = "failed teleport reservation test"},
+    @{Source = $roomHarness; Needle = "TTL expiry"; Name = "TTL expiry test"},
+    @{Source = $client; Needle = 't("settings.title")'; Name = "settings UI"},
+    @{Source = $client; Needle = 't("waiting.title")'; Name = "waiting-room UI"},
+    @{Source = $client; Needle = "Slot" ; Name = "waiting-room slot UI"},
+    @{Source = $client; Needle = "Terra Federation"; Name = "unlocked race UI"},
+    @{Source = $client; Needle = 't("waiting.startMatch")'; Name = "host start control"},
+    @{Source = $roomManager; Needle = "setTeam(player"; Name = "authoritative team action"},
+    @{Source = $roomManager; Needle = "setRace(player"; Name = "authoritative race action"},
+    @{Source = $roomManager; Needle = "setReady(player"; Name = "authoritative ready action"},
+    @{Source = $roomManager; Needle = "kick(player"; Name = "authoritative kick action"},
+    @{Source = $roomManager; Needle = "setHostMap(player"; Name = "authoritative map action"},
+    @{Source = $roomManager; Needle = "start(player"; Name = "authoritative match start"},
+    @{Source = $waitingRoom; Needle = "for index = 1, 8"; Name = "eight-slot waiting room"},
+    @{Source = $waitingRoom; Needle = "Player is already in a slot"; Name = "duplicate waiting-room rejection"},
+    @{Source = $waitingRoom; Needle = "Race is locked"; Name = "locked-race rejection"},
+    @{Source = $waitingRoom; Needle = "All players must be ready"; Name = "ready start precondition"},
+    @{Source = $waitingRoom; Needle = "Room is not waiting"; Name = "waiting-state transition guard"},
+    @{Source = $roomHarness; Needle = "unauthorized kick rejection"; Name = "unauthorized kick harness"},
+    @{Source = $roomHarness; Needle = "valid 1:1 start preconditions"; Name = "start precondition harness"},
+    @{Source = $roomHarness; Needle = "waiting-state transition guard"; Name = "start waiting-state harness"},
+    @{Source = $commandSystem; Needle = "detectDevice"; Name = "device-aware camera input"},
+    @{Source = $commandSystem; Needle = "clampZoom"; Name = "camera zoom clamp"},
+    @{Source = $commandSystem; Needle = "clampMapPosition"; Name = "camera map-bound clamp"},
+    @{Source = $commandSystem; Needle = "beginGesture"; Name = "gesture arbitration"},
+    @{Source = $commandSystem; Needle = "normalizeAction"; Name = "shared command normalization"},
+    @{Source = $client; Needle = "MouseButton1"; Name = "PC box and select input"},
+    @{Source = $client; Needle = "MouseButton2"; Name = "PC right-click move input"},
+    @{Source = $client; Needle = "Enum.UserInputType.Touch"; Name = "mobile touch input"},
+    @{Source = $client; Needle = "LeftVirtualPad"; Name = "phone camera virtual pad"},
+    @{Source = $client; Needle = "CommandMenu"; Name = "bottom command menu"},
+    @{Source = $client; Needle = "CameraType = Enum.CameraType.Scriptable"; Name = "scriptable RTS camera"},
+    @{Source = $client; Needle = "MatchAction:FireServer"; Name = "shared remote command dispatch"},
+    @{Source = $server; Needle = "CommandSystem.normalizeAction"; Name = "server shared-command validation"},
+    @{Source = $server; Needle = "GetLocalPlayerTeleportData"; Name = "reserved battle-server match-world start"},
+    @{Source = $stage4Harness; Needle = "phone"; Name = "phone device harness"},
+    @{Source = $stage4Harness; Needle = "tablet"; Name = "tablet device harness"},
+    @{Source = $stage4Harness; Needle = "pc"; Name = "PC device harness"},
+    @{Source = $stage4Harness; Needle = "gesture ownership"; Name = "gesture ownership harness"},
+    @{Source = $stage4Harness; Needle = "shared command dispatch"; Name = "shared command dispatch harness"},
+    @{Source = $mapRegistry; Needle = "Invalid map data"; Name = "visible map validation failure"},
+    @{Source = $mapRegistry; Needle = "isBlocked"; Name = "reusable blocked-area collision API"},
+    @{Source = $mapRegistry; Needle = "getBounds"; Name = "reusable map bounds API"},
+    @{Source = $mapRenderer; Needle = "renderWorld"; Name = "separate map 3D renderer"},
+    @{Source = $mapRenderer; Needle = "projectToMinimap"; Name = "deterministic minimap projection"},
+    @{Source = $plains; Needle = "MapId = ""Plains2v2"""; Name = "Plains 2v2 stable map ID"},
+    @{Source = $plains; Needle = "MaxPlayers = 4"; Name = "Plains 2v2 capacity"},
+    @{Source = $plains; Needle = "GameModes = table.freeze({""2:2""})"; Name = "Plains 2v2 mode"},
+    @{Source = $plains; Needle = "StartLocations"; Name = "deterministic Plains spawns"},
+    @{Source = $stage5Harness; Needle = "spawn separation"; Name = "2v2 spawn separation test"},
+    @{Source = $stage5Harness; Needle = "obstacle collision"; Name = "obstacle collision test"},
+    @{Source = $stage5Harness; Needle = "minimap centered X projection"; Name = "minimap projection test"},
+    @{Source = $stage5Harness; Needle = "does not alter combat"; Name = "map registration combat isolation test"}
+    @{Source = $terraEconomy; Needle = "GatherPayout = 8"; Name = "Terra 8-unit gather payout"},
+    @{Source = $terraEconomy; Needle = "terra-worker"; Name = "Terra worker UnitId"},
+    @{Source = $terraEconomy; Needle = "terra-command-center"; Name = "Terra Command Center UnitId"},
+    @{Source = $terraEconomy; Needle = "terra-barracks"; Name = "Terra Barracks UnitId"},
+    @{Source = $terraEconomy; Needle = "Enabled = true"; Name = "Stage 7 Barracks production hook enabled"},
+    @{Source = $stage6Harness; Needle = "duplicate gather payout"; Name = "duplicate gather payout harness"},
+    @{Source = $stage6Harness; Needle = "invalid mineral gather target"; Name = "invalid gather target harness"},
+    @{Source = $stage6Harness; Needle = "invalid friendly base return"; Name = "invalid return target harness"},
+    @{Source = $stage6Harness; Needle = "insufficient minerals"; Name = "insufficient mineral harness"},
+    @{Source = $stage6Harness; Needle = "worker ownership validation"; Name = "ownership harness"},
+    @{Source = $stage6Harness; Needle = "placement obstacle rejection"; Name = "placement obstacle harness"},
+    @{Source = $stage6Harness; Needle = "worker interruption cancels progress"; Name = "construction interruption harness"},
+    @{Source = $stage6Harness; Needle = "construction does not duplicate building"; Name = "construction duplicate prevention harness"},
+    @{Source = $stage6Harness; Needle = "worker production affordability"; Name = "worker production harness"},
+    @{Source = $stage6Harness; Needle = "worker supply overflow"; Name = "worker supply harness"},
+    @{Source = $server; Needle = "completedGatherTokens"; Name = "server duplicate gather guard"},
+    @{Source = $server; Needle = "constructionJobs"; Name = "server construction tracking"},
+    @{Source = $server; Needle = "productionJobs"; Name = "server worker production tracking"},
+    @{Source = $server; Needle = "canPlaceBuilding"; Name = "server placement validation"},
+    @{Source = $client; Needle = "BuildChoices"; Name = "responsive build choices UI"},
+    @{Source = $client; Needle = "terra-worker"; Name = "client explicit worker production"},
+    @{Source = $client; Needle = "terra-barracks"; Name = "client Barracks build choice"},
+    @{Source = $client; Needle = "Gather"; Name = "client gather command"},
+    @{Source = $terraUnits; Needle = "terra-assault-infantry"; Name = "Assault Infantry UnitId"},
+    @{Source = $terraUnits; Needle = "terra-heavy-infantry"; Name = "Heavy Infantry UnitId"},
+    @{Source = $terraUnits; Needle = "terra-recon-vehicle"; Name = "Recon Vehicle UnitId"},
+    @{Source = $terraUnits; Needle = "terra-tank"; Name = "Tank UnitId"},
+    @{Source = $terraUnits; Needle = "terra-fighter-aircraft"; Name = "Fighter Aircraft UnitId"},
+    @{Source = $terraUnits; Needle = "UnitType = ""Aircraft"""; Name = "explicit aircraft movement type"},
+    @{Source = $terraUnits; Needle = "MAX_QUEUE_SIZE = 5"; Name = "Barracks queue capacity"},
+    @{Source = $unitPathSystem; Needle = "findPath"; Name = "grid pathfinding helper"},
+    @{Source = $unitPathSystem; Needle = "Aircraft"; Name = "aircraft pathing bypass"},
+    @{Source = $unitPathSystem; Needle = "formationOffsets"; Name = "group formation offsets"},
+    @{Source = $server; Needle = "barracksQueues"; Name = "server Barracks queue authority"},
+    @{Source = $server; Needle = "CancelProduction"; Name = "server production cancellation"},
+    @{Source = $server; Needle = "reservedSupply"; Name = "server queue supply gate"},
+    @{Source = $server; Needle = "UNIT_UPDATE_INTERVAL"; Name = "bounded unit update cadence"},
+    @{Source = $server; Needle = "attack-move"; Name = "attack-move command state"},
+    @{Source = $server; Needle = "patrol"; Name = "patrol command state"},
+    @{Source = $server; Needle = "pursue"; Name = "target pursuit state"},
+    @{Source = $server; Needle = "blocked"; Name = "blocked path recovery state"},
+    @{Source = $client; Needle = "BarracksChoices"; Name = "Barracks production UI"},
+    @{Source = $client; Needle = "Patrol"; Name = "patrol command UI"},
+    @{Source = $stage7Harness; Needle = "blocked destination recovery"; Name = "blocked path harness"},
+    @{Source = $stage7Harness; Needle = "patrol command state"; Name = "patrol harness"},
+    @{Source = $stage7Harness; Needle = "bounded unit update cadence"; Name = "bounded update harness"}
+    @{Source = $combat; Needle = "WeaponVsArmor"; Name = "data-driven weapon armor matchup"},
+    @{Source = $combat; Needle = "hasLineOfSight"; Name = "server combat line-of-sight validation"},
+    @{Source = $combat; Needle = "COMBAT_UPDATE_INTERVAL"; Name = "rate-limited combat evaluation"},
+    @{Source = $combat; Needle = "hitChance"; Name = "server elevation hit chance"},
+    @{Source = $server; Needle = "Combat.canAttackMovement"; Name = "server ground-air capability validation"},
+    @{Source = $server; Needle = "Combat.cooldownReady"; Name = "server cooldown validation"},
+    @{Source = $server; Needle = "Combat.calculateDamage"; Name = "server attack-defense damage"},
+    @{Source = $server; Needle = "Surrender"; Name = "server surrender outcome"},
+    @{Source = $server; Needle = "MatchEnd"; Name = "announced match end state"},
+    @{Source = $server; Needle = "CombatEffect"; Name = "server-approved combat effects"},
+    @{Source = $server; Needle = "evaluateMatchOutcome"; Name = "server mode outcome evaluation"},
+    @{Source = $matchOutcomes; Needle = "isFFA"; Name = "mode-specific FFA handler"},
+    @{Source = $matchOutcomes; Needle = "teamWinner"; Name = "team mode winner handler"},
+    @{Source = $matchOutcomes; Needle = "elapsed"; Name = "elapsed match timer"},
+    @{Source = $client; Needle = "Surrender"; Name = "client surrender control"},
+    @{Source = $client; Needle = "CombatEffects"; Name = "approved combat effect rendering"},
+    @{Source = $client; Needle = "targetInstance"; Name = "target attack dispatch"},
+    @{Source = $stage8Harness; Needle = "uplhill miss"; Name = "uplhill elevation harness"},
+    @{Source = $stage8Harness; Needle = "ground cannot hit aircraft"; Name = "ground-air capability harness"},
+    @{Source = $stage8Harness; Needle = "death supply release"; Name = "death supply release harness"},
+    @{Source = $stage8Harness; Needle = "FFA mode winner"; Name = "FFA mode outcome harness"},
+    @{Source = $synchronization; Needle = "SNAPSHOT_CADENCE = 0.2"; Name = "bounded Stage 9 snapshot cadence"},
+    @{Source = $synchronization; Needle = "MAX_COMMANDS_PER_SECOND = 12"; Name = "Stage 9 command rate limit"},
+    @{Source = $synchronization; Needle = "DISCONNECT_GRACE_SECONDS = 30"; Name = "disconnect grace"},
+    @{Source = $synchronization; Needle = "makeDelta"; Name = "snapshot delta support"},
+    @{Source = $synchronization; Needle = "isStale"; Name = "stale snapshot rejection"},
+    @{Source = $synchronization; Needle = "redact"; Name = "diagnostic redaction"},
+    @{Source = $server; Needle = "command_rate_limited"; Name = "server command rate rejection"},
+    @{Source = $server; Needle = "command_sequence_rejected"; Name = "duplicate/out-of-order command rejection"},
+    @{Source = $server; Needle = "disconnect_grace_expired"; Name = "disconnect grace cleanup"},
+    @{Source = $server; Needle = "host_departed"; Name = "host departure cancellation"},
+    @{Source = $server; Needle = "BattleShutdown"; Name = "battle shutdown terminal state"},
+    @{Source = $server; Needle = "player_reconnected"; Name = "reconnection cleanup"},
+    @{Source = $client; Needle = "fireMatchAction"; Name = "sequenced client command dispatch"},
+    @{Source = $client; Needle = "update.type == ""Snapshot"""; Name = "client snapshot acceptance"},
+    @{Source = $roomManager; Needle = "after 3 attempts"; Name = "Messaging retry cleanup"},
+    @{Source = $stage9Harness; Needle = "delayed packet latest sequence"; Name = "packet delay harness"},
+    @{Source = $stage9Harness; Needle = "3:3"; Name = "3:3 harness"},
+    @{Source = $stage9Harness; Needle = "4:4"; Name = "4:4 harness"},
+    @{Source = $stage9Harness; Needle = "password redaction"; Name = "logging redaction harness"}
+    @{Source = $adminAllowlist; Needle = "return table.freeze({"; Name = "server-only administrator allowlist"},
+    @{Source = $mapAdminService; Needle = "Administrator authorization required"; Name = "server admin authorization boundary"},
+    @{Source = $mapAdminService; Needle = "UpdateAsync"; Name = "atomic DataStore map writes"},
+    @{Source = $mapAdminService; Needle = "MAX_BYTES"; Name = "serialized map byte limit"},
+    @{Source = $mapAdminService; Needle = "MAX_WIDTH"; Name = "map dimension limit"},
+    @{Source = $mapAdminService; Needle = "MAX_NODES"; Name = "map node count limit"},
+    @{Source = $mapAdminService; Needle = "DataStore map UpdateAsync failed"; Name = "DataStore failure surface"},
+    @{Source = $mapAdminService; Needle = "Default map must be published and validated"; Name = "default map validation"},
+    @{Source = $mapAdminService; Needle = "Choose a different default map"; Name = "default map deletion guard"},
+    @{Source = $mapAdminService; Needle = "IsPublished = false"; Name = "clone/unpublished behavior"},
+    @{Source = $roomManager; Needle = "mapSnapshot = mapSnapshot"; Name = "pinned immutable room map snapshot"},
+    @{Source = $roomManager; Needle = "mapVersion = tonumber(mapSnapshot.MapVersion)"; Name = "pinned room map version"},
+    @{Source = $roomManager; Needle = "getPublished"; Name = "published room map selection"},
+    @{Source = $server; Needle = "MapAdminAction.OnServerEvent"; Name = "server map admin remote handler"},
+    @{Source = $server; Needle = "mapAdmin:isAdministrator(player)"; Name = "per-action server authorization"},
+    @{Source = $server; Needle = "teleportData.mapSnapshot"; Name = "battle pinned snapshot handoff"},
+    @{Source = $client; Needle = "MapAdminOverlay"; Name = "admin map management UI"},
+    @{Source = $client; Needle = '"admin.preview"'; Name = "admin preview action"},
+    @{Source = $client; Needle = '"admin.setDefault"'; Name = "admin default-map action"},
+    @{Source = $mapRegistry; Needle = "listPublished"; Name = "published map public list"},
+    @{Source = $mapRegistry; Needle = "immutableSnapshot"; Name = "immutable map snapshot support"},
+    @{Source = $stage10Harness; Needle = "non-admin rejection"; Name = "Stage 10 non-admin harness"},
+    @{Source = $stage10Harness; Needle = "empty allowlist behavior"; Name = "Stage 10 empty allowlist harness"},
+    @{Source = $stage10Harness; Needle = "field/schema/size rejection"; Name = "Stage 10 map validation harness"},
+    @{Source = $stage10Harness; Needle = "publish/unpublish visibility"; Name = "Stage 10 publish visibility harness"},
+    @{Source = $stage10Harness; Needle = "rename/edit version increments"; Name = "Stage 10 version harness"},
+    @{Source = $stage10Harness; Needle = "clone IDs"; Name = "Stage 10 clone harness"},
+    @{Source = $stage10Harness; Needle = "default-map validation"; Name = "Stage 10 default-map harness"},
+    @{Source = $stage10Harness; Needle = "deletion with pinned session snapshot"; Name = "Stage 10 deletion snapshot harness"},
+    @{Source = $stage10Harness; Needle = "DataStore failure handling"; Name = "Stage 10 DataStore failure harness"}
+    @{Source = $stage10Harness; Needle = "registration remains unpublished until explicit publish"; Name = "Stage 10 explicit publish harness"},
+    @{Source = $stage10Harness; Needle = "tombstoned maps are excluded from catalog reload"; Name = "Stage 10 tombstone reload harness"},
+    @{Source = $stage10Harness; Needle = "catalog writes merge concurrent additions"; Name = "Stage 10 catalog concurrency harness"},
+    @{Source = $stage10Harness; Needle = "mode capacity and spawn counts are validated"; Name = "Stage 10 capacity/spawn harness"},
+    @{Source = $mapAdminService; Needle = "mapData.IsPublished = false"; Name = "registration defaults unpublished"},
+    @{Source = $mapAdminService; Needle = "mapRecord.Deleted == true"; Name = "deleted DataStore record exclusion"},
+    @{Source = $mapAdminService; Needle = "SpawnPoints do not match GameMode capacity"; Name = "spawn capacity validation"},
+    @{Source = $mapAdminService; Needle = 'type(removedId) == "string"'; Name = "concurrency-safe catalog tombstone merge"},
+    @{Source = $server; Needle = "isAdministrator = mapAdmin:isAdministrator(player)"; Name = "admin UI authorization metadata"},
+    @{Source = $client; Needle = "mapAdminToggle.Visible = false"; Name = "admin UI hidden by default"},
+    @{Source = $assetCatalog; Needle = "AssetCatalog.applyOrFallback"; Name = "AssetCatalog optional 2D fallback helper"},
+    @{Source = $assetCatalog; Needle = "TerranFederationEmblem = nil"; Name = "AssetCatalog unprovided emblem stays nil"},
+    @{Source = $uiTheme; Needle = "UITheme.createPanel"; Name = "UITheme beveled metal panel builder"},
+    @{Source = $uiTheme; Needle = "UITheme.createButton"; Name = "UITheme interactive tactical button builder"},
+    @{Source = $uiTheme; Needle = "UITheme.createModal"; Name = "UITheme dimmed backdrop modal builder"},
+    @{Source = $uiTheme; Needle = "backdrop.BackgroundTransparency = 0.35"; Name = "UITheme modal dimmed backdrop transparency"},
+    @{Source = $uiTheme; Needle = "backdrop.Active = true"; Name = "UITheme modal click-through blocking"},
+    @{Source = $uiTheme; Needle = "UITheme.renderMapPreview"; Name = "UITheme 2D procedural map preview renderer"},
+    @{Source = $uiTheme; Needle = "UITheme.createAtmosphericBackdrop"; Name = "UITheme atmospheric lobby backdrop"},
+    @{Source = $entityVisuals; Needle = "EntityVisuals.decorateEntity"; Name = "EntityVisuals 3D silhouette decorator"},
+    @{Source = $entityVisuals; Needle = "WeldConstraint"; Name = "EntityVisuals welded multi-part assembly"},
+    @{Source = $mapRenderer; Needle = "decorateMineralPatch"; Name = "MapRenderer upgraded mineral crystal cluster"},
+    @{Source = $mapRenderer; Needle = "decorateGasVent"; Name = "MapRenderer upgraded gas geyser vent"},
+    @{Source = $server; Needle = "EntityVisuals.decorateEntity"; Name = "Server 3D multi-part entity visual attachment"},
+    @{Source = $client; Needle = "ui.IgnoreGuiInset = true"; Name = "Client IgnoreGuiInset enabled"},
+    @{Source = $client; Needle = "RoomEmptyState"; Name = "Lobby empty state panel"},
+    @{Source = $client; Needle = "ProfileOverlay"; Name = "Lobby profile modal"},
+    @{Source = $client; Needle = "SettingsOverlay"; Name = "Lobby/Match settings modal"},
+    @{Source = $client; Needle = "WaitingMapPreview"; Name = "Waiting room live 2D map preview"},
+    @{Source = $client; Needle = "MatchInfoPill"; Name = "In-game top-left tactical match pill"},
+    @{Source = $client; Needle = "BottomConsole"; Name = "In-game 3-part StarCraft console"},
+    @{Source = $client; Needle = "SelectionPanel"; Name = "In-game center unit wireframe status panel"},
+    @{Source = $client; Needle = "CommandCardDock"; Name = "In-game 3x3 command card dock"},
+    @{Source = $client; Needle = "CommandCardTabs"; Name = "In-game 3x3 command card sub-grid tabs"},
+    @{Source = $client; Needle = "MinimapCanvas"; Name = "In-game interactive tactical minimap"},
+    @{Source = $client; Needle = "CameraViewportIndicator"; Name = "In-game minimap camera viewport box"},
+    @{Source = $client; Needle = "SelectionRing_"; Name = "In-world glowing ground selection ring"},
+    @{Source = $assetRequestDoc; Needle = "TerranFederationEmblem"; Name = "Korean 2D asset request list"}
+)
+
+foreach ($check in $checks) {
+    if (-not $check.Source.Contains($check.Needle)) {
+        throw "Missing $($check.Name)"
+    }
+}
+if ($client -notmatch '(?s)elseif gestureOwner == "pending" then\s+if not moveMode and not attackMode then\s+selectEntity\(hitEntity\(input\.Position\)\)') {
+    throw "Touch tap must select units instead of falling through to position-only gesture handling"
+}
+$remoteBootstrapIndex = $server.IndexOf('local RoomUpdate = getRemote("RoomUpdate")')
+$firstModuleRequireIndex = $server.IndexOf("local RoomManager = require")
+if ($remoteBootstrapIndex -lt 0 -or $firstModuleRequireIndex -lt 0 -or $remoteBootstrapIndex -ge $firstModuleRequireIndex) {
+    throw "StarfallRemotes must be initialized before server module requires"
+}
+if ($client -notmatch 'WaitForChild\("StarfallRemotes", 30\)' -or -not $client.Contains("was not initialized by the server within 30 seconds")) {
+    throw "Client StarfallRemotes startup wait must have a bounded diagnostic"
+}
+if ($client -match 'TextChatService:WaitForChild\("TextChannels"\)') {
+    throw "TextChannels readiness must not block client startup"
+}
+if ($client -notmatch 'task\.delay\(8,\s*function\(\)' -or -not $client.Contains('TextChatService.TextChannels.RBXGeneral was not ready after 8 seconds')) {
+    throw "TextChatService readiness must have a bounded unavailable state"
+}
+foreach ($buttonName in @("emptyFilter", "visibilityButton", "maxButton", "mapButton", "modeButton", "join", "moveButton", "attackButton")) {
+    $buttonPattern = 'local\s+' + [regex]::Escape($buttonName) + ':\s+TextButton\s*\r?\n\s*' + [regex]::Escape($buttonName) + '\s*=\s*(?:button|commandButton)'
+    if ($client -notmatch $buttonPattern) {
+        throw "Self-referential button callback must capture initialized local: $buttonName"
+    }
+}
+if ($client -notmatch 'local\s+commandChoice:\s+TextButton\s*\r?\n\s*local\s+barracksChoice:\s+TextButton\s*\r?\n\s*commandChoice\s*=') {
+    throw "Self-referential button callback must capture initialized local: commandChoice"
+}
+if ($client -notmatch 'barracksChoice\s*=') {
+    throw "Self-referential button callback must capture initialized local: barracksChoice"
+}
+if ($server -notmatch 'task\.spawn\(function\(\)\s+local mapsLoaded, loadError = mapAdmin:_load\(\)' -or
+    $server -notmatch 'task\.spawn\(function\(\)\s+roomManager, roomManagerError = RoomManager\.new\("lobby"\)') {
+    throw "Optional DataStore and room-service initialization must not block server startup"
+}
+if (-not $server.Contains('error = roomError') -or -not $server.Contains('Starfall custom map catalog unavailable: ') -or
+    -not $client.Contains('t("admin.unavailable"')) {
+    throw "Unavailable platform services must be surfaced as unavailable instead of silently appearing ready"
+}
+if ($roomManager.Contains("Password-protected rooms are unavailable")) {
+    throw "Obsolete hard-disabled password stub is still present in RoomManager.luau"
+}
+$safeBlockMatch = [regex]::Match($roomManager, '(?s)local function copySafeRecord\(record\).*?^end', [System.Text.RegularExpressions.RegexOptions]::Multiline)
+if (-not $safeBlockMatch.Success -or $safeBlockMatch.Value.Contains("passwordSalt") -or $safeBlockMatch.Value.Contains("passwordHash")) {
+    throw "copySafeRecord must exist and must never expose passwordSalt or passwordHash"
+}
+if (-not $client.Contains('enterPressed and chatBox.Text ~= "" and generalChannel') -or
+    -not $client.Contains('enterPressed and waitingChatBox.Text ~= "" and generalChannel') -or
+    -not $client.Contains('LobbyRefresh:FireServer({query = "", emptyOnly = false})')) {
+    throw "Chat sends must guard channel readiness and lobby status must be requested on startup"
+}
+if ($server -notmatch '(?s)type = "ConstructionStarted",\s*building = buildingSpec\.BuildingId,\s*buildTime = buildingSpec\.BuildTime,\s*\}\)\s*\n\s*elseif action\.type == "Ping" then') {
+    throw "Build action branch is malformed before the Ping action branch"
+}
+if ($rules -notmatch "MAX_SUPPLY\s*=\s*200" -or $rules -notmatch "MAX_SELECTION\s*=\s*12") {
+    throw "Game rule caps are missing or changed"
+}
+if ($roomManager.Contains(':GetMap(') -or $server.Contains(':GetMap(') -or $roomHarness.Contains(':GetMap(')) {
+    throw "Invalid MemoryStoreService:GetMap() API call found; use GetHashMap() or GetSortedMap()"
+}
+if ($client -match 'UDim2\.new\([^,\r\n]+,\s*[^,\r\n]+,\s*(?:[2-9]|\d{2,})\s*,\s*0\)') {
+    throw "Swapped Y-scale/Y-offset UDim2.new coordinate found in client UI"
+}
+if (-not $client.Contains('roomErrorMessage.TextWrapped = true') -or -not $client.Contains('errLabel.TextWrapped = true')) {
+    throw "Room error display labels must enable TextWrapped so full error reasons remain readable"
+}
+if ($client.Contains("UIScale") -or $uiTheme.Contains("UIScale")) {
+    throw "Client UI uses forbidden UIScale"
+}
+if ($client.Contains("FilterStringAsync") -or $client.Contains("GetNonChatStringForBroadcastAsync") -or $server.Contains("FilterStringAsync")) {
+    throw "Custom chat filtering bypass/assertion found; lobby chat must use TextChatService"
+}
+
+Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, chat readiness, and source regression assertions found"

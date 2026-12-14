@@ -1,0 +1,158 @@
+# Starfall Command 최종 테스트 보고서
+
+작성일: 2026-12-14
+
+## 1. 완료된 구현 기능(소스/빌드 검증 기준, 실제 플레이 검증은 아님)
+
+Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smoke_check.ps1`의 소스 검증은 로비, 방 및 대기실 흐름, 여러 기기 입력, 맵, Terra 경제 및 유닛, 전투 및 결과, 동기화, 관리자 맵 관리를 다룬다. 생성된 장소 파일에는 1-10단계에서 기대하는 `AdminAllowlist`, `MapAdminService`, `MatchOutcomes`, `Synchronization`, `TerraEconomy`, `TerraUnits`, `UnitPathSystem`, `MapRegistry`, `MapRenderer` 등의 모듈이 포함되어 있다.
+
+6단계는 소유자가 제시한 Terra 핵심 게임 루프 우선순위로부터 추론한 연결 단계다. 5단계 맵 기반과 7단계 유닛 목록 사이에 경제 및 기지 건설 루프를 제공한다. 이 검사는 소스 존재 여부와 일부 조건만 확인하며 실제 게임 동작을 입증하지 않는다.
+
+병렬 작업자들은 1-10단계 소스와 하네스 정의를 검토하고 아래에 정리한 보완점을 적용했다. 이는 작업자들의 소스/하네스 검토 결과이며, 실제 Luau 하네스, Studio, 기기, 멀티플레이 또는 Roblox 플랫폼 서비스 테스트 통과를 뜻하지 않는다.
+
+## 2. 미완료 기능/런타임 검사
+
+소유자가 Roblox Studio에서 다음 오류를 보고했다: `ServerScriptService.StarfallServer.Main:1081: Expected end (to close function at line 649), got elseif; possible missing end before line 1039`. 원인은 `Build` 분기 끝에 잘못 들어간 여분의 `end`였다. 이 구문 오류로 서버 스크립트 전체가 실행되지 않아 `StarfallRemotes`가 생성되지 않았고, 클라이언트의 `Players...PlayerScripts.StarfallClient.Main:9: Infinite yield on ReplicatedStorage:WaitForChild(StarfallRemotes)`는 그에 따른 증상으로 판단했다. 이 작업자는 이번 코드 변경 과정에서 Roblox Studio 플레이 테스트나 Luau 하네스를 실행하지 않았다. 독립 실행형 `luau`/`lua` 및 `luau-analyze`/`selene`/`stylua` 명령이나 설정된 Roblox Studio 하네스 실행기는 사용할 수 없었다. 소유자는 PC용 Roblox Studio와 Android 기기를 사용할 수 있다고 알렸으나, 제공 가능 여부는 테스트 실행을 뜻하지 않는다. 4-9단계 하네스에는 Roblox 런타임이 필요하다. 현재 `Stage10_harness.luau`는 실행 가능한 동작 검증이 아니라 검증 항목 이름 목록을 반환한다. Android 기기 테스트는 아직 하지 않았다.
+
+이후 소유자는 Studio에서 `TextChatService:WaitForChild("TextChannels")` 무한 대기(클라이언트 `Main.client.luau:423`)와 반복되는 `Main.client.luau:275 attempt to index nil with Text`를 보고했다. 소스 추적 결과 채팅 초기화가 무기한 대기로 UI 및 원격 이벤트 처리 연결을 막았고, 버튼 생성식 안에서 자기 지역 변수를 참조하는 콜백은 변수 선언 전 전역 `nil`을 참조할 수 있었다. `MapAdminService:_load()`의 `DataStore` 읽기와 `RoomManager.new()`의 선택적 플랫폼 서비스 초기화도 메인 서버 스크립트 흐름에서 동기 실행되고 있어, 이 부분은 서비스 미가용/응답 지연 시 핵심 초기화를 막지 않도록 비동기 처리했다. 소유자가 보고한 미게시 장소의 `MemoryStoreService` 및 `DataStore` 오류는 게시/서비스 설정 제한으로 취급하며, 로컬에서 해당 서비스가 동작한다고 주장하지 않는다.
+
+이번 작업에서는 Roblox Studio 재실행이나 Luau 하네스를 수행하지 않았다. 소유자가 제공한 Studio 로그는 실제 오류가 있었음을 보여주는 입력이며, 아래 빌드/소스 검사 통과를 런타임 재검증으로 간주하지 않는다. 현재 클라이언트는 `TextChannels`와 `RBXGeneral`을 이벤트 기반으로 비동기 탐색하고, 8초 후에도 준비되지 않으면 두 채팅 입력을 비활성 상태로 둔다. 채널이 늦게 생성되면 다시 연결한다. 채널 부재는 채팅 기능만 제한하고 전체 클라이언트 시작을 막지 않는다.
+
+소유자는 Roblox 경험을 비공개로 게시하고 Studio API 접근을 활성화할 계획이라고 알렸으나, 이 작업 시점에는 아직 설정/게시가 완료되지 않았다. 따라서 `DataStore`, `MemoryStoreService`, `MessagingService`, 예약 텔레포트는 계속 미검증이다.
+
+소유자는 “매우 느리다”는 증상이 앱/서버 시작 지연이 아니라 마우스 포인터가 움직임을 늦게 따라오고 잔상/ghosting이 보이는 현상이라고 정정했다. 전체 소스에서 `MouseBehavior`/`MouseIconEnabled` 설정이나 사용자 지정 커서 구현을 찾지 못했다. 클라이언트는 마우스 입력을 읽고, 매치 화면이 보일 때만 `RenderStepped`에서 화면 가장자리 카메라 이동을 위해 포인터 위치를 읽으며 8개 키 상태를 확인하고 카메라를 갱신한다. 포인터 이동마다 `Raycast`를 수행하지 않는다(레이캐스트는 선택/명령 입력 이벤트에서 수행). 따라서 저장소 코드에서 포인터 잔상을 직접 만드는 경로는 확인되지 않았고, 이 정적 조사만으로 Studio/그래픽 장치/운영체제 렌더링 중 무엇이 원인인지 확정할 수 없다. 선택적 서비스의 비동기 초기화는 해당 포인터 증상에 대한 수정이 아니다.
+
+다음 런타임 검증은 아직 남아 있다: Roblox Studio 사용자 인터페이스 및 게임플레이, 실제 기기 모바일 조작, `DataStore` 읽기/쓰기 및 오류 동작, 예약 텔레포트와 고정 맵 스냅샷, 서버 간 `MemoryStoreService`/`MessagingService` 동작, 멀티클라이언트 동작, 1vAI·1v1·2v2·4v4·8인 진행 및 성능. 이 테스트 중 통과한 것으로 주장하는 항목은 없다.
+
+**미실행 런타임 테스트**
+
+- **실행 가능한 Roblox Studio/Luau 테스트 경로 및 실제 휴대폰/태블릿:** 소유자는 PC용 Roblox Studio와 Android 기기를 사용할 수 있다고 알렸으나, 수정 후 Studio 재실행, Luau 하네스 또는 Android 검증은 아직 수행하지 않았다. 독립형 Luau 명령줄 도구와 자동화된 Studio 하네스 실행기는 사용할 수 없었다. 수정된 `StarfallCommand.rbxlx`를 PC Studio에서 열어 보고된 오류가 사라졌는지 확인하고 `DEVLOG.md`의 체크리스트를 진행한다. Android에서 카메라, 터치 선택, 명령, 반응형 UI를 실제로 확인하고 기기 모델/결과를 기록한다.
+- **게시된 비공개 테스트 장소와 복수 테스트 계정:** 소유자는 Roblox 경험을 비공개로 게시하고 Studio API 접근을 활성화할 계획이나 아직 완료하지 않았다. 게시된 테스트 장소를 준비한다. Studio에서 `DataStore`를 확인할 때는 Game Settings > Security에서 Studio API 접근을 활성화하고, 게시된 장소에서도 읽기/쓰기 권한을 확인한다. `MemoryStoreService`/`MessagingService`/예약 텔레포트는 게시된 서버와 여러 테스트 세션에서 확인한다. 서버 간 테스트 계정은 2개 이상, 플레이어 수별 진행 테스트는 최대 8개 또는 인공지능 슬롯을 준비한다. 이를 통해 실제 플랫폼 서비스, 재접속 및 멀티플레이 증거를 얻을 수 있다. 계정 비밀번호나 인증 정보는 채팅으로 보내지 않는다.
+- **기본 `TextChatService` 채널 설정:** Roblox Studio에서 `TextChatService`가 기본 채널을 만들도록 경험 채팅 설정을 확인하고 `TextChannels.RBXGeneral`이 생기는지 확인한다. 이를 통해 로비/대기실 채팅을 검증할 수 있다. 채널이 여전히 없더라도 게임 UI는 멈추지 않고 채팅 입력만 비활성화되어야 한다.
+
+**미비한 배포/설정**
+
+- **서로 다른 로비/전투 장소 ID와 배포 설정:** Roblox 경험 내에 별도의 로비와 전투 장소를 만들거나 설정하고, 배포 설정을 위해 해당 숫자형 장소 ID를 프로젝트 소유자/운영자에게 제공한다. 이를 통해 의도된 로비-예약 전투 경계를 테스트할 수 있다. 현재 로컬 빌드는 실제 배포 분리를 구현하지 않는다.
+- **관리자 허용 목록:** 소유자가 서버 전용 `src\ServerScriptService\AdminAllowlist.luau`를 설정했다고 알렸다. 숫자형 Roblox `UserId`는 문서에 기록하지 않는다. 비공개 Studio 테스트에서 관리자 권한 흐름을 검증하고, 허용 목록 값은 서버 전용으로 유지한다.
+- **안전한 로비 간 비밀번호 검증 (소스/빌드 구현 완료, Studio/멀티서버 런타임 검증 대기):** 기존 하드코딩 차단 스텁을 제거하고 서버 전용 순수 Luau `src\ServerScriptService\PasswordCrypto.luau`(SHA-256, HMAC-SHA256, PBKDF2-HMAC-SHA256 1,000회 반복, `constantTimeEqual`) 및 `RoomManager.luau`의 방별 솔트 해시 저장·로비 간 검증·오입력 쿨다운을 구현했다. 실제 `MemoryStoreService` 기반 로비 간 방 생성/입장 동작은 게시된 환경의 Studio/멀티서버 재테스트가 필요하다.
+
+## 3. 발견된 오류 및 심각도/분류
+
+- **높음 — 서버 시작을 차단하는 Luau 구문 오류:** 소유자가 보고한 `Expected end ... got elseif` 오류의 원인은 `Build` 분기 종료 직후, `elseif action.type == "Ping"` 앞에 있던 여분의 `end`였다. 서버 스크립트가 구문 분석 단계에서 중단되므로 `RemoteEvent` 생성 코드도 실행되지 않았다.
+- **클라이언트 시작 경고 — 서버 초기화 실패의 연쇄 증상:** `StarfallRemotes`를 기다리던 클라이언트가 무기한 대기했다. 서버 구문 오류가 일차 원인이며, 이전 코드에서 RemoteEvent 초기화가 여러 ModuleScript `require` 뒤에 배치된 점도 초기화 실패 시 문제를 키울 수 있었다.
+- **높음 — 클라이언트 초기화 차단:** 소유자가 `TextChatService:WaitForChild("TextChannels")` 무한 대기를 보고했다. 해당 채널이 없는 경험에서는 클라이언트 초기화와 나머지 화면/이벤트 연결이 멈출 수 있었다.
+- **중간 — UI 버튼 콜백 오류:** 소유자가 `Main.client.luau:275 attempt to index nil with Text`를 보고했다. `local maxButton = button(... callback ...)` 같은 초기화식 안에서 `maxButton`을 참조해 콜백이 지역 변수가 아닌 `nil` 전역을 가리키는 스코프 문제였다. 동일한 패턴이 다른 버튼에도 있어 함께 수정했다.
+- **높음 — 서버 `MemoryStoreService` 잘못된 API 및 SortedMap 계약 불일치(수정됨, Studio 런타임 재검증 필요):** 소유자가 Studio 재테스트에서 `Starfall room system unavailable: MemoryStore unavailable: GetMap is not a valid member of MemoryStoreService (Main:227)` 오류를 보고했다. `src\ServerScriptService\RoomManager.luau`가 존재하지 않는 `MemoryStoreService:GetMap()`을 호출했고, 추가로 `MemoryStoreSortedMap:SetAsync`에 `expiration`(`ROOM_TTL`)과 `sortKey`(`now()`) 순서를 거꾸로 전달했으며 `GetRangeAsync` 항목을 대문자 `entry.Value`로만 읽고 있었다.
+- **높음 — 클라이언트 방 생성/오류 팝업 빈 화면 및 `ROOM ERROR` 사유 미표시(수정됨, Studio 런타임 재검증 필요):** 소유자가 방 생성 버튼을 눌렀을 때 `ROOM ERROR`만 보이고 읽을 수 있는 사유가 없는 빈 팝업 증상을 보고했다. 원인은 (1) `ScreenGui`가 `ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 설정하지 않아 기본 `Global` 모드에서 `ZIndex = 20/30`인 모달 배경 프레임이 `ZIndex = 1`인 내부 입력/버튼 자식을 가린 점, (2) `roomDetails`(`UDim2.new(0.62, 6, 68, 0)`), `ConfirmCreate`(`UDim2.new(1, -162, 306, 0)`), `ConfirmPassword`(`UDim2.new(1, -162, 106, 0)`), `Ready`(`UDim2.new(1, -152, 456, 0)`)의 Y-Scale/Y-Offset이 뒤바뀌어 오류 상세와 확인 버튼이 화면 밖으로 밀린 점, (3) `ClearAllChildren()`이 `UIListLayout`까지 지웠고 전용 닫기 가능한 오류 팝업(`RoomErrorOverlay`) 및 `TextWrapped` 설정이 없었던 점이다.
+- **환경/배포 제한 — 오류로 분류하지 않음:** 미게시 장소 또는 Studio API 접근 비활성화 상태에서 `MemoryStoreService` 방 목록과 `DataStore` 사용자 지정 맵 카탈로그를 사용할 수 없다는 제한은 플랫폼 설정 제약이다. 수정 후에는 서비스 불가 시 `Publish the place and enable Studio Access to API Services in Game Settings > Security` 안내를 포함한 진단 메시지를 반환하지만, 로컬 미게시 환경에서 플랫폼 서비스가 동작한다고 주장하지 않는다.
+- **미해결 — 포인터 지연/잔상:** 소유자는 포인터 자체가 늦게 따라오고 잔상이 보인다고 정정했다. 저장소에는 커서를 잠그거나 숨기거나 그리는 코드가 없으며, 포인터 이동마다 비싼 처리를 하는 경로도 확인되지 않았다. 매치 화면의 카메라 갱신은 프레임마다 실행되지만, 이 코드가 포인터 증상을 일으킨다고 확인되지는 않았다. Studio/운영체제/그래픽 장치의 원인을 구분할 런타임 재현, FPS/프레임 시간 측정 또는 MicroProfiler 분석은 수행하지 않았다.
+- **선택적 초기화 지연 방지:** `DataStore` 읽기와 방 서비스 연결은 이전에 메인 서버 설정 흐름에서 동기 실행됐다. 이제 백그라운드 태스크로 실행하며 준비/실패를 UI에 표시한다. 이는 확인된 코드상 대기 가능성을 격리한 변경이지, 포인터 잔상의 원인 또는 수정으로 검증된 것은 아니다.
+- **정보성 메시지 — 오류 아님:** `Compatibility-to-voxel lighting` 메시지는 호환성 변환 과정에서 예상되는 정보성 마이그레이션 안내이며 오류로 분류하지 않는다.
+- **중간 — 테스트 범위 제한:** `Stage10_harness.luau`는 사례 이름을 선언형으로 나열할 뿐, 실행 가능한 동작 하네스가 아니다. 기본 검사는 해당 이름과 소스 조건을 확인할 뿐 10단계의 런타임 동작을 검증하지 않는다.
+- **런타임 검증 차단:** 빌드와 소스 회귀 검사는 통과했지만, 실제 Roblox Studio 플레이 테스트 및 Luau 파서 검증은 실행하지 않았다. 이는 미검증 상태이지 수정된 코드의 런타임 통과를 뜻하지 않는다.
+
+## 4. 수정한 오류 및 회귀 검증 근거
+
+이전 Studio 보고에서 발견된 서버 `Build`/`Ping` 분기 여분의 `end`를 제거했고, `StarfallRemotes`를 ModuleScript `require` 전에 생성하도록 했다. 이후 클라이언트 `TextChannels` 비차단 탐색, 자기 참조 버튼 콜백 수정, `MapAdminService:_load()` 및 `RoomManager.new()` 백그라운드 초기화를 적용했다.
+
+이번 재테스트 오류 수정에서는 다음 항목을 추가로 수정하고 소스/빌드 회귀 검사를 보강했다(Studio/Luau/멀티서버 런타임 재검증은 미실행):
+- `src\ServerScriptService\RoomManager.luau`: `MemoryStoreService:GetMap(ROOM_MAP)`을 유효한 Roblox API인 `MemoryStoreService:GetHashMap(ROOM_MAP)`으로 교체했고, `self.publicMap:SetAsync(record.id, copySafeRecord(record), ROOM_TTL, now())`로 `expiration`/`sortKey` 인자 순서를 바로잡았으며, `GetRangeAsync` 항목에서 소문자 `entry.value`를 우선 읽도록 수정했다. 또한 `formatServiceError`로 `MemoryStoreService`/`MessagingService` 실패 시 게시/Studio API 접근 안내를 포함한 진단을 반환하도록 보강했다.
+- `src\ServerScriptService\Main.server.luau`: `sendRoomError`를 추가해 `RoomAction`(`Create`, `Join`, `UpdateSettings`, `Start`, `SetTeam`, `SetRace`, `SetReady`, `Kick`, `ChangeMap`, `ChangeMode`) 및 `LobbyRefresh` 실패 시 `{type = "RoomError", action = ..., error = ...}` 페이로드를 클라이언트로 일관되게 전송하도록 했다.
+- `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
+- `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
+
+### 비밀번호 방 보안 해시(Item #36) 및 한국어 UI 현지화(Item #46) 후속 구현(소스/빌드 검증 기준, Studio 런타임 재검증 대기)
+
+- **비밀번호 방 오류 원인 및 수정**:
+  - `src\ServerScriptService\RoomManager.luau`에 남아 있던 하드코딩 차단 스텁(`"Password-protected rooms are unavailable..."`)과 `CreateRoomOverlay`가 공개(`"public"`) 방에서도 `createPassword.Text`를 전송하고 비공개 방 비밀번호 입력을 비활성화하던 문제를 수정했다.
+  - `src\ServerScriptService\PasswordCrypto.luau`(서버 전용, `ServerScriptService.StarfallServer`)에 `bit32` 기반 FIPS 180-4 SHA-256, RFC 2104 HMAC-SHA256, RFC 2898 PBKDF2-HMAC-SHA256(`DEFAULT_ITERATIONS = 1000`), `constantTimeEqual`을 구현했다.
+  - `RoomManager.luau`는 공개 방 생성 시 잔여 비밀번호를 명시적으로 무시(`hasPassword = false`)하고, 비공개 방 생성 시 빈 값(`"비공개 방은 비밀번호를 입력해 주세요."`)과 길이(4~32자)를 검증한 뒤 방별 랜덤 솔트(`HttpService:GenerateGUID(false)`)와 파생 해시(`passwordSalt`, `passwordHash`, `passwordIterations`, `hasPassword = true`)만 서버 전용 `recordMap`에 저장한다. `copySafeRecord(record)`와 `publicMap`은 `passwordSalt`/`passwordHash`를 절대 포함하지 않는다. 입장 시 `PasswordCrypto.verifyPassword`로 상수 시간 검증하며 `self.passwordAttempts`로 오입력 쿨다운을 적용한다.
+- **한국어 UI 현지화 및 다국어 확장 구조**:
+  - `src\ReplicatedStorage\Shared\Localization.luau`에 기본 `"ko"` 및 `"en"` 사전(각 292개 키 1:1 매칭), `getLanguage`/`setLanguage`/`onLanguageChanged`/`t(key, params?)` 및 유닛/건물/맵/모드/진영/상태/서버 오류 번역 헬퍼를 구현했다.
+  - `src\StarterPlayerScripts\Main.client.luau`, `UITheme.luau`, `Main.server.luau`, `RoomManager.luau`의 모든 사용자 노출 UI(헤더, 로비 브라우저, 전장 브리핑, 접속자/친구, 채널 채팅, 모달 6종, 출격 대기실, 인게임 3분할 HUD 및 3×3 명령 카드, 방/전투 오류 메시지)를 자연스러운 한국어 RTS 용어로 교체했으며, `설정` 모달에 `언어 (Language)` (`한국어` / `English`) 즉시 전환 버튼을 추가했다.
+- **소유자 Roblox Studio 추가 재검증 체크리스트(미실행 상태)**:
+  1. **공개 방 생성**: 로비에서 `+ 방 만들기` → 기본값(`공개`, 비밀번호 입력 비활성) 상태로 `생성` 클릭 시 비밀번호 오류 없이 방이 생성되는지 확인한다.
+  2. **비공개 비밀번호 방 생성 및 입장**: `방 만들기`에서 `비공개` 선택 → 빈 비밀번호 입력 시 `"비공개 방은 비밀번호를 입력해 주세요."` 안내가 뜨는지, 4~32자 비밀번호 입력 후 생성·다른 클라이언트 입장 시 정답 비밀번호는 통과하고 오답 비밀번호는 `"비밀번호가 올바르지 않습니다."` 및 반복 오입력 쿨다운이 동작하는지 확인한다.
+  3. **한국어 UI 및 언어 전환**: 로비·모달·출격 대기실·인게임 HUD·3×3 명령 카드의 한국어 표시가 PC/모바일에서 잘리거나 겹치지 않는지, `설정`의 `언어 (Language)` 버튼 클릭 시 `한국어` ↔ `English`가 즉시 전환되는지 확인한다.
+
+### UI/UX 및 3D 비주얼 전면 개편(Item #46 — 소스/빌드 검증 기준, Studio 시각·실기기 검증 대기)
+
+소유자의 Roblox Studio 화면 비평을 반영해 클래식 SF RTS(StarCraft / 클래식 Battle.net) 수준의 Terran Federation Command Console 디자인으로 전면 개편했다. 화면 전체 `UIScale`은 사용하지 않았으며, 기존 1-10단계 원격 계약과 서버 권한 게임플레이 로직은 보존했다.
+
+- `src\ReplicatedStorage\Shared\AssetCatalog.luau` 및 `2D_ASSET_REQUEST_LIST.md`: 선택적 2D 커스텀 이미지 슬롯(배경, 엠블럼, 유닛/건물 아이콘·초상화, 명령 아이콘, 자원 아이콘, 계급 배지, 맵 썸네일)을 `nil` 기본값으로 중앙화하고, 소유자 제작·업로드용 한국어 요청 목록을 작성했다. 미제공 시 순수 Roblox 기하학/프레임/타이포그래피 폴백으로 동작하며 외부 대체 이미지는 커밋하지 않았다.
+- `src\StarterPlayerScripts\UITheme.luau`: 베벨 금속 패널, 호버/클릭 반응형 전술 버튼, 섹션 헤더, 딤 백드롭(`BackgroundTransparency = 0.35`, `Active = true`) 모달, 기하학 엠블럼, `MapRegistry` 기반 **실시간 2D 절차적 맵 미리보기 렌더러(`renderMapPreview`)**를 구현했다.
+- `src\StarterPlayerScripts\Main.client.luau`:
+  - **메인 로비**: 딥스페이스 그리드 배경, 테란 엠블럼 헤더(`STARFALL COMMAND`, 콜사인 카드, `PROFILE`, `SETTINGS`, 기본 숨김 `ADMIN MAPS`), 좌측 ~63% 전투 방 브라우저(검색/필터/새로고침/컬럼 헤더/행 하이라이트/인라인 `JOIN`/레이더 빈 상태), 우측 ~37% 실시간 2D 맵 브리핑 + `+ CREATE ROOM` CTA + `FRIENDS / PLAYERS` 패널, 하단 ~24% `TextChatService` 채널 채팅 콘솔, 6종 딤 백드롭 SF 모달(`CreateRoomOverlay`, `PasswordOverlay`, `ProfileOverlay`, `SettingsOverlay`, `MapAdminOverlay`, `RoomErrorOverlay`)로 전면 개편했다.
+  - **대기실(`WaitingRoom`)**: 상단 브리핑 바, 좌측 8슬롯 팀 컬러 카드 및 팀/진영 컨트롤, 우측 실시간 2D 맵 미리보기·호스트 설정·`READY`/`START MATCH`·통합 채팅으로 재구성했다.
+  - **인게임 3분할 RTS HUD(`MatchInterface`)**: 상단 좌측 매치 필(맵명·`MM:SS` 타이머·모드), 중앙 알림 배너, 우측 광물/가스/보급 바(상한 도달 시 크림슨 강조) + `SURRENDER`/`MENU`, 하단 3분할 테란 금속 콘솔(`BottomConsole`: 클릭/드래그 팬 및 블립·뷰포트 사각형 지원 전술 미니맵 | 단일 와이어프레임·스탯·진행 바 및 다중 6×2 HP 타일 선택 패널 | `CMD`/`BUILD`/`TRAIN` 탭·단축키 배지·툴팁 포함 3×3 커맨드 카드)을 구현했다.
+- `src\ReplicatedStorage\Shared\MapRenderer.luau`, `src\ReplicatedStorage\Shared\EntityVisuals.luau`, `src\ServerScriptService\Main.server.luau`: 전술 SF 조명(`Atmosphere`/`BloomEffect`/`ColorCorrectionEffect`), 능선 베벨 캡·외곽 보더·착륙 패드, 발광 시안 광물 클러스터, 발광 에메랄드 가스 간헐천/파티클, `WeldConstraint` 기반 다중 파트 SF 유닛/건물 실루엣, `CFrame` 일체 이동, 동적 색상 체력바, 클라이언트 지면 선택 링 및 전투 타격 플래시를 추가했다.
+- `tests\smoke_check.ps1`: 기존 회귀 검사를 모두 유지하면서 `AssetCatalog`, `UITheme`, `EntityVisuals`, `2D_ASSET_REQUEST_LIST.md`, 3×3 커맨드 카드, 2D 맵 미리보기, 딤 모달, 3분할 콘솔 및 `UITheme`의 `UIScale` 금지 검사를 추가했다.
+
+**소유자 Roblox Studio / 모바일 시각 점검 체크리스트(미실행 상태):**
+1. **메인 로비**: `StarfallCommand.rbxlx` 실행 시 딥스페이스 배경, 상단 테란 엠블럼/헤더(Roblox 상단바와 비겹침), 좌측 방 브라우저(빈 상태 레이더 포함), 우측 2D 맵 미리보기 및 `+ CREATE ROOM`, `FRIENDS / PLAYERS`, 하단 채널 채팅이 겹침·잘림 없이 표시되는지 확인한다.
+2. **모달 동작**: `CREATE ROOM`(맵 전환 시 모달 내 2D 맵 미리보기 갱신), `PROFILE`, `SETTINGS`, 방 생성 실패 시 `RoomErrorOverlay`(사유 줄바꿈 + `CLOSE`)가 딤 백드롭과 함께 정상 표시·차단·닫힘되는지 확인한다.
+3. **대기실**: 방 입장 시 8슬롯 팀 컬러 바, 실시간 2D 맵 미리보기, `READY`/`START MATCH`, 호스트 맵/모드 전환, 대기실 채팅을 확인한다.
+4. **인게임 HUD 및 3D 월드**: 매치 시작 시 3D 조명·광물 크리스탈·가스 간헐천·다중 파트 Command Center/Barracks/유닛 실루엣·선택 링이 정상 표시되는지, 하단 3분할 콘솔(미니맵 클릭/드래그 팬, 단일/다중 선택 패널, 3×3 `CMD`/`BUILD`/`TRAIN` 커맨드 카드)과 상단 자원/보급 바·타이머가 정상 동작하는지 확인한다.
+5. **Android/태블릿 반응형**: 폰/태블릿 해상도에서 `LeftVirtualPad`, 3×3 커맨드 카드, 미니맵, 모달이 화면 밖으로 벗어나거나 겹치지 않는지 확인한다.
+
+### 병렬 Stage 1-10 소스/하네스 검토 결과
+
+아래는 각 단계 작업자들이 보고한 소스/하네스 검토 및 수정 요약이다. 이 표는 각 하네스가 실제 Luau 런타임에서 실행되었거나 단계가 실기기/실서버에서 통과했다는 의미가 아니다.
+
+| 단계 | 작업자 보고 기준 수정/검토 결과 | 검증 경계 |
+|---|---|---|
+| 1 | smoke 검사에서 실제 오류가 아닌 조건을 오류로 오판하던 회귀 조건(assertion)을 수정했다. | 소스 assertion 검사; UI 실동작 미검증. |
+| 2 | `RoomManager` 복구/정리 경로와 빈 방/실패 후 정리 하네스를 보완했다. | 소스/하네스 리뷰; `MemoryStoreService`, 서버 간 정리, 예약 텔레포트 미검증. |
+| 3 | 방 모드/수용 인원 일관성과 추방 뒤 상태 정리를 점검·수정했다. | 소스/하네스 리뷰; 멀티클라이언트 테스트 미실행. |
+| 4 | 터치 탭 선택 경로를 수정하고 회귀 smoke assertion을 추가했다. | 소스 검사; Studio 터치/Android 실제 조작 미검증. |
+| 5 | `MapRegistry` 스키마와 충돌/장애물 검증을 보완했다. | 소스/하네스 리뷰; 런타임 맵 렌더/충돌 미검증. |
+| 6 | 자원 채집 시 아군 기지 귀환 검증과 플레이어 범위 정리를 보완했다. | 소스/하네스 리뷰; 경제 런타임 미검증. |
+| 7 | `Stop` 명령 검증과 smoke 필수 파일 목록을 보완했다. | 소스 assertion; 유닛 제어 런타임 미검증. |
+| 8 | `Combat.inRange`의 Boolean 반환 계약과 매치 결과(outcome) 테스트 범위를 점검·보완했다. | 소스/하네스 리뷰; 실제 전투/승패 런타임 미검증. |
+| 9 | 변경 가능한 스냅샷, 명령 순번 검증, 방 슬롯 복제를 점검·보완했다. | 소스/하네스 리뷰; 네트워크/재접속/멀티플레이 미검증. |
+| 10 | 맵 게시/삭제/동시성/생성 위치(spawn) 검증을 보완했다. 서버 전용 `AdminAllowlist`는 설정되었으며 숫자형 `UserId`는 이 문서에 기록하지 않는다. | 소스/하네스 리뷰; 실제 `DataStore`/관리자 Studio 흐름 미검증. |
+
+병렬 작업자 결과로부터 확인되는 것은 소스의 결함 수정과 assertion/harness 정의 보완이다. 이 작업자가 실행한 실제 최종 검사는 `.\build-place.ps1` 및 `.\tests\smoke_check.ps1`뿐이며, 아래 결과도 런타임 통과를 뜻하지 않는다.
+
+## 5. 실제 실행한 테스트, 명령 및 결과
+
+| 명령/검사 | 결과 |
+|---|---|
+| `.\build-place.ps1` | 통과. 출력: `Building project 'StarfallCommand'`, `Built project to StarfallCommand.rbxlx`, `Built C:\Users\KIMSKOREA\orca\workspaces\starfall-command\StarfallCommand.rbxlx`; 종료 코드 0. |
+| `.\tests\smoke_check.ps1` | 통과. 출력: `Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, chat readiness, and source regression assertions found`; 종료 코드 0. XML 패키지(`PasswordCrypto`, `Localization` 포함), `MemoryStoreService`/`:GetMap(`/모달 `ZIndexBehavior`/`UDim2.new`/`RoomErrorOverlay`, `PasswordCrypto` PBKDF2/SHA-256/`copySafeRecord` 보안 경계, `Localization` 한국어 기본값/영문 사전, UI/3D 개편 소스 회귀 검사를 포함한다. |
+| 정적 균형 및 키 검사 | 수정/추가된 7개 `.luau` 파일의 괄호/블록 균형 오류 0건, `Localization.luau` `ko`/`en` 292개 키 1:1 일치 및 참조 440건 누락 0건, SHA-256 상수 `K[64]`/`H[8]` 수학 검증 오류 0건. (Luau 런타임 실행은 아님) |
+| 생성 장소 파일 재빌드 | `PasswordCrypto.luau`, `Localization.luau`, `RoomManager.luau`, `Main.server.luau`, `UITheme.luau`, `Main.client.luau` 및 테스트/문서 갱신 후 `.\build-place.ps1`로 `StarfallCommand.rbxlx`를 다시 생성했다. |
+| `rojo --version` | 실행 환경 확인용이며 테스트는 아님. `Rojo 7.7.1`. |
+| Luau 도구 확인 | `Get-Command` 결과 `luau`, `luau-analyze`, `lua`, `selene`, `stylua` 모두 `not-found`; Luau 구문 검사 도구를 사용할 수 없었다. `rojo`는 설치되어 있어 빌드에 사용했다. |
+| Luau 하네스 파일 | 실행하지 않음. `luau`/`lua` 명령줄 도구와 설정된 Studio 하네스 실행기가 없었다. 이를 하네스 통과 결과로 간주하지 않는다. |
+
+## 6. 성능 조사 결과 및 측정하지 않은 항목
+
+소스에는 0.2초 동기화 스냅샷 주기, 초당 12개 명령 제한, 30초 연결 해제 유예, 0.2초 유닛 업데이트 주기가 설정되어 있다. 이는 설정값이지 측정된 성능 결과가 아니다. 프레임률, 서버 CPU/메모리, 네트워크 대역폭/지연 시간, 시뮬레이션 비용 또는 플레이어 수별 확장 성능은 측정하지 않았다.
+
+매치 중 클라이언트 `RenderStepped`는 화면 가장자리 입력을 확인하고 카메라를 갱신한다. 포인터 이동 자체에는 클릭/선택 이벤트 외 별도의 고비용 처리나 커서 렌더링이 없으며, 이 소스만으로 보고된 잔상을 설명할 수 없다. FPS, GPU/CPU 사용량, 프레임 시간, 입력 지연, 그래픽 드라이버/Studio 상태 및 수정 전후 MicroProfiler 결과는 측정하지 않았다. 다음 재현에서는 게임 밖 데스크톱, Studio 로비, 매치 화면을 각각 비교해 증상이 게임 화면에 한정되는지 먼저 확인해야 한다.
+
+## 7. 권장 후속 작업
+
+1. 소유자가 계획한 대로 Roblox 경험을 비공개 테스트용으로 게시하고 Studio API 접근을 설정한다(아직 완료되지 않음). 로비와 전투 장소 분리, 서비스 접근 권한, 테스트 계정을 준비한 뒤 방 생명주기, 예약 텔레포트, `DataStore`/`MemoryStoreService`/`MessagingService` 동작 및 고정 맵 스냅샷을 검증한다.
+2. 서버 전용 `AdminAllowlist.luau`가 이미 설정되었다고 소유자가 알렸다. 값은 문서에 옮기지 말고 비공개 Studio 테스트에서 관리자 권한 흐름을 검증한다. 비밀번호 방이 필요하면 안전한 비밀번호 검증 의존성을 설정한 뒤 해당 흐름을 확인한다.
+3. PC Roblox Studio에서 다시 빌드한 `StarfallCommand.rbxlx`를 열어 (a) 서버 출력에서 `GetMap is not a valid member of MemoryStoreService` 오류가 사라졌는지, (b) 로비에서 `CREATE ROOM` 클릭 시 입력창과 `CANCEL`/`CREATE` 버튼이 정상 표시되는지, (c) `CREATE` 클릭 시 실패할 경우 `RoomErrorOverlay` 팝업에 `ROOM ERROR - CREATE`와 실제 실패 사유가 줄바꿈되어 보이고 `CLOSE` 버튼으로 닫히는지, (d) 게시 및 Studio API 접근 활성화 상태에서 방 생성·목록 조회가 동작하는지 확인한다. Android에서도 동일한 방 생성/오류 팝업 및 카메라/터치/조작을 확인한다. 지원되는 Roblox 런타임에서 기존 하네스를 실행하고, 10단계 사례 이름 목록은 실행 가능한 검증으로 교체한다.
+4. 포인터 잔상이 게임 밖 데스크톱, Studio 로비, 매치 화면 중 어디에서 발생하는지 비교한다. 게임 화면에서만 재현되면 Studio 성능 통계/MicroProfiler와 그래픽 품질을 확인해 FPS/프레임 시간 및 GPU 병목 여부를 기록한다. 현재 코드에는 시스템 커서를 제어하거나 잔상을 그리는 구현이 없으므로 원인 확인 전 추측성 커서 코드를 추가하지 않는다.
+5. Studio 재실행 시 무한 대기 및 nil `.Text` 오류가 사라졌는지, 기본 `TextChatService.TextChannels.RBXGeneral`이 있을 때 양쪽 채팅 입력이 연결되는지 확인한다. 기본 채널이 없을 때는 입력만 비활성화되고 로비/매치 UI가 계속 초기화되어야 한다.
+6. 소유자가 지정한 순서인 1인 플레이/인공지능, 1v1, 2v2, 4v4, 8인 순으로 진행하고, 관찰된 게임플레이/성능 결과를 소스/빌드 검증과 구분해 기록한다.
+
+## 단계별 상태
+
+| 단계 | 상태 | 근거/조건 |
+|---|---|---|
+| 1 | 소스/빌드 검증 | 거짓 양성 smoke assertion을 보정하고 로비 소스/패키징을 확인. UI 실동작은 미검증. |
+| 2 | 소스/빌드 검증 | `MemoryStoreService:GetHashMap`/`GetSortedMap` API·인자 순서·`entry.value` 수정, `RoomManager` 복구/정리 및 하네스 보완. 실제 `MemoryStoreService`/서버 간/예약 텔레포트는 Studio 재테스트 대기 중. |
+| 3 | 소스/빌드 검증 | 모드/수용 인원과 kick 후 정리 소스를 보완. 멀티클라이언트는 미검증. |
+| 4 | 소스/빌드 검증 | 터치 탭 선택과 회귀 assertion을 보완. PC Studio/Android 조작은 아직 실행 전. |
+| 5 | 소스/빌드 검증 | `MapRegistry` 스키마/충돌 검증 보완. 런타임 맵 렌더/충돌은 미검증. |
+| 6 | 소스/빌드 검증 | 아군 기지 귀환 채집 검증과 플레이어 범위 정리 보완. Terra 핵심 루프 우선순위에서 추론한 연결 단계이며 런타임은 미검증. |
+| 7 | 소스/빌드 검증 | `Stop` 입력 검증과 smoke 필수 목록 보완. 런타임 유닛 제어는 미검증. |
+| 8 | 소스/빌드 검증 | `Combat.inRange` Boolean 계약과 결과(outcome) 적용 범위를 보완. 실제 전투/승패는 미검증. |
+| 9 | 소스/빌드 검증 | 가변 스냅샷, 명령 순번, 방 슬롯 복제를 보완. 네트워크/재접속/플레이어 수 테스트는 미검증. |
+| 10 | 소스/빌드 검증 | 맵 게시/삭제/동시성/spawn 검증을 보완했고 서버 전용 `AdminAllowlist`가 설정됨. 실제 관리자/`DataStore`는 미검증; ID는 문서에 기재하지 않음. |
+| 11 | 차단됨 | 최종 빌드/smoke 및 작업자 소스 리뷰는 통과했지만 Studio, Luau, Android, 멀티플레이어, 플랫폼 서비스 테스트가 남아 있다. 포인터 지연/잔상 원인도 해결되지 않았으므로 11단계를 완료하지 않았다. |

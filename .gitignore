@@ -1,0 +1,18 @@
+# OS & Editor artifacts
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.tmp
+*.log
+
+# Environment & local secrets
+.env
+.env.*
+
+# Binary Roblox Studio exports & locks (keep Rojo-built StarfallCommand.rbxlx)
+*.rbxl
+*.rbxlx.lock
+*.rbxm
+*.rbxmx

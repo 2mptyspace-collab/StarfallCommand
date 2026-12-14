@@ -1,0 +1,1844 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TeleportService = game:GetService("TeleportService")
+local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
+
+local remoteFolder = ReplicatedStorage:FindFirstChild("StarfallRemotes")
+if remoteFolder and not remoteFolder:IsA("Folder") then
+	error("ReplicatedStorage.StarfallRemotes must be a Folder")
+end
+if not remoteFolder then
+	remoteFolder = Instance.new("Folder")
+	remoteFolder.Name = "StarfallRemotes"
+	remoteFolder.Parent = ReplicatedStorage
+end
+
+local function getRemote(name: string)
+	local remote = remoteFolder:FindFirstChild(name)
+	if remote and not remote:IsA("RemoteEvent") then
+		error(string.format("StarfallRemotes.%s must be a RemoteEvent", name))
+	end
+	if not remote then
+		remote = Instance.new("RemoteEvent")
+		remote.Name = name
+		remote.Parent = remoteFolder
+	end
+	return remote
+end
+
+local RoomUpdate = getRemote("RoomUpdate")
+local RoomAction = getRemote("RoomAction")
+local MatchAction = getRemote("MatchAction")
+local MatchUpdate = getRemote("MatchUpdate")
+local ChatSend = getRemote("ChatSend")
+local ChatUpdate = getRemote("ChatUpdate")
+local LobbyRefresh = getRemote("LobbyRefresh")
+local MapAdminAction = getRemote("MapAdminAction")
+local MapAdminUpdate = getRemote("MapAdminUpdate")
+
+local RoomManager = require(script.Parent:WaitForChild("RoomManager"))
+local ServerRole = require(script.Parent:WaitForChild("ServerRole"))
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Localization = require(Shared:WaitForChild("Localization"))
+local Factions = require(Shared:WaitForChild("FactionRegistry"))
+local Combat = require(Shared:WaitForChild("Combat"))
+local GameRules = require(Shared:WaitForChild("GameRules"))
+local WaitingRoom = require(Shared:WaitForChild("WaitingRoom"))
+local CommandSystem = require(Shared:WaitForChild("CommandSystem"))
+local MapRegistry = require(Shared:WaitForChild("MapRegistry")).new()
+local MapRenderer = require(Shared:WaitForChild("MapRenderer"))
+local EntityVisuals = require(Shared:WaitForChild("EntityVisuals"))
+local TerraEconomy = require(Shared:WaitForChild("TerraEconomy"))
+local TerraUnits = require(Shared:WaitForChild("TerraUnits"))
+local UnitPathSystem = require(Shared:WaitForChild("UnitPathSystem"))
+local MatchOutcomes = require(Shared:WaitForChild("MatchOutcomes"))
+local Synchronization = require(Shared:WaitForChild("Synchronization"))
+local MapAdminService = require(script.Parent:WaitForChild("MapAdminService"))
+
+local serverRole, serverRoleError = ServerRole.detect()
+if serverRole == "invalid" then
+	warn("Starfall server role invalid: " .. tostring(serverRoleError))
+end
+
+local roomManager, roomManagerError = nil, nil
+local roomManagerState = if ServerRole.assertLobby(serverRole) then "loading" else "unavailable"
+
+local mapAdmin = MapAdminService.new(MapRegistry)
+local mapCatalogState = "loading"
+local mapLoadError = nil
+task.spawn(function()
+	local mapsLoaded, loadError = mapAdmin:_load()
+	mapCatalogState = if mapsLoaded then "ready" else "unavailable"
+	mapLoadError = loadError
+	if not mapsLoaded then
+		warn("Starfall custom map catalog unavailable: " .. tostring(loadError))
+	end
+end)
+
+local function roomServiceError()
+	if roomManagerState == "loading" then
+		return Localization.t("error.roomInitializing")
+	end
+	local detail = tostring(roomManagerError or Localization.t("error.memoryStoreUnavailable"))
+	if detail == "" then
+		detail = Localization.t("error.memoryStoreUnavailable")
+	end
+	return Localization.t("error.roomSystemUnavailable", {detail = detail})
+end
+
+local function sendRoomError(player: Player, actionType: string, message: any)
+	local reason = tostring(message or "")
+	if reason == "" then
+		reason = Localization.t("error.unknownServer")
+	else
+		reason = Localization.localizeServerReason(reason)
+	end
+	RoomUpdate:FireClient(player, {
+		type = "RoomError",
+		action = actionType,
+		error = reason,
+	})
+end
+
+local function makeRoom(id: string, name: string)
+	local slots = {}
+	for i = 1, 8 do
+		slots[i] = {type = "empty", name = "", faction = "Terra Federation", team = if i <= 4 then 1 else 2}
+	end
+	return {
+		id = id,
+		name = name,
+		map = "LostCanyon",
+		mode = "4:4",
+		hostUserId = nil,
+		waitingRoom = nil,
+		players = {},
+		slots = slots,
+		started = false,
+	}
+end
+local room = makeRoom("room-1", "Starfall Room")
+local rooms = {room}
+local roomSequence = 1
+local playerResources: {[number]: {minerals: number, gas: number, reservedSupply: number}} = {}
+local matchStartTime = 0
+local matchEnded = false
+local surrenderedPlayers: {[number]: boolean} = {}
+local departedTeams: {[number]: boolean} = {}
+local combatAccumulator = 0
+local matchId = "match-" .. tostring(game.JobId ~= "" and game.JobId or math.random(100000, 999999))
+local snapshotSequence = 0
+local commandWindows: {[number]: any} = {}
+local commandSequences: {[number]: number} = {}
+local disconnectedPlayers: {[number]: {deadline: number, team: number, graceToken: string}} = {}
+local matchTerminalReason: string? = nil
+
+local function diagnostic(level: string, player: Player?, event: string, context: any?)
+	local correlation = Synchronization.correlation(room.id, matchId, player and player.UserId)
+	local detail = typeof(context) == "string" and Synchronization.redact(context) or ""
+	local line = string.format("[Starfall][%s][%s] %s %s", level, correlation, event, detail)
+	if level == "ERROR" then
+		warn(line)
+	else
+		print(line)
+	end
+end
+
+local function playerNameList()
+	if room.waitingRoom and typeof(room.waitingRoom.slots) == "table" then
+		for i = 1, 8 do
+			local waitingSlot = room.waitingRoom.slots[i]
+			if waitingSlot and waitingSlot.state ~= "empty" then
+				room.slots[i] = {
+					type = "human",
+					name = waitingSlot.name or "",
+					userId = waitingSlot.userId,
+					faction = waitingSlot.race == "Terra Federation" and "Terra Federation" or "Terra Federation",
+					team = waitingSlot.team or 1,
+					ready = waitingSlot.ready == true,
+					connection = waitingSlot.connection or "Connected",
+				}
+			else
+				room.slots[i] = {type = "empty", name = "", faction = "Terra Federation", team = if i <= 4 then 1 else 2, ready = false, connection = "Disconnected"}
+			end
+		end
+	else
+	for _, player in Players:GetPlayers() do
+		if not room.players[player.UserId] then
+			room.players[player.UserId] = player
+			for i = 1, 8 do
+				if room.slots[i].type == "empty" then
+					room.slots[i] = {type = "human", name = player.DisplayName, userId = player.UserId, faction = "Terra Federation", team = if i <= 4 then 1 else 2, ready = false, connection = "Connected"}
+					break
+				end
+			end
+		end
+		playerResources[player.UserId] = playerResources[player.UserId] or {minerals = 500, gas = 150, reservedSupply = 0}
+	end
+	for i = 1, 8 do
+		if room.slots[i].type == "human" then
+			local player = Players:GetPlayerByUserId(room.slots[i].userId)
+			if not player then room.slots[i] = {type = "empty", name = "", faction = "Terra Federation", team = if i <= 4 then 1 else 2, ready = false, connection = "Disconnected"} end
+		end
+	end
+	end
+	local result = {}
+	for i, slot in room.slots do
+		result[i] = table.clone(slot)
+	end
+	return result
+end
+
+local function releaseCurrentPlayers()
+	for i, slot in room.slots do
+		if slot.type == "human" then
+			room.slots[i] = {type = "empty", name = "", faction = "Terra Federation", team = if i <= 4 then 1 else 2, ready = false, connection = "Disconnected"}
+		end
+	end
+	room.players = {}
+	room.waitingRoom = nil
+end
+
+local function publishRoom(query: string?, emptyOnly: boolean?)
+	if roomManager and room.id and ServerRole.assertLobby(serverRole) then
+		local current, snapshotError = roomManager:getSnapshot(room.id)
+		if not snapshotError and current then
+			room.map = current.map or room.map
+			room.mode = current.waitingRoom and current.waitingRoom.mode or room.mode
+			room.hostUserId = current.hostUserId
+			room.waitingRoom = current.waitingRoom
+		end
+	end
+	local slots = playerNameList()
+	local roomList = {}
+	local roomError = nil
+	if roomManager and ServerRole.assertLobby(serverRole) then
+		local entries, listError = roomManager:list(query or "", emptyOnly == true)
+		if listError then
+			warn(listError)
+			roomError = Localization.t("error.roomListUnavailable", {detail = tostring(listError)})
+		elseif typeof(entries) == "table" then
+			roomList = entries
+		end
+	end
+	if ServerRole.assertLobby(serverRole) and not roomManager then
+		roomError = roomServiceError()
+	end
+	RoomUpdate:FireAllClients({
+		id = room.id,
+		name = room.name,
+		map = room.map,
+		started = room.started,
+		hostUserId = room.hostUserId,
+		mode = room.mode,
+		slots = slots,
+		waitingRoom = room.waitingRoom,
+		rooms = roomList,
+		error = roomError,
+	})
+end
+
+if ServerRole.assertLobby(serverRole) then
+	task.spawn(function()
+		roomManager, roomManagerError = RoomManager.new("lobby")
+		roomManagerState = if roomManager then "ready" else "unavailable"
+		if not roomManager then
+			warn("Starfall room system unavailable: " .. tostring(roomManagerError))
+		end
+		publishRoom()
+	end)
+end
+
+local function makePart(parent: Instance, name: string, size: Vector3, position: Vector3, color: Color3)
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Size = size
+	part.Position = position
+	part.Color = color
+	part.Anchored = true
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Parent = parent
+	return part
+end
+
+local matchFolder: Folder? = nil
+local entities: {[BasePart]: {owner: Player?, ai: boolean, faction: string, kind: string, health: number, maxHealth: number, supply: number, team: number}} = {}
+local random = Random.new()
+local activeTeams = {[1] = false, [2] = false}
+local playerSupply
+local gatherTrips: {[BasePart]: any} = {}
+local constructionJobs: {[string]: any} = {}
+local productionJobs: {[string]: any} = {}
+local completedGatherTokens: {[string]: boolean} = {}
+local constructionSequence = 0
+local productionSequence = 0
+local barracksQueues: {[BasePart]: any} = {}
+local UNIT_UPDATE_INTERVAL = TerraUnits.UNIT_UPDATE_INTERVAL
+
+local function publishStats(player: Player)
+	local resources = playerResources[player.UserId]
+	if resources then
+		MatchUpdate:FireClient(player, {
+			type = "Resources",
+			mineral = resources.minerals,
+			gas = resources.gas,
+			supply = playerSupply(player),
+			maxSupply = GameRules.MAX_SUPPLY,
+		})
+	end
+end
+
+local function moveEntityPart(part: BasePart, nextPosition: Vector3, faceDirection: Vector3?)
+	if faceDirection and faceDirection.Magnitude > 0.05 then
+		local flat = Vector3.new(faceDirection.X, 0, faceDirection.Z)
+		if flat.Magnitude > 0.05 then
+			part.CFrame = CFrame.lookAt(nextPosition, nextPosition + flat.Unit)
+			return
+		end
+	end
+	part.CFrame = CFrame.new(nextPosition) * part.CFrame.Rotation
+end
+
+local function createEntity(owner: Player?, ai: boolean, factionName: string, kind: string, position: Vector3, isBuilding: boolean?, team: number?)
+	local faction = Factions[factionName]
+	if not faction then faction = Factions["Terra Federation"] end
+	local unitSpec = TerraUnits.getByName(kind)
+	if kind == "Worker" then unitSpec = TerraUnits.get("terra-worker") end
+	local spec = isBuilding and {health = 500} or (unitSpec and {
+		health = unitSpec.Health,
+		supply = unitSpec.SupplyCost,
+		speed = unitSpec.MoveSpeed,
+		damage = unitSpec.Attack,
+	} or (kind == "Worker" and faction.workers or faction.units[kind]))
+	if not spec then spec = faction.workers end
+	local size = if isBuilding then Vector3.new(10, 5, 10) else (unitSpec and unitSpec.UnitType == "Aircraft" and Vector3.new(5, 2.5, 5) or Vector3.new(3.2, 4.5, 3.2))
+	local part = makePart(matchFolder, kind, size, position, faction.color)
+	part:SetAttribute("Faction", factionName)
+	part:SetAttribute("Kind", kind)
+	part:SetAttribute("UnitId", unitSpec and unitSpec.UnitId or (kind == "Command Center" and "terra-command-center" or (kind == "Barracks" and "terra-barracks" or nil)))
+	part:SetAttribute("Owner", if owner then owner.UserId else -1)
+	part:SetAttribute("AI", ai)
+	part:SetAttribute("Health", spec.health)
+	part:SetAttribute("MaxHealth", spec.health)
+	part:SetAttribute("Building", isBuilding or false)
+	part:SetAttribute("Supply", if isBuilding then 0 else (spec.supply or 1))
+	part:SetAttribute("Team", team or 1)
+	part:SetAttribute("CommandState", "stop")
+
+	EntityVisuals.decorateEntity(part, kind, team, ai, faction.color)
+	EntityVisuals.attachHealthBar(part, isBuilding == true, team, ai, faction.color)
+
+	entities[part] = {
+		owner = owner,
+		ai = ai,
+		faction = factionName,
+		kind = kind,
+		unitId = unitSpec and unitSpec.UnitId or nil,
+		movementType = unitSpec and unitSpec.UnitType or "Ground",
+		commandState = "stop",
+		path = {},
+		pathIndex = 1,
+		target = nil,
+		repathCooldown = 0,
+		health = spec.health,
+		maxHealth = spec.health,
+		supply = if isBuilding then 0 else (spec.supply or 1),
+		team = team or 1,
+		damage = unitSpec and unitSpec.Attack or 0,
+		defense = unitSpec and unitSpec.Defense or (isBuilding and 20 or 0),
+		attackRange = unitSpec and unitSpec.AttackRange or 0,
+		attackSpeed = unitSpec and unitSpec.AttackSpeed or 1,
+		weaponType = unitSpec and unitSpec.WeaponType or Combat.WEAPON_TYPES.Bullet,
+		armorClass = unitSpec and unitSpec.ArmorClass or Combat.ARMOR_CLASSES.Light,
+		attackCapability = unitSpec and unitSpec.AttackCapability or Combat.CAPABILITY.GroundOnly,
+		lastAttackTime = nil,
+	}
+	return part
+end
+
+local function playerTeam(player: Player): (number, string)
+	for _, slot in room.slots do
+		if slot.type == "human" and slot.userId == player.UserId then
+			return slot.team, slot.faction
+		end
+	end
+	return 1, "Vanguard"
+end
+
+playerSupply = function(player: Player): number
+	local supply = 0
+	for _, data in entities do
+		if data.owner == player then supply += data.supply end
+	end
+	local resources = playerResources[player.UserId]
+	if resources then supply += (tonumber(resources.reservedSupply) or 0) end
+	return supply
+end
+
+local function commandEntities(player: Player, requested: any)
+	local allowed = {}
+	if typeof(requested) == "table" then
+		for _, instance in requested do
+			local data = if typeof(instance) == "Instance" then entities[instance] else nil
+			if data and data.owner == player then allowed[instance] = data end
+		end
+	else
+		for part, data in entities do
+			if data.owner == player then allowed[part] = data end
+		end
+	end
+	return allowed
+end
+
+local function isOwnedWorker(player: Player, part: BasePart)
+	local data = entities[part]
+	return data and data.owner == player and data.kind == "Worker" and not data.ai
+end
+
+local function friendlyBaseNear(player: Player, team: number, position: Vector3)
+	local nearest = nil
+	local nearestDistance = math.huge
+	for part, data in entities do
+		if data.owner == player and data.team == team and TerraEconomy.isFriendlyBase(data.kind) then
+			local distance = (part.Position - position).Magnitude
+			if distance < nearestDistance then
+				nearest = part
+				nearestDistance = distance
+			end
+		end
+	end
+	return nearest
+end
+
+local function refundGatherReservation(node: BasePart)
+	if not node or not node.Parent then return end
+	local stock = tonumber(node:GetAttribute("Stock")) or 0
+	node:SetAttribute("Stock", stock + TerraEconomy.GatherPayout)
+end
+
+local function cancelGather(worker: BasePart, refund: boolean?)
+	local trip = gatherTrips[worker]
+	if not trip then return end
+	gatherTrips[worker] = nil
+	if refund ~= false and trip.reserved and trip.node and trip.node.Parent then
+		refundGatherReservation(trip.node)
+	end
+	worker:SetAttribute("Gathering", false)
+end
+
+local function canPlaceBuilding(mapId: string, position: Vector3, size: Vector3)
+	if not MapRegistry:isInsideBounds(mapId, position.X, position.Z) then return false, "Outside map bounds" end
+	local halfX = size.X * 0.5
+	local halfZ = size.Z * 0.5
+	for x = -halfX, halfX, halfX do
+		for z = -halfZ, halfZ, halfZ do
+			if MapRegistry:isBlocked(mapId, position.X + x, position.Z + z) then
+				return false, "Blocked terrain or obstacle"
+			end
+		end
+	end
+	if MapRegistry:isResourcePosition(mapId, position.X, position.Z) then
+		return false, "Overlapping resource node"
+	end
+	for part, data in entities do
+		if part.Parent and data.owner then
+			local occupiedSize = Vector3.new(12, 5, 12)
+			if (part.Position - position).Magnitude <= occupiedSize.Magnitude * 0.5 + size.Magnitude * 0.5 then
+				return false, "Overlapping existing building or unit"
+			end
+		end
+	end
+	return true, nil
+end
+
+local function buildWorld(mapId: string)
+	if matchFolder then matchFolder:Destroy() end
+	table.clear(entities)
+	matchId = "match-" .. tostring(HttpService:GenerateGUID(false):gsub("-", ""):sub(1, 16))
+	matchTerminalReason = nil
+	matchFolder = Instance.new("Folder")
+	matchFolder.Name = "StarfallMatch"
+	matchFolder.Parent = workspace
+
+	local mapModule = MapRegistry:requireValid(mapId)
+	MapRenderer.renderWorld(matchFolder, mapModule)
+
+	activeTeams[1] = false
+	activeTeams[2] = false
+	for i, slot in room.slots do
+		if slot.type ~= "empty" then
+			activeTeams[slot.team] = true
+			local slotIndex = 1
+			local teamCount = 0
+			for previousIndex = 1, i do
+				local previous = room.slots[previousIndex]
+				if previous and previous.type ~= "empty" and previous.team == slot.team then
+					teamCount += 1
+				end
+			end
+			slotIndex = teamCount
+			local startLocation = nil
+			for _, location in mapModule.StartLocations do
+				if location.Team == slot.team and location.Slot == slotIndex then
+					startLocation = location
+					break
+				end
+			end
+			local position = startLocation and startLocation.Position or table.freeze({X = slot.team == 1 and -70 or 70, Y = 4, Z = slot.team == 1 and -70 or 70})
+			local x = position.X
+			local z = position.Z
+			local owner = if slot.type == "human" then Players:GetPlayerByUserId(slot.userId) else nil
+			createEntity(owner, slot.type == "ai", slot.faction, "Worker", Vector3.new(x, 4, z), false, slot.team)
+			createEntity(owner, slot.type == "ai", slot.faction, "Command Center", Vector3.new(x + 7, 3, z), true, slot.team)
+		end
+	end
+
+	MatchUpdate:FireAllClients({
+		type = "Started",
+		map = mapId,
+		mode = room.mode,
+		mapData = MapRenderer.toRuntimeMetadata(mapModule),
+		minimap = mapModule.MinimapData,
+	})
+	room.started = true
+	matchEnded = false
+	matchStartTime = os.clock()
+	table.clear(surrenderedPlayers)
+	table.clear(departedTeams)
+	publishRoom()
+	for _, player in Players:GetPlayers() do publishStats(player) end
+end
+
+local function clampMapPosition(mapId: string, position: Vector3)
+	local mapModule = MapRegistry:requireValid(mapId)
+	local bounds = mapModule.MapSize
+	local clamped = Vector3.new(
+		math.clamp(position.X, -bounds.Width * 0.5 + 18, bounds.Width * 0.5 - 18),
+		position.Y,
+		math.clamp(position.Z, -bounds.Length * 0.5 + 18, bounds.Length * 0.5 - 18)
+	)
+	if MapRegistry:isBlocked(mapId, clamped.X, clamped.Z) then
+		for radius = 2, 30, 2 do
+			for angle = 0, 315, 45 do
+				local radians = math.rad(angle)
+				local candidate = Vector3.new(
+					math.clamp(clamped.X + math.cos(radians) * radius, -bounds.Width * 0.5 + 18, bounds.Width * 0.5 - 18),
+					position.Y,
+					math.clamp(clamped.Z + math.sin(radians) * radius, -bounds.Length * 0.5 + 18, bounds.Length * 0.5 - 18)
+				)
+				if not MapRegistry:isBlocked(mapId, candidate.X, candidate.Z) then
+					return candidate
+				end
+			end
+		end
+	end
+	return clamped
+end
+
+RoomAction.OnServerEvent:Connect(function(player, action)
+	if not ServerRole.assertLobby(serverRole) then
+		sendRoomError(player, "ServerRole", Localization.t("error.lobbyOnly"))
+		return
+	end
+	if room.started or typeof(action) ~= "table" or typeof(action.type) ~= "string" then return end
+	if action.type == "Create" then
+		if not roomManager then
+			sendRoomError(player, "Create", roomServiceError())
+			return
+		end
+		local result = roomManager:create(player, action)
+		if not result.ok then
+			sendRoomError(player, "Create", result.error or Localization.t("error.unknownServer"))
+			return
+		end
+		releaseCurrentPlayers()
+		roomSequence += 1
+		room = makeRoom(result.room.id, result.room.name)
+		room.map = result.room.map
+		room.mode = result.room.waitingRoom and result.room.waitingRoom.mode or "4:4"
+		room.hostUserId = result.room.hostUserId
+		room.waitingRoom = result.room.waitingRoom
+		table.insert(rooms, room)
+	elseif action.type == "Join" then
+		if not roomManager then
+			sendRoomError(player, "Join", roomServiceError())
+			return
+		end
+		local partyIds = typeof(action.partyIds) == "table" and action.partyIds or {}
+		local result = roomManager:join(player, action.id, action.password, partyIds)
+		if not result.ok then
+			sendRoomError(player, "Join", result.error or Localization.t("error.unknownServer"))
+			return
+		end
+		releaseCurrentPlayers()
+		room = makeRoom(result.room.id, result.room.name)
+		room.map = result.room.map
+		room.mode = result.room.waitingRoom and result.room.waitingRoom.mode or "4:4"
+		room.hostUserId = result.room.hostUserId
+		room.waitingRoom = result.room.waitingRoom
+	elseif action.type == "Leave" then
+		if roomManager then roomManager:leave(player) end
+		releaseCurrentPlayers()
+	elseif action.type == "UpdateSettings" then
+		if not roomManager then
+			sendRoomError(player, "UpdateSettings", roomServiceError())
+			return
+		end
+		local result = roomManager:updateHostSettings(player, action.id, action)
+		if not result.ok then
+			sendRoomError(player, "UpdateSettings", result.error or Localization.t("error.unknownServer"))
+			return
+		end
+	elseif action.type == "Start" then
+		if not roomManager then
+			sendRoomError(player, "Start", roomServiceError())
+			return
+		end
+		local result = roomManager:start(player, action.id or room.id)
+		if not result.ok then
+			sendRoomError(player, "Start", result.error or Localization.t("error.startPreconditionsFailed"))
+			return
+		end
+		RoomUpdate:FireAllClients({type = "MatchStarting", roomId = result.room.id, waitingRoom = result.room.waitingRoom})
+	elseif action.type == "SetTeam" then
+		if not roomManager then
+			sendRoomError(player, "SetTeam", roomServiceError())
+			return
+		end
+		local result = roomManager:setTeam(player, action.id or room.id, action.team)
+		if not result.ok then sendRoomError(player, "SetTeam", result.error or Localization.t("error.unknownServer")); return end
+	elseif action.type == "SetRace" then
+		if not roomManager then
+			sendRoomError(player, "SetRace", roomServiceError())
+			return
+		end
+		local result = roomManager:setRace(player, action.id or room.id, action.race)
+		if not result.ok then sendRoomError(player, "SetRace", result.error or Localization.t("error.unknownServer")); return end
+	elseif action.type == "SetReady" then
+		if not roomManager then
+			sendRoomError(player, "SetReady", roomServiceError())
+			return
+		end
+		local result = roomManager:setReady(player, action.id or room.id, action.ready)
+		if not result.ok then sendRoomError(player, "SetReady", result.error or Localization.t("error.unknownServer")); return end
+	elseif action.type == "Kick" then
+		if not roomManager then
+			sendRoomError(player, "Kick", roomServiceError())
+			return
+		end
+		local result = roomManager:kick(player, action.id or room.id, action.targetUserId)
+		if not result.ok then sendRoomError(player, "Kick", result.error or Localization.t("error.unknownServer")); return end
+	elseif action.type == "ChangeMap" then
+		if not roomManager then
+			sendRoomError(player, "ChangeMap", roomServiceError())
+			return
+		end
+		local result = roomManager:setHostMap(player, action.id or room.id, action.map)
+		if not result.ok then sendRoomError(player, "ChangeMap", result.error or Localization.t("error.unknownServer")); return end
+	elseif action.type == "ChangeMode" then
+		if not roomManager then
+			sendRoomError(player, "ChangeMode", roomServiceError())
+			return
+		end
+		local result = roomManager:setHostMode(player, action.id or room.id, action.mode)
+		if not result.ok then sendRoomError(player, "ChangeMode", result.error or Localization.t("error.unknownServer")); return end
+	end
+	publishRoom()
+end)
+
+LobbyRefresh.OnServerEvent:Connect(function(player, action)
+	if not ServerRole.assertLobby(serverRole) then
+		sendRoomError(player, "Refresh", Localization.t("error.lobbyOnly"))
+		return
+	end
+	local query = typeof(action) == "table" and action.query or ""
+	local emptyOnly = typeof(action) == "table" and action.emptyOnly == true
+	publishRoom(query, emptyOnly)
+	MapAdminUpdate:FireClient(player, {
+		type = "PublicMaps",
+		isAdministrator = mapAdmin:isAdministrator(player),
+		maps = mapAdmin:getPublicMaps(),
+		defaultMapId = mapAdmin.defaultMapId,
+	})
+end)
+
+MapAdminAction.OnServerEvent:Connect(function(player, action)
+	if typeof(action) ~= "table" or type(action.type) ~= "string" then
+		MapAdminUpdate:FireClient(player, {type = "Rejected", error = "Invalid admin action"})
+		return
+	end
+	if not mapAdmin:isAdministrator(player) then
+		MapAdminUpdate:FireClient(player, {type = "Rejected", error = "Administrator authorization required"})
+		return
+	end
+	if not ServerRole.assertLobby(serverRole) then
+		MapAdminUpdate:FireClient(player, {type = "Rejected", error = "Map administration is restricted to lobby servers"})
+		return
+	end
+	if mapCatalogState ~= "ready" then
+		local message = if mapCatalogState == "loading"
+			then "Custom map catalog is still loading"
+			else "Custom map catalog unavailable: " .. tostring(mapLoadError or "DataStoreService unavailable")
+		MapAdminUpdate:FireClient(player, {
+			type = if mapCatalogState == "loading" then "Loading" else "Unavailable",
+			error = message,
+		})
+		return
+	end
+	local result
+	if action.type == "Register" then
+		result = mapAdmin:register(player, action.map)
+	elseif action.type == "Status" then
+		result = {
+			ok = true,
+			isAdministrator = true,
+			maps = mapAdmin:getPublicMaps(),
+			defaultMapId = mapAdmin.defaultMapId,
+		}
+	elseif action.type == "Rename" then
+		result = mapAdmin:rename(player, action.mapId, action.name)
+	elseif action.type == "Description" then
+		result = mapAdmin:setDescription(player, action.mapId, action.description)
+	elseif action.type == "Publish" then
+		result = mapAdmin:setPublished(player, action.mapId, true)
+	elseif action.type == "Unpublish" then
+		result = mapAdmin:setPublished(player, action.mapId, false)
+	elseif action.type == "Delete" then
+		result = mapAdmin:delete(player, action.mapId)
+	elseif action.type == "Clone" then
+		result = mapAdmin:clone(player, action.mapId)
+	elseif action.type == "Preview" or action.type == "Test" then
+		result = mapAdmin:testPreview(player, action.mapId)
+	elseif action.type == "SetDefault" then
+		result = mapAdmin:setDefault(player, action.mapId)
+	else
+		result = {ok = false, error = "Unknown admin action"}
+	end
+	if not result or result.ok ~= true then
+		MapAdminUpdate:FireClient(player, {type = "Rejected", error = result and result.error or "Map administration failed"})
+		return
+	end
+	MapAdminUpdate:FireClient(player, {
+		type = "Success",
+		action = action.type,
+		map = result.map,
+		defaultMapId = mapAdmin.defaultMapId,
+		maps = mapAdmin:getPublicMaps(),
+	})
+end)
+
+MatchAction.OnServerEvent:Connect(function(player, action)
+	if serverRole ~= "battle" then
+		MatchUpdate:FireClient(player, {type = "Rejected", reason = "Match actions require a reserved battle server"})
+		return
+	end
+	local normalized = CommandSystem.normalizeAction(action)
+	if not room.started or not normalized or not CommandSystem.isValidAction(normalized) then
+		MatchUpdate:FireClient(player, {type = "Rejected", reason = "Invalid shared command"})
+		diagnostic("WARN", player, "command_rejected", "invalid or match not active")
+		return
+	end
+	action = normalized
+	if typeof(action.sequence) ~= "number" or action.sequence < 1 then
+		MatchUpdate:FireClient(player, {type = "Rejected", reason = "Missing or invalid command sequence"})
+		diagnostic("WARN", player, "command_sequence_missing", "sequence required")
+		return
+	end
+	local now = os.clock()
+	local allowed, retained = Synchronization.rateAllowed(commandWindows[player.UserId], now)
+	commandWindows[player.UserId] = retained
+	if not allowed then
+		MatchUpdate:FireClient(player, {type = "Rejected", reason = "Command rate limit exceeded"})
+		diagnostic("WARN", player, "command_rate_limited", "12 commands per second")
+		return
+	end
+	if typeof(action.sequence) == "number" then
+		if not Synchronization.acceptSequence(commandSequences[player.UserId], action.sequence) then
+			MatchUpdate:FireClient(player, {type = "Rejected", reason = "Duplicate or stale command sequence"})
+			diagnostic("WARN", player, "command_sequence_rejected", "duplicate or stale")
+			return
+		end
+		commandSequences[player.UserId] = action.sequence
+	end
+	if action.type == "Move" then
+		if typeof(action.position) ~= "Vector3" then return end
+		local destination = clampMapPosition(room.map, action.position)
+		local allowed = commandEntities(player, action.entities)
+		local count = 0
+		for _ in allowed do count += 1 end
+		local index = 0
+		for part, data in allowed do
+			if part:GetAttribute("Building") == false then
+				cancelGather(part, true)
+				index += 1
+				local movementType = data.movementType or "Ground"
+				local offset = UnitPathSystem.formationOffsets(count, index)
+				local targetPosition = destination + offset
+				if UnitPathSystem.isBlockedDestination(MapRegistry, room.map, targetPosition, movementType) then
+					local nearest = UnitPathSystem.findNearestWalkable(MapRegistry, room.map, targetPosition, movementType)
+					targetPosition = nearest or destination
+				end
+				local path, found = UnitPathSystem.findPath(MapRegistry, room.map, part.Position, targetPosition, movementType)
+				data.commandState = "move"
+				data.target = nil
+				data.path = path
+				data.pathIndex = 1
+				data.repathCooldown = 0
+				part:SetAttribute("CommandState", found and "move" or "blocked")
+				part:SetAttribute("Patrol", false)
+			end
+		end
+		publishStats(player)
+	elseif action.type == "Attack" or action.type == "AttackMove" then
+		local target = action.target
+		if typeof(target) ~= "Vector3" then return end
+		target = clampMapPosition(room.map, target)
+		for part, data in commandEntities(player, action.entities) do
+			if part:GetAttribute("Building") == false then
+				cancelGather(part, true)
+				local nearestTarget = nil
+				local nearestDistance = math.huge
+				if typeof(action.targetInstance) == "Instance" then
+					local targetData = entities[action.targetInstance]
+					if targetData and targetData.team ~= data.team and action.targetInstance.Parent then
+						nearestTarget = action.targetInstance
+						nearestDistance = (action.targetInstance.Position - part.Position).Magnitude
+					end
+				end
+				if not nearestTarget then
+					for enemy, enemyData in entities do
+						if enemyData.team ~= data.team and enemy.Parent then
+							local distance = (enemy.Position - target).Magnitude
+							if distance < nearestDistance then
+								nearestTarget = enemy
+								nearestDistance = distance
+							end
+						end
+					end
+				end
+				data.commandState = "attack-move"
+				data.target = nil
+				data.attackMoveTarget = target
+				data.patrolPoint = nil
+				local unitSpec = data.unitId and TerraUnits.get(data.unitId) or nil
+				local attackRange = unitSpec and unitSpec.AttackRange or 14
+				if nearestTarget and nearestDistance <= attackRange then
+					data.target = nearestTarget
+					data.commandState = "pursue"
+				end
+				local movementType = data.movementType or "Ground"
+				local pathTarget = data.target and data.target.Position or target
+				local path, found = UnitPathSystem.findPath(MapRegistry, room.map, part.Position, pathTarget, movementType)
+				data.path = path
+				data.pathIndex = 1
+				data.repathCooldown = 0
+				part:SetAttribute("CommandState", found and data.commandState or "blocked")
+			end
+		end
+	elseif action.type == "Patrol" then
+		local target = action.target
+		if typeof(target) ~= "Vector3" then return end
+		target = clampMapPosition(room.map, target)
+		for part, data in commandEntities(player, action.entities) do
+			if part:GetAttribute("Building") == false then
+				cancelGather(part, true)
+				data.commandState = "patrol"
+				data.patrolOrigin = part.Position
+				data.patrolPoint = target
+				data.target = nil
+				local movementType = data.movementType or "Ground"
+				local path, found = UnitPathSystem.findPath(MapRegistry, room.map, part.Position, target, movementType)
+				data.path = path
+				data.pathIndex = 1
+				data.repathCooldown = 0
+				part:SetAttribute("CommandState", found and "patrol" or "blocked")
+				part:SetAttribute("Patrol", true)
+			end
+		end
+	elseif action.type == "Stop" then
+		for part, data in commandEntities(player, action.entities) do
+			if part:GetAttribute("Building") == false then
+				cancelGather(part, true)
+				data.commandState = "stop"
+				data.target = nil
+				data.attackMoveTarget = nil
+				data.patrolPoint = nil
+				data.path = {}
+				data.pathIndex = 1
+				part:SetAttribute("HoldPosition", true)
+				part:SetAttribute("CommandState", "stop")
+				part:SetAttribute("Patrol", false)
+			end
+		end
+	elseif action.type == "Defend" then
+		if typeof(action.position) ~= "Vector3" then return end
+		local defendPoint = clampMapPosition(room.map, action.position)
+		for part, data in commandEntities(player, action.entities) do
+			if part:GetAttribute("Building") == false then
+				cancelGather(part, true)
+				data.commandState = "defend"
+				data.attackMoveTarget = defendPoint
+				data.target = nil
+				data.patrolPoint = nil
+				local movementType = data.movementType or "Ground"
+				local path, found = UnitPathSystem.findPath(MapRegistry, room.map, part.Position, defendPoint, movementType)
+				data.path = path
+				data.pathIndex = 1
+				part:SetAttribute("DefendPoint", tostring(defendPoint))
+				part:SetAttribute("CommandState", found and "defend" or "blocked")
+			end
+		end
+	elseif action.type == "Gather" then
+		if typeof(action.position) ~= "Vector3" then return end
+		local worker = nil
+		for part, data in commandEntities(player, action.entities) do
+			if data.kind == "Worker" and data.owner == player then worker = part; break end
+		end
+		if not worker then return end
+		if gatherTrips[worker] then cancelGather(worker, true) end
+		local nodeInfo = MapRegistry:getMineralNode(room.map, action.position.X, action.position.Z)
+		if not nodeInfo then
+			MatchUpdate:FireClient(player, {type = "Rejected", reason = "Invalid mineral gather target"})
+			return
+		end
+		local resourceNode = nil
+		for _, candidate in matchFolder:GetChildren() do
+			if candidate:IsA("BasePart") and candidate:GetAttribute("NodeId") == nodeInfo.NodeId then
+				resourceNode = candidate
+				break
+			end
+		end
+		if not resourceNode then
+			MatchUpdate:FireClient(player, {type = "Rejected", reason = "Mineral node unavailable"})
+			return
+		end
+		local stock = resourceNode:GetAttribute("Stock") or 0
+		if stock < TerraEconomy.GatherPayout then
+			MatchUpdate:FireClient(player, {type = "Rejected", reason = "Insufficient mineral node stock"})
+			return
+		end
+		local team, _ = playerTeam(player)
+		local base = friendlyBaseNear(player, team, worker.Position)
+		if not base then
+			MatchUpdate:FireClient(player, {type = "Rejected", reason = "Invalid friendly return target"})
+			return
+		end
+		resourceNode:SetAttribute("Stock", stock - TerraEconomy.GatherPayout)
+		local tripToken = player.UserId .. "-" .. tostring(resourceNode:GetDebugId()) .. "-" .. tostring(os.clock()) .. "-" .. tostring(random:NextInteger(1, 1000000))
+		moveEntityPart(worker, Vector3.new(resourceNode.Position.X, resourceNode.Position.Y + 3, resourceNode.Position.Z), resourceNode.Position - worker.Position)
+		gatherTrips[worker] = {player = player, base = base, node = resourceNode, token = tripToken, phase = "return", reserved = true}
+		worker:SetAttribute("Gathering", true)
+		task.delay(2, function()
+			local trip = gatherTrips[worker]
+			if trip and trip.token == tripToken and worker.Parent then
+				local returnBase = trip.base
+				if not returnBase or not returnBase.Parent or entities[returnBase] == nil
+					or entities[returnBase].owner ~= player or entities[returnBase].team ~= team then
+					cancelGather(worker, true)
+					MatchUpdate:FireClient(player, {type = "Rejected", reason = "Invalid friendly return target"})
+					return
+				end
+				if completedGatherTokens[tripToken] then
+					cancelGather(worker, false)
+					return
+				end
+				completedGatherTokens[tripToken] = true
+				moveEntityPart(worker, returnBase.Position + Vector3.new(0, 3, 0), returnBase.Position - worker.Position)
+				gatherTrips[worker] = nil
+				worker:SetAttribute("Gathering", false)
+				local resources = playerResources[player.UserId]
+				resources.minerals += TerraEconomy.GatherPayout
+				publishStats(player)
+				MatchUpdate:FireClient(player, {type = "Gathered", amount = TerraEconomy.GatherPayout})
+			else
+				cancelGather(worker, true)
+			end
+		end)
+	elseif action.type == "Produce" then
+		local unitId = typeof(action.unit) == "string" and action.unit or "terra-worker"
+		local producer = nil
+		for part, data in commandEntities(player, action.entities) do
+			if data.kind == "Command Center" or data.kind == "Barracks" then producer = part; break end
+		end
+		if not producer then
+			for part, data in entities do
+				if data.owner == player and (data.kind == "Command Center" or data.kind == "Barracks") then producer = part; break end
+			end
+		end
+		if not producer then
+			MatchUpdate:FireClient(player, {type = "Rejected", reason = "No owned Command Center"})
+			return
+		end
+		local team, slotFaction = playerTeam(player)
+		local resources = playerResources[player.UserId]
+		if producer:GetAttribute("Kind") == "Barracks" or entities[producer].kind == "Barracks" then
+			local unitSpec = TerraUnits.get(unitId)
+			if not unitSpec or not TerraUnits.isBarracksUnit(unitSpec.UnitId) then
+				MatchUpdate:FireClient(player, {type = "Rejected", reason = "Invalid Barracks UnitId"})
+				return
+			end
+			local queue = barracksQueues[producer]
+			if not queue then
+				queue = {}
+				barracksQueues[producer] = queue
+			end
+			if #queue >= TerraUnits.MAX_QUEUE_SIZE then
+				MatchUpdate:FireClient(player, {type = "Rejected", reason = "Barracks queue capacity reached"})
+				return
+			end
+			if not TerraEconomy.canAfford(resources.minerals, unitSpec.MineralCost) then
+				MatchUpdate:FireClient(player, {type = "Rejected", reason = "Insufficient minerals"})
+				return
+			end
+			if not TerraEconomy.canSupply(playerSupply(player), unitSpec.SupplyCost, GameRules.MAX_SUPPLY) then
+				MatchUpdate:FireClient(player, {type = "Rejected", reason = "Insufficient supply"})
+				return
+			end
+			resources.minerals -= unitSpec.MineralCost
+			resources.reservedSupply = (resources.reservedSupply or 0) + unitSpec.SupplyCost
+			productionSequence += 1
+			local productionId = "production-" .. tostring(productionSequence)
+			local job = {
+				elapsed = 0,
+				duration = unitSpec.ProductionTime,
+				producer = producer,
+				player = player,
+				team = team,
+				faction = slotFaction,
+				unitId = unitSpec.UnitId,
+				unitName = unitSpec.UnitName,
+				cost = unitSpec.MineralCost,
+				supply = unitSpec.SupplyCost,
+				queue = true,
+				queueId = productionId,
+				active = false,
+			}
+			productionJobs[productionId] = job
+			table.insert(queue, job)
+			if #queue == 1 then
+				job.active = true
+				producer:SetAttribute("ProductionActive", true)
+			end
+			producer:SetAttribute("ProductionQueueSize", #queue)
+			publishStats(player)
+			MatchUpdate:FireClient(player, {type = "ProductionStarted", unit = unitSpec.UnitId, buildTime = unitSpec.ProductionTime, queueId = productionId})
+		else
+			local workerSpec = TerraEconomy.getWorker(unitId)
+			if not workerSpec then
+				MatchUpdate:FireClient(player, {type = "Rejected", reason = "Invalid production UnitId"})
+				return
+			end
+			if producer:GetAttribute("ProductionActive") == true then
+				MatchUpdate:FireClient(player, {type = "Rejected", reason = "Production already in progress"})
+				return
+			end
+			if not TerraEconomy.canAfford(resources.minerals, workerSpec.Cost) then
+				MatchUpdate:FireClient(player, {type = "Rejected", reason = "Insufficient minerals"})
+				return
+			end
+			if not TerraEconomy.canSupply(playerSupply(player), workerSpec.Supply, GameRules.MAX_SUPPLY) then
+				MatchUpdate:FireClient(player, {type = "Rejected", reason = "Insufficient supply"})
+				return
+			end
+			resources.minerals -= workerSpec.Cost
+			resources.reservedSupply = (resources.reservedSupply or 0) + workerSpec.Supply
+			producer:SetAttribute("ProductionActive", true)
+			productionSequence += 1
+			local productionId = "production-" .. tostring(productionSequence)
+			productionJobs[productionId] = {
+				elapsed = 0,
+				duration = workerSpec.BuildTime,
+				producer = producer,
+				player = player,
+				team = team,
+				faction = slotFaction,
+				unitId = workerSpec.UnitId,
+				unitName = workerSpec.UnitName,
+				cost = workerSpec.Cost,
+				supply = workerSpec.Supply,
+				queue = false,
+				queueId = productionId,
+				active = true,
+			}
+			publishStats(player)
+			MatchUpdate:FireClient(player, {type = "ProductionStarted", unit = workerSpec.UnitId, buildTime = workerSpec.BuildTime, queueId = productionId})
+		end
+	elseif action.type == "CancelProduction" then
+		local queueId = action.queueId
+		local job = queueId and productionJobs[queueId] or nil
+		if not job or job.player ~= player then
+			MatchUpdate:FireClient(player, {type = "Rejected", reason = "Invalid production cancellation"})
+			return
+		end
+		local resources = playerResources[player.UserId]
+		if resources then
+			resources.minerals += job.cost
+			resources.reservedSupply = math.max(0, (resources.reservedSupply or 0) - job.supply)
+		end
+		if job.queue then
+			local queue = barracksQueues[job.producer]
+			if queue then
+				for index, queued in queue do
+					if queued.queueId == job.queueId then table.remove(queue, index); break end
+				end
+				if #queue == 0 then
+					barracksQueues[job.producer] = nil
+					job.producer:SetAttribute("ProductionActive", false)
+				else
+					local nextJob = queue[1]
+					nextJob.active = true
+					nextJob.elapsed = 0
+					job.producer:SetAttribute("ProductionActive", true)
+				end
+				job.producer:SetAttribute("ProductionQueueSize", queue and #queue or 0)
+			end
+		else
+			job.producer:SetAttribute("ProductionActive", false)
+		end
+		productionJobs[job.queueId] = nil
+		publishStats(player)
+		MatchUpdate:FireClient(player, {type = "ProductionCancelled", unit = job.unitId, queueId = job.queueId})
+	elseif action.type == "Build" then
+		if typeof(action.position) ~= "Vector3" then return end
+		local team, slotFaction = playerTeam(player)
+		local buildingId = typeof(action.building) == "string" and action.building or "terra-command-center"
+		local buildingSpec = TerraEconomy.getBuilding(buildingId)
+		if not buildingSpec then
+			MatchUpdate:FireClient(player, {type = "Rejected", reason = "Invalid building UnitId"})
+			return
+		end
+		local worker = nil
+		for part, data in commandEntities(player, action.entities) do
+			if data.kind == "Worker" then worker = part; break end
+		end
+		if not worker then
+			MatchUpdate:FireClient(player, {type = "Rejected", reason = "Select a worker"})
+			return
+		end
+		local resources = playerResources[player.UserId]
+		if not TerraEconomy.canAfford(resources.minerals, buildingSpec.Cost) then
+			MatchUpdate:FireClient(player, {type = "Rejected", reason = "Insufficient minerals"})
+			return
+		end
+		if gatherTrips[worker] then cancelGather(worker, true) end
+		local position = Vector3.new(
+			math.clamp(action.position.X, -110, 110),
+			3,
+			math.clamp(action.position.Z, -110, 110)
+		)
+		local size = Vector3.new(buildingSpec.Size.X, buildingSpec.Size.Y, buildingSpec.Size.Z)
+		local canPlace, placementError = canPlaceBuilding(room.map, position, size)
+		if not canPlace then
+			MatchUpdate:FireClient(player, {type = "Rejected", reason = placementError or "Invalid placement"})
+			return
+		end
+		resources.minerals -= buildingSpec.Cost
+		constructionSequence += 1
+		local constructionId = "construction-" .. tostring(constructionSequence)
+		local site = makePart(matchFolder, "ConstructionSite", size, position, Color3.fromRGB(120, 126, 132))
+		site:SetAttribute("Building", true)
+		site:SetAttribute("Owner", player.UserId)
+		site:SetAttribute("Kind", "ConstructionSite")
+		site:SetAttribute("ConstructionId", constructionId)
+		site:SetAttribute("Team", team)
+		site:SetAttribute("Health", 100)
+		site:SetAttribute("MaxHealth", 100)
+		EntityVisuals.decorateEntity(site, "ConstructionSite", team, false)
+		EntityVisuals.attachHealthBar(site, true, team, false)
+		entities[site] = {
+			owner = player,
+			ai = false,
+			faction = slotFaction,
+			kind = "ConstructionSite",
+			health = 100,
+			maxHealth = 100,
+			supply = 0,
+			team = team,
+		}
+		constructionJobs[constructionId] = {
+			elapsed = 0,
+			duration = buildingSpec.BuildTime,
+			site = site,
+			worker = worker,
+			player = player,
+			team = team,
+			faction = slotFaction,
+			buildingId = buildingSpec.BuildingId,
+			buildingName = buildingSpec.Name,
+			cost = buildingSpec.Cost,
+			position = position,
+		}
+		publishStats(player)
+		MatchUpdate:FireClient(player, {
+			type = "ConstructionStarted",
+			building = buildingSpec.BuildingId,
+			buildTime = buildingSpec.BuildTime,
+		})
+	elseif action.type == "Ping" then
+		if typeof(action.position) == "Vector3" then MatchUpdate:FireAllClients({type = "Ping", position = action.position}) end
+	elseif action.type == "Surrender" then
+		surrenderedPlayers[player.UserId] = true
+		local team, _ = playerTeam(player)
+		local teammateRemains = false
+		for _, slot in room.slots do
+			if slot.type == "human" and slot.team == team and slot.userId ~= player.UserId
+				and not surrenderedPlayers[slot.userId] then
+				local teammate = Players:GetPlayerByUserId(slot.userId)
+				if teammate then teammateRemains = true end
+			end
+		end
+		if MatchOutcomes.isFFA(room.mode) then
+			for part, data in entities do
+				if data.owner == player then
+					part:Destroy()
+					entities[part] = nil
+				end
+			end
+			MatchUpdate:FireClient(player, {type = "MatchEnd", outcome = "Loss", reason = MatchOutcomes.END_STATES.Surrendered, elapsed = MatchOutcomes.elapsed(matchStartTime, os.clock())})
+		elseif not teammateRemains then
+			local surrenderedCount = 0
+			for _, slot in room.slots do
+				if slot.type == "human" and slot.team == team and surrenderedPlayers[slot.userId] then
+					surrenderedCount += 1
+				end
+			end
+			if surrenderedCount > 0 then
+				for part, data in entities do
+					if data.owner == player then
+						part:Destroy()
+						entities[part] = nil
+					end
+				end
+				endMatch(team == 1 and 2 or 1, MatchOutcomes.END_STATES.Surrendered)
+			end
+		end
+	end
+end)
+
+local battleWorldStarted = false
+local unitUpdateAccumulator = 0
+local constructionUpdateAccumulator = 0
+combatAccumulator = 0
+
+local combatEffects = {}
+local lastPublishedSnapshot: any = nil
+local lastPlayerSnapshots: {[number]: any} = {}
+
+local function removeEntity(part: BasePart, reason: string)
+	local data = entities[part]
+	if not data or not part.Parent then return end
+	data.supply = 0
+	part:SetAttribute("Supply", 0)
+	local effectPosition = part.Position
+	part:Destroy()
+	entities[part] = nil
+	table.insert(combatEffects, {
+		type = "CombatEffect",
+		position = effectPosition,
+		effect = reason,
+	})
+end
+
+local function endMatch(winnerTeam: number?, reason: string)
+	if matchEnded or not room.started then return end
+	matchEnded = true
+	room.started = false
+	matchTerminalReason = reason
+	local elapsed = MatchOutcomes.elapsed(matchStartTime, os.clock())
+	for _, player in Players:GetPlayers() do
+		local playerTeamNumber, _ = playerTeam(player)
+		MatchUpdate:FireClient(player, {
+			type = "MatchEnd",
+			outcome = if winnerTeam == playerTeamNumber then "Victory" else "Loss",
+			winnerTeam = winnerTeam,
+			reason = reason,
+			elapsed = elapsed,
+		})
+	end
+end
+
+local function evaluateMatchOutcome()
+	if matchEnded or not room.started then return end
+	if MatchOutcomes.isFFA(room.mode) then
+		local activePlayers = {}
+		for index, slot in room.slots do
+			if slot.type == "human" then
+				activePlayers[slot.userId] = not surrenderedPlayers[slot.userId]
+			elseif slot.type == "ai" then
+				activePlayers[-index] = true
+			end
+		end
+		for userId, active in activePlayers do
+			if active then
+				local hasEntity = false
+				for _, data in entities do
+					if userId > 0 then
+						if data.owner and data.owner.UserId == userId then hasEntity = true; break end
+					elseif data.ai and data.owner == nil then
+						hasEntity = true
+						break
+					end
+				end
+				if not hasEntity then activePlayers[userId] = false end
+			end
+		end
+		local winnerUserId = MatchOutcomes.ffaWinner(surrenderedPlayers, activePlayers)
+		if winnerUserId then
+			for _, player in Players:GetPlayers() do
+				MatchUpdate:FireClient(player, {
+					type = "MatchEnd",
+					outcome = if player.UserId == winnerUserId then "Victory" else "Loss",
+					winnerPlayer = winnerUserId,
+					reason = MatchOutcomes.END_STATES.TeamDefeat,
+					elapsed = MatchOutcomes.elapsed(matchStartTime, os.clock()),
+				})
+			end
+			matchEnded = true
+			room.started = false
+			matchTerminalReason = MatchOutcomes.END_STATES.TeamDefeat
+		end
+	else
+		local teamCounts = {[1] = 0, [2] = 0}
+		local objectiveCounts = {[1] = 0, [2] = 0}
+		for _, data in entities do
+			if data.team == 1 or data.team == 2 then
+				teamCounts[data.team] += 1
+				if data.kind == "Command Center" then objectiveCounts[data.team] += 1 end
+			end
+		end
+		local effectiveCounts = {
+			[1] = activeTeams[1] and teamCounts[1] > 0 and objectiveCounts[1] > 0 and 1 or 0,
+			[2] = activeTeams[2] and teamCounts[2] > 0 and objectiveCounts[2] > 0 and 1 or 0,
+		}
+		local winnerTeam = MatchOutcomes.teamWinner(effectiveCounts)
+		if winnerTeam then endMatch(winnerTeam, MatchOutcomes.END_STATES.ObjectiveDestroyed) end
+	end
+end
+
+RunService.Heartbeat:Connect(function(delta)
+	unitUpdateAccumulator += delta
+	constructionUpdateAccumulator += delta
+	for constructionId, job in constructionJobs do
+		if not job.site or not job.site.Parent or not job.worker or not job.worker.Parent
+			or entities[job.worker] == nil or (job.worker.Position - job.position).Magnitude > 30 then
+			if job.site and job.site.Parent then
+				job.site:Destroy()
+				entities[job.site] = nil
+			end
+			local resources = playerResources[job.player.UserId]
+			if resources then
+				resources.minerals += job.cost
+				publishStats(job.player)
+			end
+			MatchUpdate:FireClient(job.player, {type = "ConstructionCancelled", building = job.buildingId})
+			constructionJobs[constructionId] = nil
+		else
+			job.elapsed += delta
+			job.site:SetAttribute("ConstructionProgress", math.clamp(job.elapsed / job.duration, 0, 1))
+			if job.elapsed >= job.duration then
+				job.site:Destroy()
+				entities[job.site] = nil
+				createEntity(job.player, false, job.faction, job.buildingName, job.position, true, job.team)
+				MatchUpdate:FireClient(job.player, {
+					type = "ConstructionCompleted",
+					building = job.buildingId,
+				})
+				constructionJobs[constructionId] = nil
+			end
+		end
+	end
+
+	for productionId, job in productionJobs do
+		if not job.producer or not job.producer.Parent or entities[job.producer] == nil then
+			local resources = playerResources[job.player.UserId]
+			if resources then
+				resources.minerals += job.cost
+				resources.reservedSupply = math.max(0, (resources.reservedSupply or 0) - (job.supply or 0))
+				publishStats(job.player)
+			end
+			MatchUpdate:FireClient(job.player, {type = "ProductionCancelled", unit = job.unitId})
+			productionJobs[productionId] = nil
+			if job.queue then
+				local queue = barracksQueues[job.producer]
+				if queue then
+					for index, queued in queue do
+						if queued.queueId == job.queueId then table.remove(queue, index); break end
+					end
+					job.producer:SetAttribute("ProductionQueueSize", #queue)
+					if #queue == 0 then
+						barracksQueues[job.producer] = nil
+						job.producer:SetAttribute("ProductionActive", false)
+					else
+						queue[1].active = true
+						job.producer:SetAttribute("ProductionActive", true)
+					end
+				end
+			end
+		elseif job.active then
+			job.elapsed += delta
+			job.producer:SetAttribute("ProductionProgress", math.clamp(job.elapsed / job.duration, 0, 1))
+			if job.elapsed >= job.duration then
+				job.producer:SetAttribute("ProductionActive", false)
+				job.producer:SetAttribute("ProductionProgress", 1)
+				local spawnPosition = job.producer.Position + Vector3.new(10, 3, 0)
+				createEntity(job.player, false, job.faction, job.unitName or "Worker", spawnPosition, false, job.team)
+				local resources = playerResources[job.player.UserId]
+				if resources then
+					resources.reservedSupply = math.max(0, (resources.reservedSupply or 0) - (job.supply or 0))
+				end
+				publishStats(job.player)
+				MatchUpdate:FireClient(job.player, {type = "Produced", unit = job.unitId})
+				productionJobs[productionId] = nil
+				if job.queue then
+					local queue = barracksQueues[job.producer]
+					if queue then
+						table.remove(queue, 1)
+						job.producer:SetAttribute("ProductionQueueSize", #queue)
+						if #queue == 0 then
+							barracksQueues[job.producer] = nil
+							job.producer:SetAttribute("ProductionActive", false)
+						else
+							local nextJob = queue[1]
+							nextJob.active = true
+							nextJob.elapsed = 0
+							job.producer:SetAttribute("ProductionActive", true)
+						end
+					end
+				end
+			end
+		end
+	end
+
+	for part, data in entities do
+		if part.Parent and data.owner and part:GetAttribute("Building") == false then
+			data.repathCooldown = math.max(0, (data.repathCooldown or 0) - delta)
+			local unitSpec = data.unitId and TerraUnits.get(data.unitId) or nil
+			local moveSpeed = unitSpec and unitSpec.MoveSpeed or 12
+			local attackRange = unitSpec and unitSpec.AttackRange or 14
+			local movementType = data.movementType or "Ground"
+
+			if data.commandState == "attack-move" or data.commandState == "patrol" or data.commandState == "defend" then
+				if not data.target or not data.target.Parent then
+					local nearest = nil
+					local nearestDistance = math.huge
+					for enemy, enemyData in entities do
+						if enemy.Parent and enemyData.team ~= data.team then
+							local distance = (enemy.Position - part.Position).Magnitude
+							if distance < nearestDistance and distance <= 35 then
+								nearest = enemy
+								nearestDistance = distance
+							end
+						end
+					end
+					if nearest then
+						data.target = nearest
+						data.commandState = "pursue"
+						part:SetAttribute("CommandState", "pursue")
+					end
+				end
+			end
+
+			if data.target and data.target.Parent then
+				if (data.target.Position - part.Position).Magnitude <= attackRange then
+					data.commandState = "pursue"
+					data.path = {}
+					data.pathIndex = 1
+					part:SetAttribute("CommandState", "pursue")
+				elseif data.repathCooldown == 0 then
+					local path, found = UnitPathSystem.findPath(MapRegistry, room.map, part.Position, data.target.Position, movementType)
+					if found then
+						data.path = path
+						data.pathIndex = 1
+					end
+					data.repathCooldown = 0.6
+				end
+			end
+
+			local waypoint = data.path and data.path[data.pathIndex]
+			if waypoint then
+				local targetPosition = movementType == "Aircraft" and Vector3.new(waypoint.X, 6, waypoint.Z) or Vector3.new(waypoint.X, part.Position.Y, waypoint.Z)
+				local flatOffset = Vector3.new(targetPosition.X - part.Position.X, 0, targetPosition.Z - part.Position.Z)
+				local distance = flatOffset.Magnitude
+				if distance <= 1 then
+					data.pathIndex += 1
+				else
+					local step = math.min(moveSpeed * delta, distance)
+					local nextPosition = part.Position + flatOffset.Unit * step
+					if movementType ~= "Aircraft" and UnitPathSystem.isBlockedDestination(MapRegistry, room.map, nextPosition, "Ground") then
+						data.path = {}
+						data.pathIndex = 1
+						data.repathCooldown = 0.6
+					else
+						local targetPos = if movementType == "Aircraft"
+							then Vector3.new(nextPosition.X, 6, nextPosition.Z)
+							else Vector3.new(nextPosition.X, part.Position.Y, nextPosition.Z)
+						moveEntityPart(part, targetPos, flatOffset)
+					end
+				end
+			elseif data.commandState == "patrol" and data.patrolPoint and data.patrolOrigin then
+				local atPoint = (part.Position - data.patrolPoint).Magnitude <= 5
+				local origin = atPoint and data.patrolPoint or data.patrolOrigin
+				local destination = atPoint and data.patrolOrigin or data.patrolPoint
+				data.patrolPoint = destination
+				data.patrolOrigin = origin
+				local path, found = UnitPathSystem.findPath(MapRegistry, room.map, part.Position, destination, movementType)
+				data.path = path
+				data.pathIndex = 1
+				if not found then part:SetAttribute("CommandState", "blocked") end
+			elseif data.commandState == "pursue" and not data.target then
+				data.commandState = "attack-move"
+				part:SetAttribute("CommandState", "attack-move")
+			end
+		end
+	end
+
+	for partA, dataA in entities do
+		if partA.Parent and dataA.owner and partA:GetAttribute("Building") == false then
+			for partB, dataB in entities do
+				if partB ~= partA and partB.Parent and dataB.owner and partB:GetAttribute("Building") == false
+					and dataA.team == dataB.team then
+					local separation = partA.Position - partB.Position
+					separation = Vector3.new(separation.X, 0, separation.Z)
+					if separation.Magnitude > 0 and separation.Magnitude < 3.5 then
+						local push = separation.Unit * ((3.5 - separation.Magnitude) * 0.5)
+						local candidate = partA.Position + push
+						if dataA.movementType == "Aircraft"
+							or not UnitPathSystem.isBlockedDestination(MapRegistry, room.map, candidate, "Ground") then
+							local sepPos = if dataA.movementType == "Aircraft"
+								then Vector3.new(candidate.X, 6, candidate.Z)
+								else Vector3.new(candidate.X, partA.Position.Y, candidate.Z)
+							moveEntityPart(partA, sepPos)
+						end
+					end
+				end
+			end
+		end
+	end
+
+	if constructionUpdateAccumulator >= UNIT_UPDATE_INTERVAL then
+		constructionUpdateAccumulator = 0
+		for _, job in constructionJobs do
+			MatchUpdate:FireClient(job.player, {
+				type = "ConstructionProgress",
+				building = job.buildingId,
+				progress = math.clamp(job.elapsed / job.duration, 0, 1),
+			})
+		end
+	end
+
+	combatAccumulator += delta
+	if combatAccumulator >= Combat.COMBAT_UPDATE_INTERVAL then
+		combatAccumulator = 0
+		table.clear(combatEffects)
+		for attacker, attackerData in entities do
+			if attacker.Parent and attacker:GetAttribute("Building") == false
+				and attackerData.attackRange and attackerData.attackRange > 0 then
+				if attackerData.ai and (not attackerData.target or not attackerData.target.Parent) then
+					local nearest = nil
+					local nearestDistance = math.huge
+					for enemy, enemyData in entities do
+						if enemy.Parent and enemyData.team ~= attackerData.team then
+							local distance = (enemy.Position - attacker.Position).Magnitude
+							if distance < nearestDistance and distance <= 35 then
+								nearest = enemy
+								nearestDistance = distance
+							end
+						end
+					end
+					attackerData.target = nearest
+					if nearest then attackerData.commandState = "pursue" end
+				elseif attackerData.commandState == "attack-move" or attackerData.commandState == "patrol"
+					or attackerData.commandState == "defend" then
+					if not attackerData.target or not attackerData.target.Parent then
+						local nearest = nil
+						local nearestDistance = math.huge
+						for enemy, enemyData in entities do
+							if enemy.Parent and enemyData.team ~= attackerData.team then
+								local distance = (enemy.Position - attacker.Position).Magnitude
+								if distance < nearestDistance and distance <= 35 then
+									nearest = enemy
+									nearestDistance = distance
+								end
+							end
+						end
+						attackerData.target = nearest
+						if nearest then attackerData.commandState = "pursue" end
+					end
+				end
+
+				local target = attackerData.target
+				if target and target.Parent then
+					local targetData = entities[target]
+					if targetData and targetData.team ~= attackerData.team
+						and targetData.health > 0 then
+						local targetMovement = targetData.movementType or "Ground"
+						if Combat.canAttackMovement(attackerData.attackCapability, targetMovement)
+							and Combat.inRange(attacker.Position, target.Position, attackerData.attackRange)
+							and Combat.hasLineOfSight(MapRegistry, room.map, attacker.Position, target.Position)
+							and Combat.cooldownReady(attackerData.lastAttackTime, attackerData.attackSpeed, os.clock()) then
+							local elevationHit = Combat.rollHit(attacker.Position, target.Position, random)
+							local damage = Combat.calculateDamage(
+								attackerData.damage,
+								targetData.defense or 0,
+								attackerData.weaponType,
+								targetData.armorClass,
+								elevationHit
+							)
+							targetData.health = math.max(0, targetData.health - damage)
+							target:SetAttribute("Health", targetData.health)
+							local healthFill = target:FindFirstChild("Fill", true)
+							if healthFill and healthFill:IsA("Frame") then
+								local ratio = math.clamp(targetData.health / math.max(1, targetData.maxHealth), 0, 1)
+								healthFill.Size = UDim2.fromScale(ratio, 1)
+								if ratio <= 0.3 then
+									healthFill.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
+								elseif ratio <= 0.65 then
+									healthFill.BackgroundColor3 = Color3.fromRGB(245, 158, 11)
+								end
+							end
+							attackerData.lastAttackTime = os.clock()
+							table.insert(combatEffects, {
+								type = "CombatEffect",
+								position = target.Position,
+								damage = damage,
+								hit = elevationHit,
+								target = target.Name,
+							})
+							if targetData.health <= 0 then
+								removeEntity(target, "Death")
+							end
+						end
+					else
+						attackerData.target = nil
+					end
+				end
+			end
+		end
+		if #combatEffects > 0 then
+			MatchUpdate:FireAllClients({type = "CombatEffects", effects = combatEffects})
+		end
+		evaluateMatchOutcome()
+	end
+
+	if unitUpdateAccumulator >= UNIT_UPDATE_INTERVAL then
+		unitUpdateAccumulator = 0
+		for _, player in Players:GetPlayers() do
+			local units = {}
+			for part, data in entities do
+				if part.Parent then
+					units[tostring(part:GetDebugId())] = {
+						unitId = data.unitId,
+						kind = data.kind,
+						position = part.Position,
+						commandState = data.commandState or "stop",
+						health = data.health,
+						maxHealth = data.maxHealth,
+						team = data.team,
+						ownerUserId = data.owner and data.owner.UserId or -1,
+						building = part:GetAttribute("Building") == true,
+					}
+				end
+			end
+			local construction = {}
+			for constructionId, job in constructionJobs do
+				construction[constructionId] = {
+					building = job.buildingId,
+					progress = math.clamp(job.elapsed / job.duration, 0, 1),
+					ownerUserId = job.player.UserId,
+				}
+			end
+			local production = {}
+			for productionId, job in productionJobs do
+				production[productionId] = {
+					unitId = job.unitId,
+					progress = math.clamp(job.elapsed / job.duration, 0, 1),
+					active = job.active,
+					ownerUserId = job.player.UserId,
+				}
+			end
+			local resources = playerResources[player.UserId]
+			snapshotSequence += 1
+			local snapshot = Synchronization.makeSnapshot(snapshotSequence, matchId, {
+				id = room.id,
+				mode = room.mode,
+				map = room.map,
+				started = room.started,
+				hostUserId = room.hostUserId,
+				slots = table.clone(room.slots),
+				matchEnded = matchEnded,
+				matchTerminalReason = matchTerminalReason,
+			}, {
+				mineral = resources and resources.minerals or 0,
+				gas = resources and resources.gas or 0,
+				supply = playerSupply(player),
+				construction = construction,
+				production = production,
+			}, units)
+			local previous = lastPlayerSnapshots[player.UserId]
+			if not previous then
+				MatchUpdate:FireClient(player, {type = "Snapshot", sequence = snapshot.sequence, delta = false, snapshot = snapshot})
+			else
+				local delta = Synchronization.makeDelta(previous, snapshot)
+				delta.delta = true
+				MatchUpdate:FireClient(player, {
+					type = "Snapshot",
+					sequence = delta.sequence,
+					delta = true,
+					room = delta.room,
+					resources = delta.resources,
+					unitsChanged = delta.unitsChanged,
+					unitsRemoved = delta.unitsRemoved,
+				})
+			end
+			lastPlayerSnapshots[player.UserId] = snapshot
+		end
+	end
+end)
+
+Players.PlayerAdded:Connect(function(player)
+	if roomManager and ServerRole.assertLobby(serverRole) then roomManager:confirmLocalTeleport(player) end
+	if serverRole == "battle" and not battleWorldStarted then
+		battleWorldStarted = true
+		local teleportData = nil
+		local ok, result = pcall(function()
+			return TeleportService:GetLocalPlayerTeleportData()
+		end)
+		if ok and typeof(result) == "table" then teleportData = result end
+		local mapId = typeof(teleportData) == "table" and teleportData.map or "LostCanyon"
+		if typeof(teleportData) == "table" and typeof(teleportData.mapSnapshot) == "table" then
+			local installed, installError = MapRegistry:installSnapshot(teleportData.mapSnapshot)
+			if not installed then
+				warn("Pinned map snapshot rejected: " .. tostring(installError))
+			end
+		end
+		buildWorld(mapId)
+	end
+	if disconnectedPlayers[player.UserId] then
+		disconnectedPlayers[player.UserId] = nil
+		playerResources[player.UserId] = playerResources[player.UserId] or {minerals = 500, gas = 150, reservedSupply = 0}
+		for _, slot in room.slots do
+			if slot.userId == player.UserId then
+				slot.connection = "Connected"
+				slot.ready = true
+			end
+		end
+		for _, data in entities do
+			if data.reconnectUserId == player.UserId then
+				data.owner = player
+				data.reconnectUserId = nil
+			end
+		end
+		MatchUpdate:FireClient(player, {type = "Reconnected", grace = Synchronization.DISCONNECT_GRACE_SECONDS})
+		diagnostic("INFO", player, "player_reconnected", "disconnect grace cleared")
+	end
+	publishRoom()
+end)
+Players.PlayerRemoving:Connect(function(player)
+	local departedTeam, _ = playerTeam(player)
+	if serverRole == "battle" then
+		if room.hostUserId == player.UserId then
+			matchEnded = true
+			room.started = false
+			matchTerminalReason = "HostDeparted"
+			for _, remaining in Players:GetPlayers() do
+				MatchUpdate:FireClient(remaining, {
+					type = "MatchEnd",
+					outcome = "Draw",
+					reason = Synchronization.terminalState("HostDeparted"),
+					terminalReason = "HostDeparted",
+					elapsed = MatchOutcomes.elapsed(matchStartTime, os.clock()),
+				})
+			end
+			diagnostic("WARN", player, "host_departed", "match cancelled without awarded victory")
+		else
+			local graceToken = HttpService:GenerateGUID(false)
+			disconnectedPlayers[player.UserId] = {
+				deadline = os.clock() + Synchronization.DISCONNECT_GRACE_SECONDS,
+				team = departedTeam,
+				graceToken = graceToken,
+			}
+			for _, slot in room.slots do
+				if slot.userId == player.UserId then
+					slot.connection = "Disconnected"
+				end
+			end
+			for _, data in entities do
+				if data.owner and data.owner.UserId == player.UserId then
+					data.reconnectUserId = player.UserId
+				end
+			end
+			task.delay(Synchronization.DISCONNECT_GRACE_SECONDS, function()
+				local record = disconnectedPlayers[player.UserId]
+				if not record or record.graceToken ~= graceToken then return end
+				disconnectedPlayers[player.UserId] = nil
+				surrenderedPlayers[player.UserId] = true
+				departedTeams[record.team] = false
+				for part, data in entities do
+					if data.reconnectUserId == player.UserId then
+						removeEntity(part, MatchOutcomes.END_STATES.Departed)
+					end
+				end
+				for worker, trip in gatherTrips do
+					if trip and trip.player == player and trip.node and trip.node.Parent and trip.reserved then
+						refundGatherReservation(trip.node)
+					end
+					if trip and trip.player == player then
+						gatherTrips[worker] = nil
+					end
+				end
+				for constructionId, job in constructionJobs do
+					if job.player == player then
+						if job.site and job.site.Parent then job.site:Destroy() end
+						entities[job.site] = nil
+						constructionJobs[constructionId] = nil
+					end
+				end
+				for productionId, job in productionJobs do
+					if job.player == player then
+						local resources = playerResources[player.UserId]
+						if resources then
+							resources.minerals += job.cost
+							resources.reservedSupply = math.max(0, (resources.reservedSupply or 0) - (job.supply or 0))
+						end
+						if job.queue then barracksQueues[job.producer] = nil end
+						productionJobs[productionId] = nil
+					end
+				end
+				publishRoom()
+				evaluateMatchOutcome()
+				diagnostic("WARN", player, "disconnect_grace_expired", "player entities surrendered")
+			end)
+		end
+	else
+		surrenderedPlayers[player.UserId] = true
+		if roomManager then roomManager:leave(player) end
+	end
+	room.players[player.UserId] = nil
+	if serverRole ~= "battle" then
+		playerResources[player.UserId] = nil
+	end
+	publishRoom()
+	if serverRole ~= "battle" then evaluateMatchOutcome() end
+end)
+game:BindToClose(function()
+	matchEnded = true
+	matchTerminalReason = serverRole == "battle" and "BattleShutdown" or "LobbyShutdown"
+	table.clear(disconnectedPlayers)
+	table.clear(commandWindows)
+	table.clear(commandSequences)
+	table.clear(constructionJobs)
+	table.clear(productionJobs)
+	table.clear(gatherTrips)
+	if matchFolder then matchFolder:Destroy() end
+	if roomManager then
+		for _, player in Players:GetPlayers() do
+			roomManager:leave(player)
+		end
+	end
+end)
+publishRoom()
+
+task.defer(publishRoom)

@@ -1,0 +1,929 @@
+-- Centralized Localization Module (Default: Korean "ko", Extensible for English "en" / Mixed Mode)
+-- Packaged under ReplicatedStorage.Shared for both Server and Client use.
+
+local Localization = {}
+
+Localization.DEFAULT_LANGUAGE = "ko"
+Localization.SUPPORTED_LANGUAGES = table.freeze({"ko", "en"})
+
+local currentLanguage = Localization.DEFAULT_LANGUAGE
+local listeners: {(string) -> ()} = {}
+
+local DICTIONARIES: {[string]: {[string]: string}} = {
+	ko = {
+		-- Header & Brand
+		["app.title"] = "스타폴 커맨드",
+		["app.subtitle"] = "테라 연합 · 섹터 사령부",
+		["header.online"] = "온라인",
+		["header.profile"] = "프로필",
+		["header.settings"] = "설정",
+		["header.adminMaps"] = "관리자 맵",
+		["header.commanderPrefix"] = "사령관 · @{name}",
+
+		-- Lobby Browser
+		["lobby.roomsHeader"] = "활성 게임방 목록",
+		["lobby.roomCount"] = "{count}개 방",
+		["lobby.searchPlaceholder"] = "방 이름 검색...",
+		["lobby.allRooms"] = "전체 방",
+		["lobby.emptyOnly"] = "빈 방만",
+		["lobby.refresh"] = "새로고침",
+		["lobby.colRoomName"] = "방 이름",
+		["lobby.colMap"] = "맵",
+		["lobby.colMode"] = "모드",
+		["lobby.colSlots"] = "인원",
+		["lobby.colStatus"] = "상태",
+		["lobby.colAction"] = "입장",
+		["lobby.emptyTitle"] = "활성화된 게임방이 없습니다",
+		["lobby.emptyDesc"] = "새 전장 방을 만들거나 새로고침을 눌러 활성 로비를 확인하세요.",
+		["lobby.emptyCreateCta"] = "+ 방 만들기",
+		["lobby.hostPrefix"] = "방장: {name}",
+		["lobby.unnamedRoom"] = "이름 없는 방",
+		["lobby.quickJoin"] = "입장",
+		["lobby.locked"] = "비공개",
+		["lobby.open"] = "공개",
+
+		-- Lobby Briefing & Actions
+		["lobby.briefingHeader"] = "전장 브리핑",
+		["lobby.noRoomSelected"] = "선택된 방 없음",
+		["lobby.featuredMap"] = "대표 맵",
+		["lobby.maxPlayers"] = "최대 인원",
+		["lobby.maxPlayersVal"] = "{count}명",
+		["lobby.modesLabel"] = "지원 모드",
+		["lobby.statusLabel"] = "상태",
+		["lobby.selectOrCreate"] = "방을 선택하거나 생성하세요",
+		["lobby.joinRoom"] = "방 입장",
+		["lobby.selectRoomFirst"] = "방을 선택하세요",
+		["lobby.leaveRoom"] = "방 나가기",
+		["lobby.createRoom"] = "+ 방 만들기",
+		["lobby.detailMap"] = "맵",
+		["lobby.detailPlayers"] = "인원",
+		["lobby.detailPlayersVal"] = "{occupied} / {max}명",
+		["lobby.detailHost"] = "방장",
+		["lobby.detailMode"] = "모드",
+		["lobby.detailAccess"] = "접근 상태",
+		["lobby.cycleHostSettings"] = "방장 설정 순환",
+
+		-- Lobby Social & Chat
+		["lobby.socialHeader"] = "접속자 / 친구",
+		["lobby.connectedCount"] = "{count}명 접속",
+		["lobby.youBadge"] = "나",
+		["lobby.chatHeader"] = "채널: 일반 · 테라 사령부 통신망",
+		["lobby.chatConnectingBadge"] = "연결 중",
+		["lobby.chatConnectedBadge"] = "연결됨",
+		["lobby.chatUnavailableBadge"] = "사용 불가",
+		["lobby.chatConnectingPlaceholder"] = "로비 채팅 연결 중...",
+		["lobby.chatInputPlaceholder"] = "메시지를 입력하세요...",
+		["lobby.chatUnavailablePlaceholder"] = "로비 채팅을 사용할 수 없습니다",
+		["lobby.chatSend"] = "전송",
+		["lobby.chatCommanderFallback"] = "사령관",
+		["lobby.chatNetTag"] = "통신망",
+		["lobby.relayAlertTitle"] = "사령부 통신 알림",
+
+		-- Modals: Common
+		["modal.close"] = "닫기",
+		["modal.cancel"] = "취소",
+		["modal.done"] = "완료",
+		["modal.defaultTitle"] = "사령부 창",
+
+		-- Profile Modal
+		["profile.title"] = "프로필",
+		["profile.subtitle"] = "@{name} · 테라 연합",
+		["profile.rankBadge"] = "섹터 사령관",
+		["profile.summary"] = "주력 진영: 테라 연합 (해금됨)\n지휘 권한: 로비 및 예약 전투 작전\n상태: 온라인 — 출격 대기 중",
+
+		-- Settings Modal
+		["settings.title"] = "설정",
+		["settings.language"] = "언어 (Language)",
+		["settings.languageValue"] = "한국어",
+		["settings.edgeScroll"] = "PC 화면 가장자리 카메라 이동",
+		["settings.combatFx"] = "전투 타격 시각 효과",
+		["settings.enabled"] = "켜짐",
+		["settings.disabled"] = "꺼짐",
+		["settings.controlsHeader"] = "조작 안내",
+		["settings.controlsBody"] = "PC: 좌클릭/드래그 선택 · 우클릭 이동/채집 · A 공격 · S 정지 · D 방어 · P 순찰 · Q 일꾼 생산 · E 건설 · WASD/방향키/휠 카메라\n모바일: 탭 선택 · 드래그 화면 이동 · 핀치 확대/축소 · 우측 3×3 명령 카드 및 좌측 가상 패드",
+
+		-- Create Room Modal
+		["create.title"] = "방 만들기",
+		["create.mapPreview"] = "맵 미리보기",
+		["create.roomNameLabel"] = "방 이름",
+		["create.roomNamePlaceholder"] = "방 이름을 입력하세요...",
+		["create.visibilityCapacityLabel"] = "공개 설정 및 최대 인원",
+		["create.public"] = "공개",
+		["create.private"] = "비공개",
+		["create.maxPlayersBtn"] = "최대 {count}인",
+		["create.mapModeLabel"] = "맵 및 모드",
+		["create.passwordLabel"] = "비밀번호",
+		["create.passwordPublicPlaceholder"] = "공개 방에서는 비밀번호가 필요 없습니다",
+		["create.passwordPrivatePlaceholder"] = "비밀번호 입력 (4~32자)",
+		["create.confirm"] = "생성",
+
+		-- Password Modal
+		["password.title"] = "비밀번호 입력",
+		["password.placeholder"] = "방 비밀번호를 입력하세요...",
+		["password.confirm"] = "입장",
+
+		-- Room Error Modal
+		["roomError.title"] = "방 오류",
+		["roomError.titleWithAction"] = "방 오류 - {action}",
+		["roomError.fallback"] = "방 요청 처리에 실패했습니다 (상세 사유 없음).",
+		["roomError.action.Create"] = "방 만들기",
+		["roomError.action.Join"] = "방 입장",
+		["roomError.action.Leave"] = "방 나가기",
+		["roomError.action.Start"] = "경기 시작",
+		["roomError.action.UpdateSettings"] = "설정 변경",
+		["roomError.action.SetTeam"] = "팀 변경",
+		["roomError.action.SetRace"] = "진영 변경",
+		["roomError.action.SetReady"] = "준비 상태",
+		["roomError.action.Kick"] = "추방",
+		["roomError.action.ChangeMap"] = "맵 변경",
+		["roomError.action.ChangeMode"] = "모드 변경",
+		["roomError.action.Refresh"] = "목록 새로고침",
+		["roomError.action.ServerRole"] = "서버 역할",
+
+		-- Admin Map Modal
+		["admin.title"] = "관리자 맵 관리",
+		["admin.mapIdPlaceholder"] = "맵 ID (예: custom-map-1)",
+		["admin.mapNamePlaceholder"] = "맵 표시 이름",
+		["admin.mapDescPlaceholder"] = "전술 맵 설명을 입력하세요...",
+		["admin.register"] = "맵 등록",
+		["admin.rename"] = "이름 변경",
+		["admin.description"] = "설명 변경",
+		["admin.publish"] = "게시",
+		["admin.unpublish"] = "게시 취소",
+		["admin.delete"] = "삭제",
+		["admin.clone"] = "복제",
+		["admin.version"] = "버전 수정",
+		["admin.preview"] = "테스트 / 미리보기",
+		["admin.setDefault"] = "기본 맵 지정",
+		["admin.ready"] = "관리자 명령 대기 중",
+		["admin.denied"] = "거부됨: {detail}",
+		["admin.loading"] = "사용자 지정 맵 카탈로그 불러오는 중: {detail}",
+		["admin.unavailable"] = "사용자 지정 맵 카탈로그 사용 불가: {detail}",
+		["admin.complete"] = "작업 완료: {action}",
+
+		-- Waiting Room
+		["waiting.title"] = "출격 대기실",
+		["waiting.modeMapBadge"] = "모드 {mode}  |  맵 {map}",
+		["waiting.raceChoices"] = "테라 연합 (선택 가능)  |  아르카 문명 (잠김)  |  네크라 군단 (잠김)",
+		["waiting.team1"] = "팀 1",
+		["waiting.team2"] = "팀 2",
+		["waiting.team2Cycle"] = "팀 2 / 순환",
+		["waiting.selectTerra"] = "테라 연합",
+		["waiting.deployStatus"] = "출격 준비: {ready} / {occupied} 완료",
+		["waiting.hostMap"] = "맵: {map}",
+		["waiting.hostMode"] = "모드: {mode}",
+		["waiting.chatConnecting"] = "대기실 채팅 연결 중...",
+		["waiting.chatPlaceholder"] = "대기실 메시지를 입력하세요...",
+		["waiting.chatUnavailable"] = "대기실 채팅 사용 불가",
+		["waiting.leave"] = "방 나가기",
+		["waiting.ready"] = "준비",
+		["waiting.readyDone"] = "준비 완료 ✓",
+		["waiting.startMatch"] = "경기 시작",
+		["waiting.launching"] = "출격 중...",
+		["waiting.matchStarting"] = "경기 시작 중",
+		["waiting.kicked"] = "방에서 추방되었습니다",
+		["waiting.hostTag"] = "  ★ 방장",
+		["waiting.aiCommander"] = "AI 지휘관",
+		["waiting.emptySlot"] = "빈 슬롯",
+		["waiting.closedSlot"] = "닫힘",
+		["waiting.awaitingSlot"] = "지휘관 대기 중 · 팀 -",
+		["waiting.slotSub"] = "{race} · {team}",
+		["waiting.teamLabel"] = "팀 {num}",
+		["waiting.badgeReady"] = "준비 완료",
+		["waiting.badgeStandby"] = "대기",
+		["waiting.badgeEmpty"] = "빈 슬롯",
+		["waiting.kick"] = "추방",
+
+		-- Map Preview
+		["mapPreview.standby"] = "맵 미리보기 대기 중",
+		["mapPreview.meta"] = "{name} · {w}x{l} · 최대 {max}인",
+
+		-- In-Game HUD
+		["hud.modePill"] = "테라 연합 · {mode}",
+		["hud.commandOnline"] = "테라 사령부 작전 개시",
+		["hud.minerals"] = "미네랄",
+		["hud.gas"] = "가스",
+		["hud.supply"] = "보급",
+		["hud.resourceSummary"] = "미네랄 {mineral} | 가스 {gas} | 보급 {supply}/{max}",
+		["hud.surrender"] = "항복",
+		["hud.menu"] = "메뉴",
+		["hud.minimapTitle"] = "전술 미니맵",
+		["hud.ping"] = "핑",
+		["hud.standbyTitle"] = "선택 정보 · 대기 중",
+		["hud.standbyPc"] = "좌클릭/드래그: 유닛 선택 (최대 12) · 우클릭: 이동 / 미네랄 채집\nA: 공격 · S: 정지 · D: 방어 · P: 순찰 · WASD/가장자리: 카메라 이동",
+		["hud.standbyTouch"] = "유닛 탭: 선택 · 지면 드래그: 카메라 이동 · 핀치: 확대/축소\n우측 3×3 명령 카드로 이동·건설·생산을 지시하세요",
+		["hud.structureTag"] = "테라 연합 · 건물",
+		["hud.unitTag"] = "테라 연합 · {unitType} · {armor}",
+		["hud.unitTagSimple"] = "테라 연합 · 유닛",
+		["hud.statAtk"] = "공격",
+		["hud.statArm"] = "방어",
+		["hud.statRng"] = "사거리",
+		["hud.statSpd"] = "속도",
+		["hud.statSup"] = "보급",
+		["hud.statCost"] = "비용",
+		["hud.statTime"] = "시간",
+		["hud.statStatus"] = "상태",
+		["hud.statusActive"] = "가동 중",
+		["hud.orderBadge"] = "명령: {order}",
+		["hud.trainingProgress"] = "유닛 생산 중 ({pct}%) · 대기열 {queue}",
+		["hud.buildingProgress"] = "건물 건설 중 ({pct}%)",
+		["hud.squadSelected"] = "선택 정보 ({count} / 12) — 타일 클릭 시 개별 선택",
+		["hud.phoneHint"] = "탭 선택 / 핀치 확대·축소",
+		["hud.tabletHint"] = "터치 선택 + 드래그 이동",
+		["hud.pcHint"] = "가장자리 / WASD 카메라 이동",
+
+		-- Command Card
+		["cmd.tooltipDefault"] = "명령 카드 · 동작을 선택하세요",
+		["cmd.tabCmd"] = "명령",
+		["cmd.tabBuild"] = "건설",
+		["cmd.tabTrain"] = "생산",
+		["cmd.tabCmdTip"] = "전술 명령 (3×3 명령 카드)",
+		["cmd.tabBuildTip"] = "테라 연합 건물 건설 (일꾼)",
+		["cmd.tabTrainTip"] = "유닛 생산 (커맨드 센터 / 배럭)",
+		["cmd.move"] = "이동",
+		["cmd.moveActive"] = "이동*",
+		["cmd.moveTip"] = "이동 [M] — 목표 지점을 클릭하세요",
+		["cmd.stop"] = "정지",
+		["cmd.stopTip"] = "정지 [S] — 현재 명령 중단",
+		["cmd.defend"] = "방어",
+		["cmd.defendTip"] = "방어 [D] — 지정 구역 방어",
+		["cmd.attack"] = "공격",
+		["cmd.attackActive"] = "공격*",
+		["cmd.attackTip"] = "공격 [A] — 대상 또는 지점 공격 이동",
+		["cmd.patrol"] = "순찰",
+		["cmd.patrolTip"] = "순찰 [P] — 경로 왕복 순찰",
+		["cmd.gather"] = "채집",
+		["cmd.gatherTip"] = "채집 [G] — 가까운 미네랄 채집 (+8)",
+		["cmd.worker"] = "일꾼",
+		["cmd.workerTip"] = "일꾼 [Q] — 미네랄 50 · 보급 1 · 3초",
+		["cmd.build"] = "건설",
+		["cmd.buildTip"] = "건설 [E] — 선택한 건물 배치",
+		["cmd.cancel"] = "취소",
+		["cmd.cancelTip"] = "취소 [C] — 진행 중인 생산 취소 및 환불",
+		["cmd.deploy"] = "배치",
+		["cmd.back"] = "뒤로",
+		["cmd.buildCcTip"] = "커맨드 센터 — 미네랄 300 · 보급 +10",
+		["cmd.buildBarTip"] = "배럭 — 미네랄 100 · 보병/기갑 생산",
+		["cmd.trainWorkerTip"] = "일꾼 — 미네랄 50 · 보급 1 · 3초",
+		["cmd.trainMarineTip"] = "마린 — 미네랄 75 · 보급 2 · 8초",
+		["cmd.trainHeavyTip"] = "중화기 보병 — 미네랄 125 · 보급 4 · 12초",
+		["cmd.trainReconTip"] = "정찰 차량 — 미네랄 100 · 보급 3 · 10초",
+		["cmd.trainTankTip"] = "시즈 탱크 — 미네랄 175 · 보급 5 · 16초",
+		["cmd.trainFighterTip"] = "발키리 전투기 — 미네랄 150 · 보급 4 · 14초",
+
+		-- Match Telemetry & End Modal
+		["match.gatheringFeedback"] = "미네랄 8 채집 지시",
+		["match.noMineralPatch"] = "주변에 미네랄 지대가 없습니다",
+		["match.buildChoice"] = "건설 선택: {building}",
+		["match.pingFeedback"] = "전술 미니맵 핑",
+		["match.commandRejected"] = "명령이 거부되었습니다",
+		["match.mineralsExtracted"] = "미네랄 +{amount} 채집 완료",
+		["match.trainingStarted"] = "유닛 생산 시작 ({seconds}초)",
+		["match.productionCancelled"] = "생산 취소 — 자원 환불 완료",
+		["match.unitDeployed"] = "유닛 배치 완료: {unit}",
+		["match.constructionStarted"] = "건설 시작 ({seconds}초)",
+		["match.constructionProgress"] = "건설 진행률 {pct}%",
+		["match.constructionCompleted"] = "건물 건설 완료",
+		["match.constructionCancelled"] = "건설 취소됨",
+		["match.winnerBanner"] = "{winner} 승리",
+		["match.combatHits"] = "교전 발생: {count}회 타격",
+		["match.completeTitle"] = "경기 종료",
+		["match.victory"] = "승리",
+		["match.defeat"] = "패배",
+		["match.draw"] = "무승부",
+		["match.endDetails"] = "진행 시간: {elapsed}\n종료 사유: {reason}",
+		["match.dismiss"] = "확인",
+
+		-- Server & Validation Error Messages
+		["error.defaultRoomName"] = "스타폴 전장",
+		["error.invalidRoomConfig"] = "방 설정이 올바르지 않습니다.",
+		["error.invalidPassword"] = "비밀번호 형식이 올바르지 않습니다.",
+		["error.privatePasswordRequired"] = "비공개 방은 비밀번호를 입력해 주세요.",
+		["error.passwordLengthRange"] = "비밀번호는 {min}자 이상 {max}자 이하로 입력해 주세요.",
+		["error.passwordRequired"] = "비밀번호를 입력해 주세요.",
+		["error.passwordIncorrect"] = "비밀번호가 올바르지 않습니다.",
+		["error.passwordCooldown"] = "비밀번호 입력 오류가 반복되었습니다. {seconds}초 후 다시 시도해 주세요.",
+		["error.passwordRecordCorrupt"] = "방 비밀번호 검증 정보가 손상되었습니다.",
+		["error.lobbyOnly"] = "방 관리는 로비 서버에서만 사용할 수 있습니다.",
+		["error.roomNotFound"] = "방을 찾을 수 없습니다.",
+		["error.invalidRoomId"] = "잘못된 방 ID입니다.",
+		["error.alreadyReserved"] = "이미 입장 예약이 진행 중입니다.",
+		["error.roomFull"] = "방 정원이 가득 찼습니다.",
+		["error.partyNoCapacity"] = "파티 인원이 입장할 남은 슬롯이 부족합니다.",
+		["error.roomFullOrReserved"] = "방이 가득 찼거나 이미 예약된 플레이어입니다.",
+		["error.transportMissing"] = "예약 전투 서버 전송 정보가 누락되었습니다.",
+		["error.reservedServerFailed"] = "예약 서버 생성에 실패했습니다: {detail}",
+		["error.reservedServerInvalid"] = "예약 서버 전송 데이터가 올바르지 않습니다.",
+		["error.mapModeUnsupported"] = "선택한 맵은 해당 대기실 모드를 지원하지 않습니다.",
+		["error.capacityMismatch"] = "최대 인원이 선택한 팀 모드와 일치하지 않습니다.",
+		["error.ffaMinimum"] = "개인전(FFA)은 최소 2명 이상이어야 합니다.",
+		["error.hostOnlySettings"] = "방장만 방 설정을 변경할 수 있습니다.",
+		["error.noSettingsChanged"] = "변경된 방 설정이 없습니다.",
+		["error.hostOnlyKick"] = "방장만 플레이어를 추방할 수 있습니다.",
+		["error.invalidKickTarget"] = "추방 대상이 올바르지 않습니다.",
+		["error.hostOnlyMap"] = "방장만 맵을 변경할 수 있습니다.",
+		["error.hostOnlyMode"] = "방장만 모드를 변경할 수 있습니다.",
+		["error.invalidMode"] = "올바르지 않은 대기실 모드입니다.",
+		["error.pinnedMapUnavailable"] = "고정된 맵 정보를 불러올 수 없습니다.",
+		["error.hostOnlyStart"] = "방장만 경기를 시작할 수 있습니다.",
+		["error.startPreconditionsFailed"] = "경기 시작 조건을 충족하지 못했습니다.",
+		["error.roomInitializing"] = "방 시스템을 초기화하는 중입니다. 잠시 후 다시 시도해 주세요.",
+		["error.roomSystemUnavailable"] = "방 시스템을 사용할 수 없습니다: {detail}",
+		["error.roomListUnavailable"] = "방 목록을 불러올 수 없습니다: {detail}",
+		["error.memoryStoreUnavailable"] = "MemoryStoreService를 사용할 수 없습니다",
+		["error.messagingUnavailable"] = "MessagingService를 사용할 수 없습니다",
+		["error.studioApiHint"] = "(장소를 게시하고 Game Settings > Security에서 Studio Access to API Services를 활성화하세요)",
+		["error.teleportFailed"] = "예약 서버 텔레포트에 실패했습니다: {detail}",
+		["error.teleportRecoveryFailed"] = "예약 서버 텔레포트 실패 ({detail}); 슬롯 복구에도 실패했습니다 ({recovery})",
+		["error.unknownServer"] = "방 요청 처리 중 알 수 없는 서버 오류가 발생했습니다.",
+	},
+	en = {
+		-- Header & Brand
+		["app.title"] = "STARFALL COMMAND",
+		["app.subtitle"] = "TERRAN FEDERATION · SECTOR COMMAND",
+		["header.online"] = "ONLINE",
+		["header.profile"] = "PROFILE",
+		["header.settings"] = "SETTINGS",
+		["header.adminMaps"] = "ADMIN MAPS",
+		["header.commanderPrefix"] = "CMDR · @{name}",
+
+		-- Lobby Browser
+		["lobby.roomsHeader"] = "GAME ROOMS · BATTLE BROWSER",
+		["lobby.roomCount"] = "{count} ROOMS",
+		["lobby.searchPlaceholder"] = "SEARCH ROOM NAME OR MAP...",
+		["lobby.allRooms"] = "ALL ROOMS",
+		["lobby.emptyOnly"] = "EMPTY ONLY",
+		["lobby.refresh"] = "REFRESH",
+		["lobby.colRoomName"] = "ROOM NAME",
+		["lobby.colMap"] = "MAP",
+		["lobby.colMode"] = "MODE",
+		["lobby.colSlots"] = "SLOTS",
+		["lobby.colStatus"] = "STATUS",
+		["lobby.colAction"] = "ACTION",
+		["lobby.emptyTitle"] = "NO ACTIVE BATTLE ROOMS DETECTED",
+		["lobby.emptyDesc"] = "Deploy a new Terran Sector battle room or refresh the command relay to scan for active lobbies.",
+		["lobby.emptyCreateCta"] = "+ CREATE ROOM",
+		["lobby.hostPrefix"] = "HOST: {name}",
+		["lobby.unnamedRoom"] = "Unnamed Room",
+		["lobby.quickJoin"] = "JOIN",
+		["lobby.locked"] = "LOCK",
+		["lobby.open"] = "OPEN",
+
+		-- Lobby Briefing & Actions
+		["lobby.briefingHeader"] = "TACTICAL BRIEFING",
+		["lobby.noRoomSelected"] = "NO ROOM SELECTED",
+		["lobby.featuredMap"] = "FEATURED MAP",
+		["lobby.maxPlayers"] = "MAX PLAYERS",
+		["lobby.maxPlayersVal"] = "{count} COMMANDERS",
+		["lobby.modesLabel"] = "MODES",
+		["lobby.statusLabel"] = "STATUS",
+		["lobby.selectOrCreate"] = "SELECT OR CREATE ROOM",
+		["lobby.joinRoom"] = "JOIN ROOM",
+		["lobby.selectRoomFirst"] = "SELECT A ROOM",
+		["lobby.leaveRoom"] = "LEAVE ROOM",
+		["lobby.createRoom"] = "+ CREATE ROOM",
+		["lobby.detailMap"] = "MAP",
+		["lobby.detailPlayers"] = "PLAYERS",
+		["lobby.detailPlayersVal"] = "{occupied} / {max} SLOTS",
+		["lobby.detailHost"] = "HOST",
+		["lobby.detailMode"] = "MODE",
+		["lobby.detailAccess"] = "ACCESS",
+		["lobby.cycleHostSettings"] = "CYCLE HOST SETTINGS",
+
+		-- Lobby Social & Chat
+		["lobby.socialHeader"] = "FRIENDS / PLAYERS",
+		["lobby.connectedCount"] = "{count} CONNECTED",
+		["lobby.youBadge"] = "YOU",
+		["lobby.chatHeader"] = "CHANNEL: GENERAL · TERRAN COMMAND NET",
+		["lobby.chatConnectingBadge"] = "CONNECTING",
+		["lobby.chatConnectedBadge"] = "CONNECTED",
+		["lobby.chatUnavailableBadge"] = "UNAVAILABLE",
+		["lobby.chatConnectingPlaceholder"] = "Lobby chat connecting...",
+		["lobby.chatInputPlaceholder"] = "Transmit message to Terran Command Net...",
+		["lobby.chatUnavailablePlaceholder"] = "Lobby chat unavailable",
+		["lobby.chatSend"] = "SEND",
+		["lobby.chatCommanderFallback"] = "Commander",
+		["lobby.chatNetTag"] = "NET",
+		["lobby.relayAlertTitle"] = "COMMAND RELAY ALERT",
+
+		-- Modals: Common
+		["modal.close"] = "CLOSE",
+		["modal.cancel"] = "CANCEL",
+		["modal.done"] = "DONE",
+		["modal.defaultTitle"] = "COMMAND DIALOG",
+
+		-- Profile Modal
+		["profile.title"] = "COMMANDER PROFILE",
+		["profile.subtitle"] = "@{name} · TERRAN FEDERATION",
+		["profile.rankBadge"] = "SECTOR COMMANDER",
+		["profile.summary"] = "PRIMARY FACTION: Terra Federation (Unlocked)\nCOMMAND CLEARANCE: Lobby & Reserved Battle Operations\nSTATUS: Online — Ready for Deployment",
+
+		-- Settings Modal
+		["settings.title"] = "SETTINGS",
+		["settings.language"] = "LANGUAGE (언어)",
+		["settings.languageValue"] = "English",
+		["settings.edgeScroll"] = "PC SCREEN-EDGE CAMERA PAN",
+		["settings.combatFx"] = "COMBAT IMPACT VISUAL FX",
+		["settings.enabled"] = "ENABLED",
+		["settings.disabled"] = "DISABLED",
+		["settings.controlsHeader"] = "TACTICAL CONTROLS REFERENCE",
+		["settings.controlsBody"] = "PC: LMB Click/Drag Select · RMB Move/Gather · A Attack · S Stop · D Defend · P Patrol · Q Train Worker · E Build · WASD/Arrows/Wheel Camera\nMOBILE: Tap Select · Drag Pan · Pinch Zoom · Bottom 3x3 Command Card & Left Virtual Pad",
+
+		-- Create Room Modal
+		["create.title"] = "CREATE ROOM",
+		["create.mapPreview"] = "MAP PREVIEW",
+		["create.roomNameLabel"] = "ROOM CALLSIGN",
+		["create.roomNamePlaceholder"] = "ENTER BATTLE ROOM NAME...",
+		["create.visibilityCapacityLabel"] = "VISIBILITY & CAPACITY",
+		["create.public"] = "PUBLIC",
+		["create.private"] = "PRIVATE",
+		["create.maxPlayersBtn"] = "MAX {count}",
+		["create.mapModeLabel"] = "MAP & MODE",
+		["create.passwordLabel"] = "PASSWORD",
+		["create.passwordPublicPlaceholder"] = "NO PASSWORD NEEDED FOR PUBLIC ROOM",
+		["create.passwordPrivatePlaceholder"] = "ENTER PASSWORD (4-32 CHARS)",
+		["create.confirm"] = "CREATE",
+
+		-- Password Modal
+		["password.title"] = "ROOM PASSWORD",
+		["password.placeholder"] = "ENTER ROOM ACCESS PASSWORD...",
+		["password.confirm"] = "JOIN",
+
+		-- Room Error Modal
+		["roomError.title"] = "ROOM ERROR",
+		["roomError.titleWithAction"] = "ROOM ERROR - {action}",
+		["roomError.fallback"] = "Room request failed (no additional error detail provided).",
+		["roomError.action.Create"] = "CREATE",
+		["roomError.action.Join"] = "JOIN",
+		["roomError.action.Leave"] = "LEAVE",
+		["roomError.action.Start"] = "START",
+		["roomError.action.UpdateSettings"] = "SETTINGS",
+		["roomError.action.SetTeam"] = "TEAM",
+		["roomError.action.SetRace"] = "RACE",
+		["roomError.action.SetReady"] = "READY",
+		["roomError.action.Kick"] = "KICK",
+		["roomError.action.ChangeMap"] = "MAP",
+		["roomError.action.ChangeMode"] = "MODE",
+		["roomError.action.Refresh"] = "REFRESH",
+		["roomError.action.ServerRole"] = "ROLE",
+
+		-- Admin Map Modal
+		["admin.title"] = "ADMIN MAP MANAGEMENT",
+		["admin.mapIdPlaceholder"] = "MAP ID (e.g. custom-map-1)",
+		["admin.mapNamePlaceholder"] = "MAP DISPLAY NAME",
+		["admin.mapDescPlaceholder"] = "TACTICAL MAP DESCRIPTION",
+		["admin.register"] = "REGISTER",
+		["admin.rename"] = "RENAME",
+		["admin.description"] = "DESCRIPTION",
+		["admin.publish"] = "PUBLISH",
+		["admin.unpublish"] = "UNPUBLISH",
+		["admin.delete"] = "DELETE",
+		["admin.clone"] = "CLONE",
+		["admin.version"] = "VERSION / EDIT",
+		["admin.preview"] = "TEST / PREVIEW",
+		["admin.setDefault"] = "CHOOSE DEFAULT",
+		["admin.ready"] = "READY FOR ADMINISTRATOR COMMANDS",
+		["admin.denied"] = "DENIED: {detail}",
+		["admin.loading"] = "CUSTOM MAP CATALOG LOADING: {detail}",
+		["admin.unavailable"] = "CUSTOM MAP CATALOG UNAVAILABLE: {detail}",
+		["admin.complete"] = "ACTION COMPLETE: {action}",
+
+		-- Waiting Room
+		["waiting.title"] = "MATCH WAITING ROOM",
+		["waiting.modeMapBadge"] = "MODE {mode}  |  MAP {map}",
+		["waiting.raceChoices"] = "Terra Federation (UNLOCKED)  |  Arca Civilization (LOCKED)  |  Nekra Legion (LOCKED)",
+		["waiting.team1"] = "TEAM 1",
+		["waiting.team2"] = "TEAM 2",
+		["waiting.team2Cycle"] = "TEAM 2 / CYCLE",
+		["waiting.selectTerra"] = "TERRA FEDERATION",
+		["waiting.deployStatus"] = "DEPLOYMENT STATUS: {ready} / {occupied} READY",
+		["waiting.hostMap"] = "MAP: {map}",
+		["waiting.hostMode"] = "MODE: {mode}",
+		["waiting.chatConnecting"] = "WAITING ROOM CHAT CONNECTING...",
+		["waiting.chatPlaceholder"] = "WAITING ROOM CHAT",
+		["waiting.chatUnavailable"] = "WAITING ROOM CHAT UNAVAILABLE",
+		["waiting.leave"] = "LEAVE ROOM",
+		["waiting.ready"] = "READY",
+		["waiting.readyDone"] = "READY ✓",
+		["waiting.startMatch"] = "START MATCH",
+		["waiting.launching"] = "LAUNCHING...",
+		["waiting.matchStarting"] = "MATCH STARTING",
+		["waiting.kicked"] = "KICKED FROM ROOM",
+		["waiting.hostTag"] = "  ★ HOST",
+		["waiting.aiCommander"] = "AI Commander",
+		["waiting.emptySlot"] = "OPEN SLOT",
+		["waiting.closedSlot"] = "CLOSED",
+		["waiting.awaitingSlot"] = "AWAITING COMMANDER · TEAM -",
+		["waiting.slotSub"] = "{race} · {team}",
+		["waiting.teamLabel"] = "TEAM {num}",
+		["waiting.badgeReady"] = "READY",
+		["waiting.badgeStandby"] = "STANDBY",
+		["waiting.badgeEmpty"] = "OPEN",
+		["waiting.kick"] = "KICK",
+
+		-- Map Preview
+		["mapPreview.standby"] = "TACTICAL MAP DATA STANDBY",
+		["mapPreview.meta"] = "{name} · {w}x{l} · {max}P",
+
+		-- In-Game HUD
+		["hud.modePill"] = "TERRAN FEDERATION · {mode}",
+		["hud.commandOnline"] = "TERRAN COMMAND ONLINE",
+		["hud.minerals"] = "MINERALS",
+		["hud.gas"] = "GAS",
+		["hud.supply"] = "SUPPLY",
+		["hud.resourceSummary"] = "MINERAL {mineral} | GAS {gas} | SUPPLY {supply}/{max}",
+		["hud.surrender"] = "SURRENDER",
+		["hud.menu"] = "MENU",
+		["hud.minimapTitle"] = "SECTOR RADAR",
+		["hud.ping"] = "PING",
+		["hud.standbyTitle"] = "TERRAN COMMAND CONSOLE · STANDBY",
+		["hud.standbyPc"] = "LMB CLICK/DRAG: SELECT UNITS (MAX 12) · RMB: MOVE / GATHER MINERALS\nA: ATTACK-MOVE · S: STOP · D: DEFEND · P: PATROL · WASD/EDGE: PAN",
+		["hud.standbyTouch"] = "TAP UNIT: SELECT · DRAG GROUND: PAN CAMERA · PINCH: ZOOM\nUSE THE 3x3 COMMAND CARD ON THE RIGHT TO ISSUE ORDERS, BUILD & TRAIN",
+		["hud.structureTag"] = "TERRAN FEDERATION · STRUCTURE",
+		["hud.unitTag"] = "TERRAN FEDERATION · {unitType} · {armor}",
+		["hud.unitTagSimple"] = "TERRAN FEDERATION · UNIT",
+		["hud.statAtk"] = "ATK",
+		["hud.statArm"] = "ARM",
+		["hud.statRng"] = "RNG",
+		["hud.statSpd"] = "SPD",
+		["hud.statSup"] = "SUP",
+		["hud.statCost"] = "COST",
+		["hud.statTime"] = "TIME",
+		["hud.statStatus"] = "STATUS",
+		["hud.statusActive"] = "ACTIVE",
+		["hud.orderBadge"] = "ORDER: {order}",
+		["hud.trainingProgress"] = "TRAINING UNIT ({pct}%) · QUEUE {queue}",
+		["hud.buildingProgress"] = "CONSTRUCTING STRUCTURE ({pct}%)",
+		["hud.squadSelected"] = "SQUAD SELECTED ({count} / 12) — CLICK TILE TO FOCUS",
+		["hud.phoneHint"] = "TAP SELECT / PINCH ZOOM",
+		["hud.tabletHint"] = "TOUCH SELECT + PAN",
+		["hud.pcHint"] = "EDGE / WASD CAMERA",
+
+		-- Command Card
+		["cmd.tooltipDefault"] = "CMD GRID · SELECT ACTION",
+		["cmd.tabCmd"] = "CMD",
+		["cmd.tabBuild"] = "BUILD",
+		["cmd.tabTrain"] = "TRAIN",
+		["cmd.tabCmdTip"] = "TACTICAL ORDERS (3x3 CARD)",
+		["cmd.tabBuildTip"] = "TERRAN STRUCTURES (WORKER)",
+		["cmd.tabTrainTip"] = "BARRACKS & WORKER PRODUCTION",
+		["cmd.move"] = "MOVE",
+		["cmd.moveActive"] = "MOVE*",
+		["cmd.moveTip"] = "MOVE [M] — CLICK TARGET LOCATION",
+		["cmd.stop"] = "STOP",
+		["cmd.stopTip"] = "STOP [S] — HALT CURRENT ORDERS",
+		["cmd.defend"] = "DEFEND",
+		["cmd.defendTip"] = "DEFEND [D] — HOLD SECTOR POSITION",
+		["cmd.attack"] = "ATTACK",
+		["cmd.attackActive"] = "ATTACK*",
+		["cmd.attackTip"] = "ATTACK [A] — ENGAGE TARGET / AREA",
+		["cmd.patrol"] = "PATROL",
+		["cmd.patrolTip"] = "PATROL [P] — SWEEP ROUTE",
+		["cmd.gather"] = "GATHER",
+		["cmd.gatherTip"] = "GATHER [G] — HARVEST MINERALS (+8)",
+		["cmd.worker"] = "WORKER",
+		["cmd.workerTip"] = "WORKER [Q] — 50 MIN · 1 SUP · 3S",
+		["cmd.build"] = "BUILD",
+		["cmd.buildTip"] = "BUILD [E] — CONSTRUCT SELECTED BLDG",
+		["cmd.cancel"] = "CANCEL",
+		["cmd.cancelTip"] = "CANCEL [C] — REFUND ACTIVE QUEUE",
+		["cmd.deploy"] = "DEPLOY",
+		["cmd.back"] = "BACK",
+		["cmd.buildCcTip"] = "COMMAND CENTER — 300 MIN · +10 SUP",
+		["cmd.buildBarTip"] = "BARRACKS — 100 MIN · TRAINS UNITS",
+		["cmd.trainWorkerTip"] = "WORKER — 50 MIN · 1 SUP · 3S",
+		["cmd.trainMarineTip"] = "MARINE — 75 MIN · 2 SUP · 8S",
+		["cmd.trainHeavyTip"] = "HEAVY INF — 125 MIN · 4 SUP · 12S",
+		["cmd.trainReconTip"] = "RECON VEH — 100 MIN · 3 SUP · 10S",
+		["cmd.trainTankTip"] = "SIEGE TANK — 175 MIN · 5 SUP · 16S",
+		["cmd.trainFighterTip"] = "FIGHTER AIR — 150 MIN · 4 SUP · 14S",
+
+		-- Match Telemetry & End Modal
+		["match.gatheringFeedback"] = "GATHERING 8 MINERALS",
+		["match.noMineralPatch"] = "NO MINERAL PATCH FOUND",
+		["match.buildChoice"] = "BUILD CHOICE: {building}",
+		["match.pingFeedback"] = "TACTICAL CAMERA PING",
+		["match.commandRejected"] = "COMMAND REJECTED",
+		["match.mineralsExtracted"] = "+{amount} MINERALS EXTRACTED",
+		["match.trainingStarted"] = "TRAINING STARTED ({seconds}S)",
+		["match.productionCancelled"] = "PRODUCTION CANCELLED — REFUNDED",
+		["match.unitDeployed"] = "UNIT DEPLOYED: {unit}",
+		["match.constructionStarted"] = "CONSTRUCTION STARTED ({seconds}S)",
+		["match.constructionProgress"] = "CONSTRUCTION {pct}%",
+		["match.constructionCompleted"] = "STRUCTURE CONSTRUCTION COMPLETE",
+		["match.constructionCancelled"] = "CONSTRUCTION CANCELLED",
+		["match.winnerBanner"] = "{winner} WINS",
+		["match.combatHits"] = "COMBAT: {count} HITS",
+		["match.completeTitle"] = "MATCH COMPLETE",
+		["match.victory"] = "VICTORY",
+		["match.defeat"] = "DEFEAT",
+		["match.draw"] = "DRAW",
+		["match.endDetails"] = "MISSION TIME: {elapsed}\nSTATUS: {reason}",
+		["match.dismiss"] = "DISMISS",
+
+		-- Server & Validation Error Messages
+		["error.defaultRoomName"] = "Starfall Room",
+		["error.invalidRoomConfig"] = "Invalid room configuration",
+		["error.invalidPassword"] = "Invalid password",
+		["error.privatePasswordRequired"] = "Private rooms require a password.",
+		["error.passwordLengthRange"] = "Password must be between {min} and {max} characters.",
+		["error.passwordRequired"] = "Please enter the room password.",
+		["error.passwordIncorrect"] = "Incorrect room password.",
+		["error.passwordCooldown"] = "Too many wrong password attempts. Try again in {seconds}s.",
+		["error.passwordRecordCorrupt"] = "Room password verification data is invalid.",
+		["error.lobbyOnly"] = "Room management is restricted to lobby/public servers",
+		["error.roomNotFound"] = "Room not found",
+		["error.invalidRoomId"] = "Invalid room id",
+		["error.alreadyReserved"] = "Player already has a pending reservation",
+		["error.roomFull"] = "Room is full",
+		["error.partyNoCapacity"] = "Room has no capacity for the party",
+		["error.roomFullOrReserved"] = "Room became full or player was already reserved",
+		["error.transportMissing"] = "Reserved server transport is missing",
+		["error.reservedServerFailed"] = "Reserved server creation failed: {detail}",
+		["error.reservedServerInvalid"] = "Reserved server creation returned invalid transport data",
+		["error.mapModeUnsupported"] = "Map does not support the selected waiting-room mode",
+		["error.capacityMismatch"] = "Room capacity does not match the selected team mode",
+		["error.ffaMinimum"] = "Free-for-all requires at least two players",
+		["error.hostOnlySettings"] = "Only the host can change room settings",
+		["error.noSettingsChanged"] = "No authorized settings changed",
+		["error.hostOnlyKick"] = "Only the host can kick players",
+		["error.invalidKickTarget"] = "Invalid kick target",
+		["error.hostOnlyMap"] = "Only the host can change the map",
+		["error.hostOnlyMode"] = "Only the host can change the mode",
+		["error.invalidMode"] = "Invalid waiting-room mode",
+		["error.pinnedMapUnavailable"] = "Pinned map is unavailable",
+		["error.hostOnlyStart"] = "Only the host can start the match",
+		["error.startPreconditionsFailed"] = "Match start preconditions failed",
+		["error.roomInitializing"] = "Room system is still initializing. Please try again in a moment.",
+		["error.roomSystemUnavailable"] = "Room system unavailable: {detail}",
+		["error.roomListUnavailable"] = "Room list unavailable: {detail}",
+		["error.memoryStoreUnavailable"] = "MemoryStore unavailable",
+		["error.messagingUnavailable"] = "MessagingService unavailable",
+		["error.studioApiHint"] = "(Publish the place and enable Studio Access to API Services in Game Settings > Security)",
+		["error.teleportFailed"] = "Teleport failed: {detail}",
+		["error.teleportRecoveryFailed"] = "Teleport failed: {detail}; reservation recovery failed: {recovery}",
+		["error.unknownServer"] = "Room request failed (unknown server error)",
+	},
+}
+
+local UNIT_NAMES: {[string]: {ko: string, en: string}} = {
+	["terra-worker"] = {ko = "일꾼", en = "Worker"},
+	["Worker"] = {ko = "일꾼", en = "Worker"},
+	["terra-assault-infantry"] = {ko = "마린", en = "Marine"},
+	["Assault Infantry"] = {ko = "마린", en = "Marine"},
+	["terra-heavy-infantry"] = {ko = "중화기 보병", en = "Heavy Infantry"},
+	["Heavy Infantry"] = {ko = "중화기 보병", en = "Heavy Infantry"},
+	["terra-recon-vehicle"] = {ko = "정찰 차량", en = "Recon Vehicle"},
+	["Recon Vehicle"] = {ko = "정찰 차량", en = "Recon Vehicle"},
+	["terra-tank"] = {ko = "시즈 탱크", en = "Siege Tank"},
+	["Tank"] = {ko = "시즈 탱크", en = "Siege Tank"},
+	["terra-fighter-aircraft"] = {ko = "발키리 전투기", en = "Fighter Aircraft"},
+	["Fighter Aircraft"] = {ko = "발키리 전투기", en = "Fighter Aircraft"},
+	["Dropship"] = {ko = "드랍십", en = "Dropship"},
+	["Battlecruiser"] = {ko = "배틀크루저", en = "Battlecruiser"},
+}
+
+local UNIT_SHORTS: {[string]: {ko: string, en: string}} = {
+	["terra-worker"] = {ko = "일꾼 50", en = "WRK 50"},
+	["terra-assault-infantry"] = {ko = "마린 75", en = "MRN 75"},
+	["terra-heavy-infantry"] = {ko = "중보병 125", en = "HVY 125"},
+	["terra-recon-vehicle"] = {ko = "정찰차 100", en = "REC 100"},
+	["terra-tank"] = {ko = "탱크 175", en = "TNK 175"},
+	["terra-fighter-aircraft"] = {ko = "전투기 150", en = "FTR 150"},
+}
+
+local BUILDING_NAMES: {[string]: {ko: string, en: string}} = {
+	["terra-command-center"] = {ko = "커맨드 센터", en = "Command Center"},
+	["Command Center"] = {ko = "커맨드 센터", en = "Command Center"},
+	["terra-barracks"] = {ko = "배럭", en = "Barracks"},
+	["Barracks"] = {ko = "배럭", en = "Barracks"},
+	["terra-supply-depot"] = {ko = "서플라이 디포", en = "Supply Depot"},
+	["Supply Depot"] = {ko = "서플라이 디포", en = "Supply Depot"},
+	["ConstructionSite"] = {ko = "건설 현장", en = "Construction Site"},
+}
+
+local BUILDING_SHORTS: {[string]: {ko: string, en: string}} = {
+	["terra-command-center"] = {ko = "커맨드 300", en = "CC 300"},
+	["terra-barracks"] = {ko = "배럭 100", en = "BAR 100"},
+}
+
+local MAP_NAMES: {[string]: {ko: string, en: string}} = {
+	LostCanyon = {ko = "로스트 캐니언", en = "LOST CANYON"},
+	["Lost Canyon"] = {ko = "로스트 캐니언", en = "LOST CANYON"},
+	FastInfinite = {ko = "패스트 인피니트", en = "FAST INFINITE"},
+	["Fast Infinite"] = {ko = "패스트 인피니트", en = "FAST INFINITE"},
+	Plains2v2 = {ko = "평원 2v2", en = "PLAINS 2V2"},
+	["Plains 2v2"] = {ko = "평원 2v2", en = "PLAINS 2V2"},
+}
+
+local MODE_NAMES: {[string]: {ko: string, en: string}} = {
+	Standard = {ko = "표준전", en = "STANDARD"},
+	Skirmish = {ko = "난투전", en = "SKIRMISH"},
+	FFA = {ko = "개인전(FFA)", en = "FFA"},
+	["1:1"] = {ko = "1:1", en = "1:1"},
+	["2:2"] = {ko = "2:2", en = "2:2"},
+	["3:3"] = {ko = "3:3", en = "3:3"},
+	["4:4"] = {ko = "4:4", en = "4:4"},
+}
+
+local FACTION_NAMES: {[string]: {ko: string, en: string}} = {
+	["Terra Federation"] = {ko = "테라 연합", en = "Terra Federation"},
+	["Terran Federation"] = {ko = "테라 연합", en = "Terran Federation"},
+	["Arca Civilization"] = {ko = "아르카 문명", en = "Arca Civilization"},
+	["Nekra Legion"] = {ko = "네크라 군단", en = "Nekra Legion"},
+}
+
+local STATUS_NAMES: {[string]: {ko: string, en: string}} = {
+	waiting = {ko = "대기 중", en = "WAITING"},
+	reserved = {ko = "입장 예약", en = "RESERVED"},
+	active = {ko = "진행 중", en = "ACTIVE"},
+	starting = {ko = "시작 중", en = "STARTING"},
+	standby = {ko = "대기", en = "STANDBY"},
+	move = {ko = "이동", en = "MOVE"},
+	["attack-move"] = {ko = "공격 이동", en = "ATTACK-MOVE"},
+	pursue = {ko = "추격", en = "PURSUE"},
+	patrol = {ko = "순찰", en = "PATROL"},
+	defend = {ko = "방어", en = "DEFEND"},
+	stop = {ko = "정지", en = "STOP"},
+	blocked = {ko = "경로 막힘", en = "BLOCKED"},
+	gathering = {ko = "미네랄 채집", en = "GATHERING"},
+}
+
+local UNIT_TYPES: {[string]: {ko: string, en: string}} = {
+	Worker = {ko = "일꾼", en = "WORKER"},
+	Ground = {ko = "지상", en = "GROUND"},
+	Aircraft = {ko = "공중", en = "AIRCRAFT"},
+}
+
+local ARMOR_CLASSES: {[string]: {ko: string, en: string}} = {
+	Biological = {ko = "생체", en = "BIO"},
+	Light = {ko = "경장갑", en = "LIGHT"},
+	Heavy = {ko = "중장갑", en = "HEAVY"},
+	Mechanical = {ko = "기계", en = "MECH"},
+	Air = {ko = "공중", en = "AIR"},
+}
+
+local SERVER_REASON_KO: {[string]: string} = {
+	["Room is full"] = "방 정원이 가득 찼습니다.",
+	["Player is already in a slot"] = "이미 대기실 슬롯에 참여 중입니다.",
+	["Player is not in this room"] = "이 방에 참여하고 있지 않습니다.",
+	["Invalid team"] = "올바르지 않은 팀입니다.",
+	["Team is at capacity"] = "선택한 팀의 정원이 가득 찼습니다.",
+	["Race is locked"] = "잠긴 진영은 선택할 수 없습니다.",
+	["Invalid race"] = "올바르지 않은 진영입니다.",
+	["Room is not waiting"] = "대기 상태인 방에서만 시작할 수 있습니다.",
+	["All players must be ready"] = "모든 플레이어가 준비 완료 상태여야 합니다.",
+	["Every player must select an unlocked race"] = "모든 플레이어가 해금된 진영을 선택해야 합니다.",
+	["Invalid team assignment"] = "팀 배정이 올바르지 않습니다.",
+	["Map does not support this mode"] = "선택한 맵은 이 모드를 지원하지 않습니다.",
+	["Minimum player count is not met"] = "최소 시작 인원이 부족합니다.",
+	["Map capacity does not match the room"] = "방 인원이 맵 수용 인원과 맞지 않습니다.",
+	["Match actions require a reserved battle server"] = "전투 명령은 예약된 전투 서버에서만 실행할 수 있습니다.",
+	["Invalid shared command"] = "유효하지 않은 명령입니다.",
+	["Missing or invalid command sequence"] = "명령 순번이 누락되었거나 올바르지 않습니다.",
+	["Command rate limit exceeded"] = "명령 입력이 너무 빠릅니다. 잠시 후 다시 시도하세요.",
+	["Duplicate or stale command sequence"] = "중복되었거나 만료된 명령입니다.",
+	["Invalid mineral gather target"] = "유효한 미네랄 채집 대상이 아닙니다.",
+	["Mineral node unavailable"] = "미네랄 지대를 사용할 수 없습니다.",
+	["Insufficient mineral node stock"] = "남은 미네랄 자원이 부족합니다.",
+	["Invalid friendly return target"] = "자원을 반납할 아군 기지가 없습니다.",
+	["No owned Command Center"] = "보유한 커맨드 센터 또는 배럭이 없습니다.",
+	["Invalid Barracks UnitId"] = "배럭에서 생산할 수 없는 유닛입니다.",
+	["Barracks queue capacity reached"] = "배럭 생산 대기열이 가득 찼습니다 (최대 5).",
+	["Insufficient minerals"] = "미네랄이 부족합니다.",
+	["Insufficient supply"] = "보급량(인구수)이 부족합니다.",
+	["Invalid production UnitId"] = "생산할 수 없는 유닛입니다.",
+	["Production already in progress"] = "이미 유닛을 생산 중입니다.",
+	["Invalid production cancellation"] = "취소할 수 있는 생산 대기열이 아닙니다.",
+	["Invalid building UnitId"] = "건설할 수 없는 건물입니다.",
+	["Select a worker"] = "건설할 일꾼을 선택해 주세요.",
+	["Outside map bounds"] = "맵 경계 밖에는 건설할 수 없습니다.",
+	["Blocked terrain or obstacle"] = "장애물이나 통행 불가 지형에는 건설할 수 없습니다.",
+	["Overlapping resource node"] = "자원 지대와 겹쳐 건설할 수 없습니다.",
+	["Overlapping existing building or unit"] = "기존 건물이나 유닛과 겹쳐 건설할 수 없습니다.",
+	["Invalid placement"] = "건설할 수 없는 위치입니다.",
+	["Administrator authorization required"] = "관리자 권한이 필요합니다.",
+	["ObjectiveDestroyed"] = "지휘 본부 파괴",
+	["Surrendered"] = "항복",
+	["TeamDefeat"] = "팀 전멸",
+	["Departed"] = "이탈",
+	["HostDeparted"] = "방장 이탈로 경기 취소",
+}
+
+local function lookup(map: {[string]: {ko: string, en: string}}, key: any, fallback: string): string
+	local k = tostring(key or "")
+	local entry = map[k]
+	if entry then
+		return entry[currentLanguage] or entry.ko or entry.en or fallback
+	end
+	return fallback
+end
+
+function Localization.getLanguage(): string
+	return currentLanguage
+end
+
+function Localization.setLanguage(lang: string): boolean
+	if type(lang) ~= "string" or DICTIONARIES[lang] == nil then
+		return false
+	end
+	if currentLanguage == lang then
+		return true
+	end
+	currentLanguage = lang
+	for _, callback in listeners do
+		pcall(callback, currentLanguage)
+	end
+	return true
+end
+
+function Localization.onLanguageChanged(callback: (string) -> ())
+	if type(callback) == "function" then
+		table.insert(listeners, callback)
+	end
+end
+
+function Localization.t(key: string, params: {[string]: any}?): string
+	local dict = DICTIONARIES[currentLanguage] or DICTIONARIES.ko
+	local template = dict[key] or DICTIONARIES.ko[key] or DICTIONARIES.en[key] or key
+	if typeof(params) == "table" then
+		return (template:gsub("{([%w_]+)}", function(token)
+			local value = params[token]
+			if value == nil then
+				return "{" .. token .. "}"
+			end
+			return tostring(value)
+		end))
+	end
+	return template
+end
+
+function Localization.unitName(unitIdOrKind: any): string
+	local raw = tostring(unitIdOrKind or "")
+	if BUILDING_NAMES[raw] then
+		return lookup(BUILDING_NAMES, raw, raw)
+	end
+	return lookup(UNIT_NAMES, raw, raw)
+end
+
+function Localization.unitShort(unitId: any): string
+	local raw = tostring(unitId or "")
+	return lookup(UNIT_SHORTS, raw, raw)
+end
+
+function Localization.buildingName(buildingIdOrKind: any): string
+	local raw = tostring(buildingIdOrKind or "")
+	return lookup(BUILDING_NAMES, raw, raw)
+end
+
+function Localization.buildingShort(buildingId: any, selected: boolean?): string
+	local raw = tostring(buildingId or "")
+	local base = lookup(BUILDING_SHORTS, raw, raw)
+	return selected and (base .. "*") or base
+end
+
+function Localization.mapName(mapId: any): string
+	local raw = tostring(mapId or "")
+	return lookup(MAP_NAMES, raw, raw)
+end
+
+function Localization.modeName(mode: any): string
+	local raw = tostring(mode or "")
+	return lookup(MODE_NAMES, raw, raw)
+end
+
+function Localization.factionName(faction: any): string
+	local raw = tostring(faction or "")
+	return lookup(FACTION_NAMES, raw, raw)
+end
+
+function Localization.statusName(status: any): string
+	local raw = tostring(status or "")
+	return lookup(STATUS_NAMES, raw:lower(), raw)
+end
+
+function Localization.unitTypeName(unitType: any): string
+	local raw = tostring(unitType or "")
+	return lookup(UNIT_TYPES, raw, raw)
+end
+
+function Localization.armorClassName(armorClass: any): string
+	local raw = tostring(armorClass or "")
+	return lookup(ARMOR_CLASSES, raw, raw)
+end
+
+function Localization.localizeServerReason(reason: any): string
+	local raw = tostring(reason or "")
+	if raw == "" then
+		return Localization.t("roomError.fallback")
+	end
+	if currentLanguage == "ko" then
+		local mapped = SERVER_REASON_KO[raw]
+		if mapped then
+			return mapped
+		end
+	end
+	return raw
+end
+
+return table.freeze(Localization)

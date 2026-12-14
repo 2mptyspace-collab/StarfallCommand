@@ -1,0 +1,57 @@
+return table.freeze({
+	MapId = "Plains2v2",
+	Version = "1.0.0",
+	MapName = "Plains 2v2",
+	Description = "An open 2v2 plains map with mirrored bases and four deterministic start positions.",
+	MapSize = table.freeze({Width = 240, Length = 240}),
+	Terrain = "Plains",
+	Height = table.freeze({Ground = 0, Base = 0, Ridge = 6}),
+	WalkableAreas = table.freeze({
+		table.freeze({XMin = -120, XMax = 120, ZMin = -120, ZMax = 120, Height = 0}),
+	}),
+	ImpassableAreas = table.freeze({
+		table.freeze({XMin = -18, XMax = 18, ZMin = -18, ZMax = 18, Height = 6}),
+	}),
+	Obstacles = table.freeze({
+		table.freeze({Name = "NorthRidge", Position = table.freeze({X = -58, Y = 3, Z = 0}), Size = table.freeze({X = 14, Y = 6, Z = 48}), Passable = false}),
+		table.freeze({Name = "SouthRidge", Position = table.freeze({X = 58, Y = 3, Z = 0}), Size = table.freeze({X = 14, Y = 6, Z = 48}), Passable = false}),
+	}),
+	MineralNodes = table.freeze({
+		table.freeze({Position = table.freeze({X = -72, Y = 1, Z = -82}), Amount = 1000}),
+		table.freeze({Position = table.freeze({X = -48, Y = 1, Z = -82}), Amount = 1000}),
+		table.freeze({Position = table.freeze({X = 72, Y = 1, Z = 82}), Amount = 1000}),
+		table.freeze({Position = table.freeze({X = 48, Y = 1, Z = 82}), Amount = 1000}),
+	}),
+	GasNodes = table.freeze({
+		table.freeze({Position = table.freeze({X = -96, Y = 1.5, Z = -62}), Amount = 500}),
+		table.freeze({Position = table.freeze({X = 96, Y = 1.5, Z = 62}), Amount = 500}),
+	}),
+	StartLocations = table.freeze({
+		table.freeze({Team = 1, Slot = 1, Position = table.freeze({X = -82, Y = 4, Z = -96})}),
+		table.freeze({Team = 1, Slot = 2, Position = table.freeze({X = -34, Y = 4, Z = -96})}),
+		table.freeze({Team = 2, Slot = 1, Position = table.freeze({X = 82, Y = 4, Z = 96})}),
+		table.freeze({Team = 2, Slot = 2, Position = table.freeze({X = 34, Y = 4, Z = 96})}),
+	}),
+	NeutralAreas = table.freeze({
+		table.freeze({Name = "CenterField", Position = table.freeze({X = 0, Y = 0, Z = 0}), Width = 36, Length = 36, Height = 0}),
+	}),
+	MaxPlayers = 4,
+	GameModes = table.freeze({"2:2"}),
+	MinimapData = table.freeze({
+		Width = 128,
+		Height = 128,
+		Projection = "centered-bounds",
+		TerrainColor = "#304A3A",
+		BlockedColor = "#555756",
+		SpawnColorTeam1 = "#5AB0FF",
+		SpawnColorTeam2 = "#FF7A66",
+	}),
+	minPlayers = 4,
+	maxPlayers = 4,
+	modes = table.freeze({"2:2"}),
+	size = 240,
+	id = "Plains2v2",
+	name = "Plains 2v2",
+	preview = "rbxassetid://0",
+	terrain = "plain",
+})
