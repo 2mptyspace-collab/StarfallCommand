@@ -102,8 +102,16 @@ $uiTheme = Get-Content (Join-Path $root "src\StarterPlayerScripts\UITheme.luau")
 $entityVisuals = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\EntityVisuals.luau") -Raw -Encoding UTF8
 $assetRequestDoc = Get-Content (Join-Path $root "2D_ASSET_REQUEST_LIST.md") -Raw -Encoding UTF8
 $checks = @(
-    @{Source = $client; Needle = "TextChatService"; Name = "TextChatService lobby chat"},
-    @{Source = $client; Needle = "generalChannel:SendAsync"; Name = "safe TextChatService SendAsync usage"},
+    @{Source = $client; Needle = "TextChatService"; Name = "TextChatService non-blocking lobby chat listener"},
+    @{Source = $client; Needle = "ChannelChat:FireServer"; Name = "immediate ChannelChat server-relay send"},
+    @{Source = $client; Needle = "ChannelChat.OnClientEvent"; Name = "immediate ChannelChat client receive"},
+    @{Source = $server; Needle = 'local ChannelChat = getRemote("ChannelChat")'; Name = "server ChannelChat RemoteEvent bootstrap"},
+    @{Source = $server; Needle = "ChannelChat.OnServerEvent"; Name = "server ChannelChat relay handler"},
+    @{Source = $server; Needle = "TextService:FilterStringAsync"; Name = "live-server TextService chat filtering"},
+    @{Source = $roomManager; Needle = "createStudioMockHashMap"; Name = "Studio local mock HashMap fallback"},
+    @{Source = $roomManager; Needle = "createStudioMockSortedMap"; Name = "Studio local mock SortedMap fallback"},
+    @{Source = $roomManager; Needle = "studioLocalMode"; Name = "Studio local room fallback mode"},
+    @{Source = $localization; Needle = "bnet.studioLocalNotice"; Name = "Korean Studio local test mode chat notice"},
     @{Source = $client; Needle = "LobbyRefresh"; Name = "lobby refresh control"},
     @{Source = $client; Needle = 't("lobby.roomsHeader")'; Name = "game room lobby section"},
     @{Source = $client; Needle = 't("lobby.socialHeader")'; Name = "friends and players section"},
@@ -415,8 +423,12 @@ if ($client -notmatch 'WaitForChild\("StarfallRemotes", 30\)' -or -not $client.C
 if ($client -match 'TextChatService:WaitForChild\("TextChannels"\)') {
     throw "TextChannels readiness must not block client startup"
 }
-if ($client -notmatch 'task\.delay\(8,\s*function\(\)' -or -not $client.Contains('TextChatService.TextChannels.RBXGeneral was not ready after 8 seconds')) {
-    throw "TextChatService readiness must have a bounded unavailable state"
+if ($client.Contains('TextChatService.TextChannels.RBXGeneral was not ready after 8 seconds')) {
+    throw "Client must not fail with 8-second RBXGeneral timeout; use immediate ChannelChat relay"
+}
+$channelChatRemoteIdx = $server.IndexOf('local ChannelChat = getRemote("ChannelChat")')
+if ($channelChatRemoteIdx -lt 0 -or $channelChatRemoteIdx -ge $firstModuleRequireIndex) {
+    throw "ChannelChat RemoteEvent must be initialized before server module requires"
 }
 foreach ($buttonName in @("emptyFilter", "visibilityButton", "maxButton", "mapButton", "modeButton", "join", "moveButton", "attackButton")) {
     $buttonPattern = 'local\s+' + [regex]::Escape($buttonName) + ':\s+TextButton\s*\r?\n\s*' + [regex]::Escape($buttonName) + '\s*=\s*(?:button|commandButton)'
@@ -445,10 +457,10 @@ $safeBlockMatch = [regex]::Match($roomManager, '(?s)local function copySafeRecor
 if (-not $safeBlockMatch.Success -or $safeBlockMatch.Value.Contains("passwordSalt") -or $safeBlockMatch.Value.Contains("passwordHash")) {
     throw "copySafeRecord must exist and must never expose passwordSalt or passwordHash"
 }
-if (-not $client.Contains('enterPressed and chatBox.Text ~= "" and generalChannel') -or
-    -not $client.Contains('enterPressed and waitingChatBox.Text ~= "" and generalChannel') -or
+if (-not $client.Contains('Fn.sendChatMessage(chatBox.Text, chatBox)') -or
+    -not $client.Contains('Fn.sendChatMessage(waitingChatBox.Text, waitingChatBox)') -or
     -not $client.Contains('LobbyRefresh:FireServer({query = "", emptyOnly = false})')) {
-    throw "Chat sends must guard channel readiness and lobby status must be requested on startup"
+    throw "Chat sends must route through immediate ChannelChat sendChatMessage and lobby status must be requested on startup"
 }
 if ($server -notmatch '(?s)type = "ConstructionStarted",\s*building = buildingSpec\.BuildingId,\s*buildTime = buildingSpec\.BuildTime,\s*\}\)\s*\n\s*elseif action\.type == "Ping" then') {
     throw "Build action branch is malformed before the Ping action branch"
@@ -468,8 +480,46 @@ if (-not $client.Contains('roomErrorMessage.TextWrapped = true') -or -not $clien
 if ($client.Contains("UIScale") -or $uiTheme.Contains("UIScale")) {
     throw "Client UI uses forbidden UIScale"
 }
-if ($client.Contains("FilterStringAsync") -or $client.Contains("GetNonChatStringForBroadcastAsync") -or $server.Contains("FilterStringAsync")) {
-    throw "Custom chat filtering bypass/assertion found; lobby chat must use TextChatService"
+if ($client.Contains("FilterStringAsync") -or $client.Contains("GetNonChatStringForBroadcastAsync")) {
+    throw "Client must never call TextService filtering directly; filtering must run server-side"
 }
 
-Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, chat readiness, and source regression assertions found"
+# Regression guard: No Luau ambiguous-syntax leading '(' statements after an unterminated line in ANY .luau file
+$allLuauFiles = Get-ChildItem -Path (Join-Path $root "src"), (Join-Path $root "tests") -Recurse -Filter *.luau
+foreach ($luauFile in $allLuauFiles) {
+    $fileLines = Get-Content $luauFile.FullName -Encoding UTF8
+    $prevClean = ""
+    $prevNum = 0
+    for ($lineIdx = 0; $lineIdx -lt $fileLines.Count; $lineIdx++) {
+        $cleanLine = ($fileLines[$lineIdx] -replace '--.*$', '').Trim()
+        if ($cleanLine -eq "") { continue }
+        if ($cleanLine.StartsWith("(")) {
+            $isTerminated = ($prevClean -match '(^$|[,{\(\+\-\*\/\%\^=\<\>~#;:]$|\b(then|do|else|return|and|or|not|in|local|elseif|repeat)$)')
+            if (-not $isTerminated) {
+                throw "Luau ambiguous syntax detected in $($luauFile.Name):$($lineIdx + 1) after line $prevNum [$prevClean] -> [$cleanLine]"
+            }
+        }
+        $prevClean = $cleanLine
+        $prevNum = $lineIdx + 1
+    }
+}
+
+# Regression guard: Client UI files must ONLY use guaranteed Korean Hangul-capable Roblox fonts
+$forbiddenFonts = @(
+    "Enum.Font.SciFi", "Enum.Font.Michroma", "Enum.Font.Jura", "Enum.Font.Orbitron",
+    "Enum.Font.Arcade", "Enum.Font.PressStart2P", "Enum.Font.Code", "Enum.Font.RobotoMono",
+    "Enum.Font.Sarpanch", "Enum.Font.TitilliumWeb", "Enum.Font.Oswald", "Enum.Font.Teko",
+    "Enum.Font.GothamBlack", "Enum.Font.GothamSemibold"
+)
+foreach ($badFont in $forbiddenFonts) {
+    if ($client.Contains($badFont) -or $uiTheme.Contains($badFont)) {
+        throw "Forbidden non-Hangul or deprecated font detected in client UI: $badFont"
+    }
+}
+
+# Regression guard: Never attach UIGradient directly to TextButton (multiplies and blacks out button TextColor3 in Roblox)
+if ($uiTheme -match 'addMetallicGradient\(\s*btn\b') {
+    throw "UITheme must never attach UIGradient directly to a TextButton (darkens TextColor3)"
+}
+
+Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, chat readiness, Hangul fonts, ambiguous-syntax audit, and source regression assertions found"

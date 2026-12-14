@@ -61,6 +61,25 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
 
+### Studio 런타임 차단 3건 긴급 수정 — `MapRenderer.luau:63` 구문 오류, 텍스트 전면 미표시, 채널 채팅 및 Studio 로컬 플레이 폴백(소스/빌드 검증 기준, Studio 런타임 재검증 대기)
+
+소유자가 커밋 `001e96a`의 `StarfallCommand.rbxlx`를 Roblox Studio에서 열어 보고한 3건의 차단 이슈를 추적해 근본 원인을 모두 수정하고 영구 회귀 가드를 추가했다.
+
+1. **`MapRenderer.luau:63` Luau 모호 구문(Ambiguous syntax) 충돌 및 서버 전면 중단**:
+   - **원인**: `src\ReplicatedStorage\Shared\MapRenderer.luau` 60~85행의 `(atmo :: Atmosphere).Color = Color3.fromRGB(...)` 직후 줄이 `(`로 시작하는 `(atmo :: Atmosphere).Decay = ...`로 이어져 Luau 컴파일러가 `Ambiguous syntax` 오류로 모듈 로드를 거부했다. `Main.server.luau` 51행 `require(MapRenderer)`에서 서버 전체가 중단되면서 `RoomAction`/`LobbyRefresh`/`MatchAction`/`MapAdminAction` 이벤트 연결이 실행되지 않아 클라이언트 로컬 `채널` 전환 외 모든 기능이 먹통이 되었다.
+   - **수정**: `atmo: Atmosphere`, `bloom: BloomEffect`, `cc: ColorCorrectionEffect` 명시적 타입 지역 변수로 교체해 `(`로 시작하는 문장을 전면 제거했다. 저장소 내 전체 35개 `.luau` 파일에서 모호 구문 0건, 괄호/블록 균형 오류 0건, 최대 동시 지역 변수 129개(`Main.server.luau`)를 확인했다.
+2. **화면 전체 텍스트 미표시("글씨 하나도 안보여...") 복합 원인 및 수정**:
+   - **원인 A (`TextButton` 직접 `UIGradient` 암전)**: `UITheme.createButton`/`styleButton`이 어두운 색(`#11090A`~`#393129`)의 `UIGradient`를 `TextButton`에 직접 부착해 Roblox가 버튼 배경과 `TextColor3`를 함께 곱셈 암전시키면서 모든 버튼 텍스트가 사실상 순수 검정(`#020502`~`#201A14`)으로 사라졌다. `createArmorFrame`/`createPanel`/`createAtmosphericBackdrop`도 어두운 `BackgroundColor3`에 `UIGradient`가 이중 곱셈되고 있었다.
+   - **원인 B (비한글 폰트)**: `UITheme.Fonts.Mono`가 한글 글리프를 지원하지 않는 `Enum.Font.RobotoMono`로 설정되어 상단 마키·맵 스펙·관리자 상태·모바일 기지 HP의 한국어 텍스트가 표시되지 않았고, `GothamBlack`/`GothamSemibold`도 사용 중이었다.
+   - **원인 C (`ZIndex` 계층 및 `CanvasPosition = math.huge`)**: 장식 프레임(`ArmorTopBevel`, `HazardLeft`/`Right`, `Rivet*`, `CrimsonTopGlow`)이 높은 `ZIndex`를 점유하고 있었으며, 채팅 로그 스크롤이 `Vector2.new(0, math.huge)`를 대입하고 `RichText` 특수문자 이스케이프가 없었다.
+   - **수정**: 모든 `TextButton`에서 `UIGradient`를 제거하고 고대비 색상·`TextTransparency = 0`·2px 상단 베벨로 교체했다. `UIGradient`를 쓰는 순수 `Frame`은 `BackgroundColor3 = Color3.new(1, 1, 1)`로 교정했다. `UITheme.Fonts`를 한글 보장 폰트(`GothamBold`, `GothamMedium`, `Gotham`, `SourceSansSemibold`)로 통일했고, 장식 요소 `ZIndex = 1`/`Active = false`·텍스트/콘텐츠 `ZIndex >= 2` 정렬 및 `escapeRichText`·지연 유한 스크롤을 적용했다.
+3. **즉시 동작 채널 채팅(`ChannelChat`) 및 Studio 로컬 테스트 폴백**:
+   - `StarfallRemotes.ChannelChat`을 `require` 이전에 생성해 화면 A/D/E 채팅 입력란이 8초 대기나 `RBXGeneral` 오류 없이 프레임 1부터 즉시 동작하도록 구현했다. 라이브 서버에서는 `TextService:FilterStringAsync` + `GetNonChatStringForBroadcastAsync`를 필수 적용하며, `RunService:IsStudio()`에서만 안전 폴백을 허용한다. `TextChatService`는 비차단 보조 리스너로 유지한다.
+   - `RoomManager.luau`는 프로덕션(`not RunService:IsStudio()`)에서 실제 `MemoryStoreService`/`MessagingService`/`ReserveServerAsync` 및 예약 전투 서버 경계를 엄격히 유지하고, `RunService:IsStudio()`에서 미게시 `.rbxlx`/Studio API 미활성화로 플랫폼 서비스가 실패할 때만 `GetHashMap`/`GetSortedMap` 계약과 동일한 Studio 로컬 모의 저장소(`createStudioMockHashMap`/`createStudioMockSortedMap`)·로컬 AI 슬롯 자동 채움·단일 서버 `buildWorld` 시작을 활성화하며 채팅에 `[Studio 로컬 테스트 모드]` 한국어 안내를 출력한다.
+4. **영구 회귀 가드 및 검증 결과**:
+   - `tests\smoke_check.ps1`에 전체 `.luau` 모호 구문 검사, 클라이언트 비한글 폰트 차단, `TextButton` 직접 `UIGradient` 차단, `ChannelChat` 및 Studio 로컬 폴백 단언을 추가했다.
+   - `Localization.luau` `ko`/`en` 384개 키 1:1 일치(참조 528건 누락 0건), 전체 35개 `.luau` 균형/스코프/모호 구문 0오류, `.\build-place.ps1` 및 `.\tests\smoke_check.ps1` 종료 코드 0 통과. (Roblox Studio 실플레이 및 모바일 실기기 검증은 아직 미실행 상태다.)
+
 ### Battle.net 5화면 UI 재구축 및 Iron Marines 모바일 HUD 개편(소스/빌드 검증 기준, Studio PC/모바일 시각 검증 대기)
 
 소유자가 업로드한 시각 레퍼런스 8종(StarCraft 1 / Remastered Battle.net 다화면 흐름 + Iron Marines 모바일 RTS HUD)에 맞춰 `UITheme.luau`, `Main.client.luau`, `Localization.luau`, `tests/smoke_check.ps1`를 재구축했다. `UIScale` 미사용, `ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`, 한국어 기본 현지화(`ko`/`en` 383개 키 1:1 매칭) 및 기존 1-10단계 원격 계약을 모두 보존했다.

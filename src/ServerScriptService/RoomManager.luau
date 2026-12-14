@@ -2,6 +2,7 @@ local HttpService = game:GetService("HttpService")
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local MessagingService = game:GetService("MessagingService")
 local TeleportService = game:GetService("TeleportService")
+local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -80,6 +81,132 @@ local function publishedMapSnapshot(mapId)
 	return snapshot, nil
 end
 
+local function deepCopy(value: any): any
+	if typeof(value) ~= "table" then
+		return value
+	end
+	local copy = {}
+	for k, v in pairs(value) do
+		copy[k] = deepCopy(v)
+	end
+	return copy
+end
+
+-- Studio-only local mock store implementing the exact Roblox MemoryStoreHashMap/SortedMap contracts.
+-- NEVER activated on published live servers (strictly gated on RunService:IsStudio()).
+local function createStudioMockHashMap()
+	local store: {[string]: any} = {}
+	local mock = {}
+	function mock:GetAsync(key: string)
+		return deepCopy(store[tostring(key)])
+	end
+	function mock:SetAsync(key: string, value: any, _expiration: number?)
+		store[tostring(key)] = deepCopy(value)
+		return true
+	end
+	function mock:UpdateAsync(key: string, transformFunction: (any) -> any, _expiration: number?)
+		local k = tostring(key)
+		local current = deepCopy(store[k])
+		local updated = transformFunction(current)
+		if updated == nil then
+			store[k] = nil
+			return nil
+		end
+		store[k] = deepCopy(updated)
+		return deepCopy(updated)
+	end
+	function mock:RemoveAsync(key: string)
+		store[tostring(key)] = nil
+		return true
+	end
+	return mock
+end
+
+local function createStudioMockSortedMap()
+	local store: {[string]: {value: any, sortKey: number}} = {}
+	local mock = {}
+	function mock:SetAsync(key: string, value: any, _expiration: number?, sortKey: number?)
+		store[tostring(key)] = {
+			value = deepCopy(value),
+			sortKey = tonumber(sortKey) or now(),
+		}
+		return true
+	end
+	function mock:RemoveAsync(key: string)
+		store[tostring(key)] = nil
+		return true
+	end
+	function mock:GetRangeAsync(direction: Enum.SortDirection?, count: number?)
+		local items = {}
+		for k, entry in pairs(store) do
+			table.insert(items, {
+				key = k,
+				value = deepCopy(entry.value),
+				sortKey = entry.sortKey,
+			})
+		end
+		local descending = direction == Enum.SortDirection.Descending
+		table.sort(items, function(a, b)
+			if descending then
+				return a.sortKey > b.sortKey
+			end
+			return a.sortKey < b.sortKey
+		end)
+		local limit = math.max(1, tonumber(count) or 100)
+		local result = {}
+		for i = 1, math.min(#items, limit) do
+			table.insert(result, {
+				key = items[i].key,
+				value = items[i].value,
+			})
+		end
+		return result
+	end
+	return mock
+end
+
+local function fillStudioAiSlots(waitingRoomState: any)
+	if typeof(waitingRoomState) ~= "table" or typeof(waitingRoomState.slots) ~= "table" then
+		return
+	end
+	local modeMinimums = {
+		["1:1"] = 2,
+		["2:2"] = 4,
+		["3:3"] = 6,
+		["4:4"] = 8,
+		FFA = 2,
+	}
+	local targetCount = modeMinimums[tostring(waitingRoomState.mode or "4:4")] or 2
+	local isFfa = waitingRoomState.mode == "FFA"
+	local teamCap = math.floor(targetCount / 2)
+	local occupied = WaitingRoom.occupiedCount(waitingRoomState)
+	local aiIndex = 1
+	for _, slot in waitingRoomState.slots do
+		if occupied >= targetCount then
+			break
+		end
+		if slot.state == "empty" then
+			local assignedTeam = 2
+			if isFfa then
+				assignedTeam = math.clamp(occupied + 1, 1, 8)
+			else
+				local t1 = WaitingRoom.teamCount(waitingRoomState, 1)
+				local t2 = WaitingRoom.teamCount(waitingRoomState, 2)
+				assignedTeam = if t2 < teamCap then 2 elseif t1 < teamCap then 1 else 2
+			end
+			slot.state = "ai"
+			slot.userId = -aiIndex
+			slot.name = Localization.t("waiting.aiCommander") .. " " .. tostring(aiIndex)
+			slot.connection = "Connected"
+			slot.race = "Terra Federation"
+			slot.team = assignedTeam
+			slot.ready = true
+			aiIndex += 1
+			occupied += 1
+		end
+	end
+end
+
 function RoomManager.new(role)
 	local self = setmetatable({}, RoomManager)
 	if role ~= "lobby" then
@@ -90,11 +217,24 @@ function RoomManager.new(role)
 	self.passwordAttempts = {}
 	self.publicMap = nil
 	self.recordMap = nil
+	self.studioLocalMode = false
+	self.studioLocalReason = nil
+
+	local function activateStudioFallback(reason: any)
+		self.studioLocalMode = true
+		self.studioLocalReason = tostring(reason or "Studio local mode")
+		self.publicMap = createStudioMockSortedMap()
+		self.recordMap = createStudioMockHashMap()
+		return self
+	end
 
 	local okPublic, publicMap = pcall(function()
 		return MemoryStoreService:GetSortedMap(PUBLIC_ROOMS)
 	end)
 	if not okPublic or not publicMap then
+		if RunService:IsStudio() then
+			return activateStudioFallback(publicMap or "GetSortedMap returned nil")
+		end
 		return nil, formatServiceError(Localization.t("error.memoryStoreUnavailable"), publicMap or "GetSortedMap returned nil")
 	end
 	self.publicMap = publicMap
@@ -103,9 +243,22 @@ function RoomManager.new(role)
 		return MemoryStoreService:GetHashMap(ROOM_MAP)
 	end)
 	if not okRecords or not recordMap then
+		if RunService:IsStudio() then
+			return activateStudioFallback(recordMap or "GetHashMap returned nil")
+		end
 		return nil, formatServiceError(Localization.t("error.memoryStoreUnavailable"), recordMap or "GetHashMap returned nil")
 	end
 	self.recordMap = recordMap
+
+	-- Probe MemoryStore access in Studio so unpublished local .rbxlx files fail over cleanly up-front.
+	if RunService:IsStudio() then
+		local okProbe, probeErr = pcall(function()
+			return self.publicMap:GetRangeAsync(Enum.SortDirection.Descending, 1)
+		end)
+		if not okProbe then
+			return activateStudioFallback(probeErr)
+		end
+	end
 
 	local okSubscribe, subscribeResult = pcall(function()
 		return MessagingService:SubscribeAsync(ROOM_TOPIC, function(message)
@@ -116,6 +269,9 @@ function RoomManager.new(role)
 		end)
 	end)
 	if not okSubscribe then
+		if RunService:IsStudio() then
+			return activateStudioFallback(subscribeResult)
+		end
 		return nil, formatServiceError(Localization.t("error.messagingUnavailable"), subscribeResult)
 	end
 
@@ -123,6 +279,9 @@ function RoomManager.new(role)
 end
 
 function RoomManager:_publishInvalidation(roomId)
+	if self.studioLocalMode == true and RunService:IsStudio() then
+		return true
+	end
 	local lastError = nil
 	for attempt = 1, 3 do
 		local ok, err = pcall(function()
@@ -255,7 +414,13 @@ function RoomManager:create(player, args, options)
 		return TeleportService:ReserveServerAsync(placeId)
 	end)
 	if not okReserve then
-		return {ok = false, error = Localization.t("error.reservedServerFailed", {detail = tostring(code)})}
+		if RunService:IsStudio() and (self.studioLocalMode == true or placeId == 0) then
+			self.studioLocalMode = true
+			code = "studio-local-code-" .. HttpService:GenerateGUID(false)
+			key = "studio-local-key-" .. HttpService:GenerateGUID(false)
+		else
+			return {ok = false, error = Localization.t("error.reservedServerFailed", {detail = tostring(code)})}
+		end
 	end
 	if type(code) ~= "string" or type(key) ~= "string" then
 		return {ok = false, error = Localization.t("error.reservedServerInvalid")}
@@ -478,6 +643,14 @@ function RoomManager:join(player, roomId, password, partyIds)
 	local transport = record.reservedServerCode and record.reservedServerKey
 	if not transport then
 		return {ok = false, error = Localization.t("error.transportMissing")}
+	end
+
+	if self.studioLocalMode == true and RunService:IsStudio() then
+		for _, partyPlayer in partyPlayers do
+			self:confirmArrival(roomId, partyPlayer)
+		end
+		local updatedRecord = self:_getRoom(roomId) or record
+		return {ok = true, room = copySafeRecord(updatedRecord), studioLocal = true}
 	end
 
 	local teleportOptions = Instance.new("TeleportOptions")
@@ -933,6 +1106,9 @@ function RoomManager:start(player, roomId)
 		if not mapModule then
 			old.waitingRoom.startError = Localization.t("error.pinnedMapUnavailable")
 		else
+			if self.studioLocalMode == true and RunService:IsStudio() then
+				fillStudioAiSlots(old.waitingRoom)
+			end
 			local ok, startError = WaitingRoom.start(old.waitingRoom, mapModule)
 			if ok then
 				old.status = "starting"

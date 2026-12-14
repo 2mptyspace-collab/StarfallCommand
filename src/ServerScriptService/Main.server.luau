@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TeleportService = game:GetService("TeleportService")
 local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
+local TextService = game:GetService("TextService")
 
 local remoteFolder = ReplicatedStorage:FindFirstChild("StarfallRemotes")
 if remoteFolder and not remoteFolder:IsA("Folder") then
@@ -33,6 +34,7 @@ local MatchAction = getRemote("MatchAction")
 local MatchUpdate = getRemote("MatchUpdate")
 local ChatSend = getRemote("ChatSend")
 local ChatUpdate = getRemote("ChatUpdate")
+local ChannelChat = getRemote("ChannelChat")
 local LobbyRefresh = getRemote("LobbyRefresh")
 local MapAdminAction = getRemote("MapAdminAction")
 local MapAdminUpdate = getRemote("MapAdminUpdate")
@@ -64,6 +66,8 @@ end
 
 local roomManager, roomManagerError = nil, nil
 local roomManagerState = if ServerRole.assertLobby(serverRole) then "loading" else "unavailable"
+local studioLocalBattleActive = false
+local chatWindows: {[number]: {number}} = {}
 
 local mapAdmin = MapAdminService.new(MapRegistry)
 local mapCatalogState = "loading"
@@ -151,8 +155,9 @@ local function playerNameList()
 		for i = 1, 8 do
 			local waitingSlot = room.waitingRoom.slots[i]
 			if waitingSlot and waitingSlot.state ~= "empty" then
+				local slotType = if waitingSlot.state == "ai" then "ai" else "human"
 				room.slots[i] = {
-					type = "human",
+					type = slotType,
 					name = waitingSlot.name or "",
 					userId = waitingSlot.userId,
 					faction = waitingSlot.race == "Terra Federation" and "Terra Federation" or "Terra Federation",
@@ -246,10 +251,68 @@ if ServerRole.assertLobby(serverRole) then
 		roomManagerState = if roomManager then "ready" else "unavailable"
 		if not roomManager then
 			warn("Starfall room system unavailable: " .. tostring(roomManagerError))
+		elseif roomManager.studioLocalMode == true and RunService:IsStudio() then
+			print("[Starfall] Studio Local Test Mode activated: " .. tostring(roomManager.studioLocalReason))
+			ChannelChat:FireAllClients({
+				type = "System",
+				text = Localization.t("bnet.studioLocalNotice"),
+				color = "#38BDF8",
+			})
 		end
 		publishRoom()
 	end)
 end
+
+-- Battle.net Channel Chat Server Relay (immediate from frame 1; live servers strictly filter via TextService)
+ChannelChat.OnServerEvent:Connect(function(player, payload)
+	if typeof(payload) ~= "table" or type(payload.text) ~= "string" then
+		return
+	end
+	local rawText = payload.text:gsub("[%c]", " ")
+	local trimmed = (rawText:match("^%s*(.-)%s*$") or ""):sub(1, 200)
+	if trimmed == "" then
+		return
+	end
+	local nowClock = os.clock()
+	local window = chatWindows[player.UserId] or {}
+	local retained = {}
+	for _, ts in window do
+		if nowClock - ts < 4 then
+			table.insert(retained, ts)
+		end
+	end
+	if #retained >= 5 then
+		chatWindows[player.UserId] = retained
+		return
+	end
+	table.insert(retained, nowClock)
+	chatWindows[player.UserId] = retained
+
+	local channelName = if type(payload.channel) == "string" and payload.channel ~= ""
+		then payload.channel:gsub("[%c]", ""):sub(1, 40)
+		else Localization.t("bnet.defaultChannel")
+
+	local filteredText = trimmed
+	local okFilter, filterOrErr = pcall(function()
+		local filterResult = TextService:FilterStringAsync(trimmed, player.UserId)
+		return filterResult:GetNonChatStringForBroadcastAsync()
+	end)
+	if okFilter and type(filterOrErr) == "string" then
+		filteredText = filterOrErr
+	elseif not RunService:IsStudio() then
+		warn("Starfall ChannelChat filter failed on live server: " .. tostring(filterOrErr))
+		return
+	end
+
+	ChannelChat:FireAllClients({
+		type = "Message",
+		userId = player.UserId,
+		displayName = player.DisplayName,
+		channel = channelName,
+		text = filteredText,
+		timestamp = os.time(),
+	})
+end)
 
 local function makePart(parent: Instance, name: string, size: Vector3, position: Vector3, color: Color3)
 	local part = Instance.new("Part")
@@ -603,6 +666,19 @@ RoomAction.OnServerEvent:Connect(function(player, action)
 			return
 		end
 		RoomUpdate:FireAllClients({type = "MatchStarting", roomId = result.room.id, waitingRoom = result.room.waitingRoom})
+		if RunService:IsStudio() and roomManager and roomManager.studioLocalMode == true then
+			room.map = result.room.map or room.map
+			room.mode = result.room.waitingRoom and result.room.waitingRoom.mode or room.mode
+			room.hostUserId = result.room.hostUserId
+			room.waitingRoom = result.room.waitingRoom
+			playerNameList()
+			for _, connectedPlayer in Players:GetPlayers() do
+				playerResources[connectedPlayer.UserId] = {minerals = 500, gas = 150, reservedSupply = 0}
+			end
+			studioLocalBattleActive = true
+			buildWorld(room.map)
+			return
+		end
 	elseif action.type == "SetTeam" then
 		if not roomManager then
 			sendRoomError(player, "SetTeam", roomServiceError())
@@ -731,7 +807,7 @@ MapAdminAction.OnServerEvent:Connect(function(player, action)
 end)
 
 MatchAction.OnServerEvent:Connect(function(player, action)
-	if serverRole ~= "battle" then
+	if serverRole ~= "battle" and not (RunService:IsStudio() and studioLocalBattleActive) then
 		MatchUpdate:FireClient(player, {type = "Rejected", reason = "Match actions require a reserved battle server"})
 		return
 	end
@@ -1734,6 +1810,15 @@ Players.PlayerAdded:Connect(function(player)
 		MatchUpdate:FireClient(player, {type = "Reconnected", grace = Synchronization.DISCONNECT_GRACE_SECONDS})
 		diagnostic("INFO", player, "player_reconnected", "disconnect grace cleared")
 	end
+	if roomManager and roomManager.studioLocalMode == true and RunService:IsStudio() then
+		task.defer(function()
+			ChannelChat:FireClient(player, {
+				type = "System",
+				text = Localization.t("bnet.studioLocalNotice"),
+				color = "#38BDF8",
+			})
+		end)
+	end
 	publishRoom()
 end)
 Players.PlayerRemoving:Connect(function(player)
@@ -1817,6 +1902,7 @@ Players.PlayerRemoving:Connect(function(player)
 		if roomManager then roomManager:leave(player) end
 	end
 	room.players[player.UserId] = nil
+	chatWindows[player.UserId] = nil
 	if serverRole ~= "battle" then
 		playerResources[player.UserId] = nil
 	end

@@ -439,6 +439,7 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["mobile.selectedArmy"] = "전체 병력 {count}기 선택",
 		["mobile.focusedBase"] = "아군 기지로 카메라 이동",
 		["mobile.selectedCount"] = "선택됨: {name} ({count})",
+		["bnet.studioLocalNotice"] = "[Studio 로컬 테스트 모드] 게시 전 로컬 환경에서 방 생성·대기실·솔로/AI 전투를 바로 테스트할 수 있습니다.",
 	},
 	en = {
 		-- Header & Brand
@@ -869,6 +870,7 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["mobile.selectedArmy"] = "Selected {count} army units",
 		["mobile.focusedBase"] = "Camera focused on base",
 		["mobile.selectedCount"] = "Selected: {name} ({count})",
+		["bnet.studioLocalNotice"] = "[Studio Local Test Mode] Local unpublished environment active: room creation, waiting room, and solo/AI battle testing are ready.",
 	},
 }
 

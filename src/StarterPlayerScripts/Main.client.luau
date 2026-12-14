@@ -29,6 +29,7 @@ local MatchAction = waitForRemote("MatchAction")
 local MatchUpdate = waitForRemote("MatchUpdate")
 local MapAdminAction = waitForRemote("MapAdminAction")
 local MapAdminUpdate = waitForRemote("MapAdminUpdate")
+local ChannelChat = waitForRemote("ChannelChat")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Localization = require(Shared:WaitForChild("Localization"))
@@ -270,6 +271,7 @@ do
 	headerContent.Position = UDim2.fromOffset(0, 0)
 	headerContent.Size = UDim2.new(1, 0, 0, 72)
 	headerContent.BackgroundTransparency = 1
+	headerContent.ZIndex = 2
 	headerContent.Parent = topBar
 
 	local logoBadge = UITheme.createPanel(headerContent, {
@@ -444,10 +446,10 @@ do
 	local _, chatHeaderTitle, chatStatusBadge = UITheme.createSectionHeader(channelChatPanel, {
 		title = t("lobby.chatHeader"),
 		pipColor = Colors.EmeraldBright,
-		badgeText = t("lobby.chatConnectingBadge"),
+		badgeText = t("lobby.chatConnectedBadge"),
 		badgeName = "ChatStatusBadge",
-		badgeColor = Colors.Amber,
-		badgeSize = UDim2.fromOffset(92, 18),
+		badgeColor = Colors.EmeraldBright,
+		badgeSize = UDim2.fromOffset(92, 20),
 		height = 30,
 	})
 
@@ -461,6 +463,7 @@ do
 	chatLog.ScrollBarImageColor3 = Colors.CrimsonBorder
 	chatLog.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	chatLog.CanvasSize = UDim2.new(0, 0, 0, 0)
+	chatLog.ZIndex = 2
 	chatLog.Parent = channelChatPanel
 	local chatLogPad = Instance.new("UIPadding")
 	chatLogPad.PaddingLeft = UDim.new(0, 8)
@@ -475,8 +478,8 @@ do
 		anchorPoint = Vector2.new(0, 1),
 		position = UDim2.new(0, 8, 1, -8),
 		size = UDim2.new(1, -108, 0, 36),
-		placeholder = t("lobby.chatConnectingPlaceholder"),
-		textEditable = false,
+		placeholder = t("lobby.chatInputPlaceholder"),
+		textEditable = true,
 		strokeColor = Colors.CrimsonBorder,
 	})
 
@@ -489,28 +492,32 @@ do
 		return false
 	end
 
-	local chatSendBtn = button(channelChatPanel, "ChatSend", t("lobby.chatSend"), UDim2.new(1, -8, 1, -8), UDim2.fromOffset(86, 36), function()
-		if chatBox.Text ~= "" then
-			if handleLocalChatCommand(chatBox.Text) then
-				chatBox.Text = ""
-				return
-			end
-			if generalChannel then
-				generalChannel:SendAsync(chatBox.Text)
-				chatBox.Text = ""
-			end
+	Fn.sendChatMessage = function(rawText: string, sourceBox: TextBox?)
+		local trimmed = (rawText:match("^%s*(.-)%s*$") or "")
+		if trimmed == "" then
+			return
 		end
+		if handleLocalChatCommand(trimmed) then
+			if sourceBox then sourceBox.Text = "" end
+			return
+		end
+		ChannelChat:FireServer({
+			text = trimmed,
+			channel = S.activeChannelName,
+		})
+		if sourceBox then
+			sourceBox.Text = ""
+		end
+	end
+
+	local chatSendBtn = button(channelChatPanel, "ChatSend", t("lobby.chatSend"), UDim2.new(1, -8, 1, -8), UDim2.fromOffset(86, 36), function()
+		Fn.sendChatMessage(chatBox.Text, chatBox)
 	end, "crimsonGreen")
 	chatSendBtn.AnchorPoint = Vector2.new(1, 1)
 
 	chatBox.FocusLost:Connect(function(enterPressed)
-		if enterPressed and chatBox.Text ~= "" and handleLocalChatCommand(chatBox.Text) then
-			chatBox.Text = ""
-			return
-		end
-		if enterPressed and chatBox.Text ~= "" and generalChannel then
-			generalChannel:SendAsync(chatBox.Text)
-			chatBox.Text = ""
+		if enterPressed and chatBox.Text ~= "" then
+			Fn.sendChatMessage(chatBox.Text, chatBox)
 		end
 	end)
 
@@ -1918,28 +1925,59 @@ end
 -- SOCIAL ROSTER, BATTLE.NET TERMINAL CHAT & CUSTOM GAMES BROWSER LOGIC
 -- ============================================================================
 do
+	local function escapeRichText(str: string): string
+		return str:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
+	end
+
 	local function appendRichLine(log: Instance, richText: string)
 		local line = Instance.new("TextLabel")
 		line.Size = UDim2.new(1, -6, 0, 18)
 		line.AutomaticSize = Enum.AutomaticSize.Y
 		line.BackgroundTransparency = 1
+		line.TextTransparency = 0
 		line.TextWrapped = true
 		line.TextXAlignment = Enum.TextXAlignment.Left
 		line.TextColor3 = Colors.TextPrimary
 		line.Font = Fonts.Body
-		line.TextSize = 13
+		line.TextSize = 14
 		line.RichText = true
+		line.ZIndex = 3
 		line.Text = richText
 		line.Parent = log
 		if log:IsA("ScrollingFrame") then
-			log.CanvasPosition = Vector2.new(0, math.huge)
+			task.defer(function()
+				if log.Parent then
+					log.CanvasPosition = Vector2.new(0, math.max(0, log.AbsoluteCanvasSize.Y - log.AbsoluteWindowSize.Y))
+				end
+			end)
 		end
 	end
 
 	Fn.appendSystemChatLine = function(text: string, hexColor: string)
-		local formatted = string.format('<font color="%s">%s</font>', hexColor, text)
+		local formatted = string.format('<font color="%s">%s</font>', hexColor, escapeRichText(text))
 		appendRichLine(UI.chatLog, formatted)
 		appendRichLine(UI.miniChatLog, formatted)
+		if UI.waitingChatLog then
+			appendRichLine(UI.waitingChatLog, formatted)
+		end
+	end
+
+	Fn.appendRelayChatMessage = function(displayName: string, textContent: string)
+		local isWhisper = textContent:sub(1, 3) == "/w "
+		local colorHex = isWhisper and "#38BDF8" or "#E5E7EB"
+		local tagHex = isWhisper and "#38BDF8" or "#FACC15"
+		local formatted = string.format(
+			'<font color="%s"><b>&lt;%s&gt;</b></font> <font color="%s">%s</font>',
+			tagHex,
+			escapeRichText(displayName),
+			colorHex,
+			escapeRichText(textContent)
+		)
+		appendRichLine(UI.chatLog, formatted)
+		appendRichLine(UI.miniChatLog, formatted)
+		if UI.waitingChatLog then
+			appendRichLine(UI.waitingChatLog, formatted)
+		end
 	end
 
 	Fn.appendChatMessage = function(log: Instance, message)
@@ -1950,12 +1988,27 @@ do
 			local isWhisper = textContent:sub(1, 3) == "/w "
 			local colorHex = isWhisper and "#38BDF8" or "#E5E7EB"
 			local tagHex = isWhisper and "#38BDF8" or "#FACC15"
-			appendRichLine(log, string.format('<font color="%s"><b>&lt;%s&gt;</b></font> <font color="%s">%s</font>', tagHex, nameStr, colorHex, textContent))
+			appendRichLine(log, string.format('<font color="%s"><b>&lt;%s&gt;</b></font> <font color="%s">%s</font>', tagHex, escapeRichText(nameStr), colorHex, escapeRichText(textContent)))
 		else
-			local prefix = message.PrefixText and (message.PrefixText .. ": ") or ""
-			appendRichLine(log, string.format('<font color="#4ADE80"><b>[%s]</b> %s%s</font>', t("lobby.chatNetTag"), prefix, textContent))
+			local prefix = message.PrefixText and (escapeRichText(message.PrefixText) .. ": ") or ""
+			appendRichLine(log, string.format('<font color="#4ADE80"><b>[%s]</b> %s%s</font>', escapeRichText(t("lobby.chatNetTag")), prefix, escapeRichText(textContent)))
 		end
 	end
+
+	ChannelChat.OnClientEvent:Connect(function(payload)
+		if typeof(payload) ~= "table" then
+			return
+		end
+		if payload.type == "System" then
+			Fn.appendSystemChatLine(tostring(payload.text or ""), tostring(payload.color or "#38BDF8"))
+		elseif payload.type == "Message" then
+			local sender = tostring(payload.displayName or t("lobby.chatCommanderFallback"))
+			local body = tostring(payload.text or "")
+			if body ~= "" then
+				Fn.appendRelayChatMessage(sender, body)
+			end
+		end
+	end)
 
 	local function populateRosterList(container: ScrollingFrame, showWhisperQuick: boolean)
 		clearListItems(container)
@@ -2377,13 +2430,12 @@ do
 		anchorPoint = Vector2.new(0, 1),
 		position = UDim2.new(0, 8, 1, -8),
 		size = UDim2.new(1, -16, 0, 36),
-		placeholder = t("waiting.chatConnecting"),
-		textEditable = false,
+		placeholder = t("waiting.chatPlaceholder"),
+		textEditable = true,
 	})
 	waitingChatBox.FocusLost:Connect(function(enterPressed)
-		if enterPressed and waitingChatBox.Text ~= "" and generalChannel then
-			generalChannel:SendAsync(waitingChatBox.Text)
-			waitingChatBox.Text = ""
+		if enterPressed and waitingChatBox.Text ~= "" then
+			Fn.sendChatMessage(waitingChatBox.Text, waitingChatBox)
 		end
 	end)
 
@@ -2414,34 +2466,25 @@ do
 
 	UI.waitingModal = waitingModal
 	UI.waiting = waiting
+	UI.waitingChatLog = waitingChatLog
 	UI.waitingChatBox = waitingChatBox
 	UI.closeWaitingBtn = closeWaitingBtn
 	UI.readyButton = readyButton
 	UI.hostStart = hostStart
 
 	Fn.refreshChatStatusText = function()
-		if generalChannel then
-			UI.chatBox.PlaceholderText = t("lobby.chatInputPlaceholder")
-			waitingChatBox.PlaceholderText = t("waiting.chatPlaceholder")
-			if UI.chatStatusBadge then UITheme.setBadgeTone(UI.chatStatusBadge, t("lobby.chatConnectedBadge"), Colors.EmeraldBright) end
-		elseif S.chatUnavailable then
-			UI.chatBox.PlaceholderText = t("lobby.chatUnavailablePlaceholder")
-			waitingChatBox.PlaceholderText = t("waiting.chatUnavailable")
-			if UI.chatStatusBadge then UITheme.setBadgeTone(UI.chatStatusBadge, t("lobby.chatUnavailableBadge"), Colors.CrimsonBright) end
-		else
-			UI.chatBox.PlaceholderText = t("lobby.chatConnectingPlaceholder")
-			waitingChatBox.PlaceholderText = t("waiting.chatConnecting")
-			if UI.chatStatusBadge then UITheme.setBadgeTone(UI.chatStatusBadge, t("lobby.chatConnectingBadge"), Colors.Amber) end
+		UI.chatBox.PlaceholderText = t("lobby.chatInputPlaceholder")
+		waitingChatBox.PlaceholderText = t("waiting.chatPlaceholder")
+		if UI.chatStatusBadge then
+			UITheme.setBadgeTone(UI.chatStatusBadge, t("lobby.chatConnectedBadge"), Colors.EmeraldBright)
 		end
 	end
+	Fn.refreshChatStatusText()
 
+	-- Non-blocking optional TextChatService listener (never blocks chat box or logs errors when RBXGeneral is absent)
 	local function bindGeneralChannel(channel: TextChannel)
 		if generalChannel == channel then return end
 		generalChannel = channel
-		S.chatUnavailable = false
-		UI.chatBox.TextEditable = true
-		waitingChatBox.TextEditable = true
-		Fn.refreshChatStatusText()
 		channel.MessageReceived:Connect(function(message)
 			Fn.appendChatMessage(UI.chatLog, message)
 			Fn.appendChatMessage(UI.miniChatLog, message)
@@ -2471,13 +2514,6 @@ do
 			if child.Name == "TextChannels" then watchTextChannels(child) end
 		end)
 	end
-	task.delay(8, function()
-		if not generalChannel then
-			S.chatUnavailable = true
-			Fn.refreshChatStatusText()
-			warn("Starfall chat unavailable: TextChatService.TextChannels.RBXGeneral was not ready after 8 seconds")
-		end
-	end)
 
 	Fn.applyWaitingRoom = function(state)
 		if typeof(state.waitingRoom) ~= "table" then

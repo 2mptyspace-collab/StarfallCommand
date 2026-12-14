@@ -51,38 +51,47 @@ local function applyTacticalLighting(terrainType: string?)
 			Lighting.OutdoorAmbient = Color3.fromRGB(68, 90, 108)
 		end
 
-		local atmo = Lighting:FindFirstChild("StarfallAtmosphere")
-		if not atmo or not atmo:IsA("Atmosphere") then
+		local atmoInst = Lighting:FindFirstChild("StarfallAtmosphere")
+		local atmo: Atmosphere
+		if atmoInst and atmoInst:IsA("Atmosphere") then
+			atmo = atmoInst
+		else
 			atmo = Instance.new("Atmosphere")
 			atmo.Name = "StarfallAtmosphere"
 			atmo.Parent = Lighting
 		end
-		(atmo :: Atmosphere).Density = 0.22
-		(atmo :: Atmosphere).Offset = 0.15
-		(atmo :: Atmosphere).Color = Color3.fromRGB(145, 180, 215)
-		(atmo :: Atmosphere).Decay = Color3.fromRGB(48, 66, 94)
-		(atmo :: Atmosphere).Glare = 0.15
-		(atmo :: Atmosphere).Haze = 0.8
+		atmo.Density = 0.22
+		atmo.Offset = 0.15
+		atmo.Color = Color3.fromRGB(145, 180, 215)
+		atmo.Decay = Color3.fromRGB(48, 66, 94)
+		atmo.Glare = 0.15
+		atmo.Haze = 0.8
 
-		local bloom = Lighting:FindFirstChild("StarfallBloom")
-		if not bloom or not bloom:IsA("BloomEffect") then
+		local bloomInst = Lighting:FindFirstChild("StarfallBloom")
+		local bloom: BloomEffect
+		if bloomInst and bloomInst:IsA("BloomEffect") then
+			bloom = bloomInst
+		else
 			bloom = Instance.new("BloomEffect")
 			bloom.Name = "StarfallBloom"
 			bloom.Parent = Lighting
 		end
-		(bloom :: BloomEffect).Intensity = 0.42
-		(bloom :: BloomEffect).Size = 18
-		(bloom :: BloomEffect).Threshold = 1.05
+		bloom.Intensity = 0.42
+		bloom.Size = 18
+		bloom.Threshold = 1.05
 
-		local cc = Lighting:FindFirstChild("StarfallColorCorrection")
-		if not cc or not cc:IsA("ColorCorrectionEffect") then
+		local ccInst = Lighting:FindFirstChild("StarfallColorCorrection")
+		local cc: ColorCorrectionEffect
+		if ccInst and ccInst:IsA("ColorCorrectionEffect") then
+			cc = ccInst
+		else
 			cc = Instance.new("ColorCorrectionEffect")
 			cc.Name = "StarfallColorCorrection"
 			cc.Parent = Lighting
 		end
-		(cc :: ColorCorrectionEffect).Contrast = 0.08
-		(cc :: ColorCorrectionEffect).Saturation = 0.06
-		(cc :: ColorCorrectionEffect).TintColor = Color3.fromRGB(246, 250, 255)
+		cc.Contrast = 0.08
+		cc.Saturation = 0.06
+		cc.TintColor = Color3.fromRGB(246, 250, 255)
 	end)
 end
 

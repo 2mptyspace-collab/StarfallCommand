@@ -58,122 +58,105 @@ UITheme.Colors = table.freeze({
 	RowSelected = Color3.fromHex("#291013"),
 })
 
+-- Guaranteed Korean Hangul-capable Roblox fonts only (never use non-Hangul sci-fi/mono fonts!)
 UITheme.Fonts = table.freeze({
-	Display = Enum.Font.GothamBlack,
+	Display = Enum.Font.GothamBold,
 	Heading = Enum.Font.GothamBold,
-	SemiBold = Enum.Font.GothamSemibold,
+	SemiBold = Enum.Font.GothamMedium,
 	Body = Enum.Font.Gotham,
-	Mono = Enum.Font.RobotoMono,
+	Mono = Enum.Font.SourceSansSemibold,
 })
 
 local BUTTON_STYLES = {
 	-- Classic heavy-beveled dark iron/bronze Battle.net sidebar button
 	bnetNav = {
-		bg = Color3.fromHex("#241F1B"),
-		bgHover = Color3.fromHex("#36281F"),
-		bgDown = Color3.fromHex("#171310"),
-		stroke = Color3.fromHex("#665646"),
-		strokeHover = Color3.fromHex("#D93838"),
-		text = Color3.fromHex("#F3E8D2"),
+		bg = Color3.fromHex("#2B2520"),
+		bgHover = Color3.fromHex("#3D3026"),
+		bgDown = Color3.fromHex("#1B1612"),
+		stroke = Color3.fromHex("#7D6B57"),
+		strokeHover = Color3.fromHex("#E04545"),
+		text = Color3.fromHex("#F5ECD8"),
 		textHover = Color3.fromHex("#FACC15"),
-		gradTop = Color3.fromHex("#393129"),
-		gradBot = Color3.fromHex("#181411"),
 	},
 	-- Pitch-black recessed with razor-sharp 1px crimson border & Battle.net glowing green text
 	crimsonGreen = {
-		bg = Color3.fromHex("#060506"),
-		bgHover = Color3.fromHex("#1E090B"),
-		bgDown = Color3.fromHex("#120506"),
-		stroke = Color3.fromHex("#8F1D1D"),
-		strokeHover = Color3.fromHex("#D93838"),
+		bg = Color3.fromHex("#0D0A0C"),
+		bgHover = Color3.fromHex("#240D10"),
+		bgDown = Color3.fromHex("#160709"),
+		stroke = Color3.fromHex("#B32424"),
+		strokeHover = Color3.fromHex("#EF4444"),
 		text = Color3.fromHex("#4ADE80"),
 		textHover = Color3.fromHex("#86EFAC"),
-		gradTop = Color3.fromHex("#11090A"),
-		gradBot = Color3.fromHex("#050405"),
 	},
-	-- Pitch-black recessed with 1px crimson border & ice/white text
+	-- Pitch-black recessed with 1px crimson border & bright crisp white text
 	crimson = {
-		bg = Color3.fromHex("#070608"),
-		bgHover = Color3.fromHex("#1F0A0C"),
-		bgDown = Color3.fromHex("#120607"),
-		stroke = Color3.fromHex("#8F1D1D"),
-		strokeHover = Color3.fromHex("#D93838"),
-		text = Color3.fromHex("#E5E7EB"),
+		bg = Color3.fromHex("#140D10"),
+		bgHover = Color3.fromHex("#291115"),
+		bgDown = Color3.fromHex("#0F080A"),
+		stroke = Color3.fromHex("#A82424"),
+		strokeHover = Color3.fromHex("#EF4444"),
+		text = Color3.fromHex("#F3F4F6"),
 		textHover = Color3.fromHex("#FFFFFF"),
-		gradTop = Color3.fromHex("#140B0C"),
-		gradBot = Color3.fromHex("#060506"),
 	},
 	-- Industrial dark crimson-steel primary CTA (zero flat blue!)
 	primary = {
-		bg = Color3.fromHex("#1E0D10"),
-		bgHover = Color3.fromHex("#331216"),
-		bgDown = Color3.fromHex("#14080A"),
-		stroke = Color3.fromHex("#B32424"),
-		strokeHover = Color3.fromHex("#E04545"),
-		text = Color3.fromHex("#F3F4F6"),
-		textHover = Color3.fromHex("#FFFFFF"),
-		gradTop = Color3.fromHex("#2B1215"),
-		gradBot = Color3.fromHex("#100708"),
+		bg = Color3.fromHex("#2B1216"),
+		bgHover = Color3.fromHex("#421920"),
+		bgDown = Color3.fromHex("#1B0B0E"),
+		stroke = Color3.fromHex("#D93838"),
+		strokeHover = Color3.fromHex("#F87171"),
+		text = Color3.fromHex("#FFFFFF"),
+		textHover = Color3.fromHex("#FEF3C7"),
 	},
 	-- Weathered bronze-amber military confirmation
 	amber = {
-		bg = Color3.fromHex("#33230A"),
-		bgHover = Color3.fromHex("#4D340E"),
-		bgDown = Color3.fromHex("#211606"),
-		stroke = Color3.fromHex("#B47B17"),
+		bg = Color3.fromHex("#3B280C"),
+		bgHover = Color3.fromHex("#573B12"),
+		bgDown = Color3.fromHex("#261A08"),
+		stroke = Color3.fromHex("#D4941E"),
 		strokeHover = Color3.fromHex("#FACC15"),
 		text = Color3.fromHex("#FEF3C7"),
 		textHover = Color3.fromHex("#FDE047"),
-		gradTop = Color3.fromHex("#4A3310"),
-		gradBot = Color3.fromHex("#1F1405"),
 	},
 	-- Brushed gunmetal steel secondary control
 	secondary = {
-		bg = Color3.fromHex("#181A1F"),
-		bgHover = Color3.fromHex("#252830"),
-		bgDown = Color3.fromHex("#0E1014"),
-		stroke = Color3.fromHex("#554A3E"),
+		bg = Color3.fromHex("#20242C"),
+		bgHover = Color3.fromHex("#2E3440"),
+		bgDown = Color3.fromHex("#14171D"),
+		stroke = Color3.fromHex("#665B4E"),
 		strokeHover = Color3.fromHex("#D93838"),
-		text = Color3.fromHex("#D1D5DB"),
-		textHover = Color3.fromHex("#F9FAFB"),
-		gradTop = Color3.fromHex("#24272F"),
-		gradBot = Color3.fromHex("#111317"),
+		text = Color3.fromHex("#E5E7EB"),
+		textHover = Color3.fromHex("#FFFFFF"),
 	},
 	-- Dark obsidian with luminous emerald trim
 	success = {
-		bg = Color3.fromHex("#092114"),
-		bgHover = Color3.fromHex("#0F3621"),
-		bgDown = Color3.fromHex("#05140C"),
+		bg = Color3.fromHex("#0D2B1B"),
+		bgHover = Color3.fromHex("#144229"),
+		bgDown = Color3.fromHex("#081C11"),
 		stroke = Color3.fromHex("#22C55E"),
 		strokeHover = Color3.fromHex("#4ADE80"),
-		text = Color3.fromHex("#86EFAC"),
-		textHover = Color3.fromHex("#DCFCE7"),
-		gradTop = Color3.fromHex("#103622"),
-		gradBot = Color3.fromHex("#06170E"),
+		text = Color3.fromHex("#A7F3D0"),
+		textHover = Color3.fromHex("#ECFDF5"),
 	},
 	-- Deep alert crimson
 	danger = {
-		bg = Color3.fromHex("#3D0E12"),
-		bgHover = Color3.fromHex("#591319"),
-		bgDown = Color3.fromHex("#26080B"),
-		stroke = Color3.fromHex("#DC2626"),
-		strokeHover = Color3.fromHex("#F87171"),
+		bg = Color3.fromHex("#471217"),
+		bgHover = Color3.fromHex("#661820"),
+		bgDown = Color3.fromHex("#2E0B0E"),
+		stroke = Color3.fromHex("#EF4444"),
+		strokeHover = Color3.fromHex("#FCA5A5"),
 		text = Color3.fromHex("#FEE2E2"),
 		textHover = Color3.fromHex("#FFFFFF"),
-		gradTop = Color3.fromHex("#521318"),
-		gradBot = Color3.fromHex("#24080A"),
 	},
 	-- Recessed dark terminal ghost button
 	ghost = {
-		bg = Color3.fromHex("#07080A"),
-		bgHover = Color3.fromHex("#190C0E"),
-		bgDown = Color3.fromHex("#040506"),
-		stroke = Color3.fromHex("#4A1E1E"),
+		bg = Color3.fromHex("#111318"),
+		bgHover = Color3.fromHex("#221215"),
+		bgDown = Color3.fromHex("#090A0D"),
+		stroke = Color3.fromHex("#5E2929"),
 		strokeHover = Color3.fromHex("#D93838"),
-		text = Color3.fromHex("#9CA3AF"),
-		textHover = Color3.fromHex("#E5E7EB"),
-		gradTop = Color3.fromHex("#101216"),
-		gradBot = Color3.fromHex("#050608"),
+		text = Color3.fromHex("#D1D5DB"),
+		textHover = Color3.fromHex("#F9FAFB"),
 	},
 }
 
@@ -227,7 +210,8 @@ function UITheme.addRivets(parent: Instance, color: Color3?, inset: number?)
 		stud.Size = UDim2.fromOffset(4, 4)
 		stud.BackgroundColor3 = rivetColor
 		stud.BorderSizePixel = 0
-		stud.ZIndex = 6
+		stud.Active = false
+		stud.ZIndex = 1
 		stud.Parent = parent
 		addStroke(stud, UITheme.Colors.Void, 1, 0.15)
 	end
@@ -244,7 +228,8 @@ function UITheme.createHazardStripeBar(parent: Instance, opts: {[string]: any}?)
 	bar.BackgroundColor3 = Color3.fromHex("#141518")
 	bar.BorderSizePixel = 0
 	bar.ClipsDescendants = true
-	bar.ZIndex = options.zIndex or 5
+	bar.Active = false
+	bar.ZIndex = options.zIndex or 1
 	bar.Parent = parent
 	addStroke(bar, UITheme.Colors.Bronze, 1, 0.2)
 
@@ -260,7 +245,8 @@ function UITheme.createHazardStripeBar(parent: Instance, opts: {[string]: any}?)
 		stripe.BackgroundColor3 = UITheme.Colors.HazardYellow
 		stripe.BackgroundTransparency = 0.18
 		stripe.BorderSizePixel = 0
-		stripe.ZIndex = (options.zIndex or 5) + 1
+		stripe.Active = false
+		stripe.ZIndex = 1
 		stripe.Parent = bar
 	end
 
@@ -285,7 +271,8 @@ function UITheme.addCornerBrackets(parent: Instance, color: Color3?, length: num
 		h.BackgroundColor3 = bracketColor
 		h.BackgroundTransparency = 0.15
 		h.BorderSizePixel = 0
-		h.ZIndex = 5
+		h.Active = false
+		h.ZIndex = 1
 		h.Parent = parent
 
 		local v = Instance.new("Frame")
@@ -295,7 +282,8 @@ function UITheme.addCornerBrackets(parent: Instance, color: Color3?, length: num
 		v.BackgroundColor3 = bracketColor
 		v.BackgroundTransparency = 0.15
 		v.BorderSizePixel = 0
-		v.ZIndex = 5
+		v.Active = false
+		v.ZIndex = 1
 		v.Parent = parent
 	end
 end
@@ -307,7 +295,8 @@ function UITheme.createArmorFrame(parent: Instance, opts: {[string]: any})
 	frame.AnchorPoint = opts.anchorPoint or Vector2.zero
 	frame.Position = opts.position or UDim2.new()
 	frame.Size = opts.size or UDim2.fromScale(1, 1)
-	frame.BackgroundColor3 = opts.backgroundColor or UITheme.Colors.Steel
+	-- Pure white base so Frame UIGradient renders exact gunmetal tones without double-darkening
+	frame.BackgroundColor3 = Color3.new(1, 1, 1)
 	frame.BackgroundTransparency = opts.backgroundTransparency or 0
 	frame.BorderSizePixel = 0
 	frame.ClipsDescendants = opts.clipsDescendants == true
@@ -321,9 +310,9 @@ function UITheme.createArmorFrame(parent: Instance, opts: {[string]: any})
 
 	addCorner(frame, opts.cornerRadius or 2)
 	addStroke(frame, opts.strokeColor or UITheme.Colors.BronzeLight, opts.strokeThickness or 2, 0)
-	addMetallicGradient(frame, opts.gradTop or Color3.fromHex("#1F232A"), opts.gradBot or Color3.fromHex("#0F1115"))
+	addMetallicGradient(frame, opts.gradTop or Color3.fromHex("#252932"), opts.gradBot or Color3.fromHex("#12151B"))
 
-	-- Brushed top bronze bevel lip
+	-- Brushed top bronze bevel lip (ZIndex = 1 so content at ZIndex >= 2 is always on top)
 	local topTrim = Instance.new("Frame")
 	topTrim.Name = "ArmorTopBevel"
 	topTrim.Position = UDim2.fromOffset(0, 0)
@@ -331,7 +320,8 @@ function UITheme.createArmorFrame(parent: Instance, opts: {[string]: any})
 	topTrim.BackgroundColor3 = UITheme.Colors.BronzeLight
 	topTrim.BackgroundTransparency = 0.15
 	topTrim.BorderSizePixel = 0
-	topTrim.ZIndex = (opts.zIndex or 2) + 1
+	topTrim.Active = false
+	topTrim.ZIndex = 1
 	topTrim.Parent = frame
 
 	if opts.hazardStripes ~= false then
@@ -340,7 +330,7 @@ function UITheme.createArmorFrame(parent: Instance, opts: {[string]: any})
 			position = UDim2.fromOffset(14, 3),
 			size = UDim2.fromOffset(118, 7),
 			stripeCount = 10,
-			zIndex = (opts.zIndex or 2) + 2,
+			zIndex = 1,
 		})
 		UITheme.createHazardStripeBar(frame, {
 			name = "HazardRight",
@@ -348,7 +338,7 @@ function UITheme.createArmorFrame(parent: Instance, opts: {[string]: any})
 			position = UDim2.new(1, -14, 0, 3),
 			size = UDim2.fromOffset(118, 7),
 			stripeCount = 10,
-			zIndex = (opts.zIndex or 2) + 2,
+			zIndex = 1,
 		})
 	end
 
@@ -389,7 +379,8 @@ function UITheme.createCrimsonConsole(parent: Instance, opts: {[string]: any})
 		glow.BackgroundColor3 = UITheme.Colors.CrimsonBright
 		glow.BackgroundTransparency = 0.35
 		glow.BorderSizePixel = 0
-		glow.ZIndex = (opts.zIndex or 2) + 1
+		glow.Active = false
+		glow.ZIndex = 1
 		glow.Parent = console
 	end
 
@@ -467,7 +458,6 @@ function UITheme.createMobileMedallion(parent: Instance, opts: {[string]: any}):
 	circle.Parent = btn
 
 	local stroke = addStroke(btn, ringColor, opts.strokeThickness or 2.5, 0)
-	addMetallicGradient(btn, ringColor:Lerp(Color3.fromHex("#0A1320"), 0.72), Color3.fromHex("#060B12"))
 
 	-- Inner luminous tactical ring
 	local innerRing = Instance.new("Frame")
@@ -475,9 +465,10 @@ function UITheme.createMobileMedallion(parent: Instance, opts: {[string]: any}):
 	innerRing.AnchorPoint = Vector2.new(0.5, 0.5)
 	innerRing.Position = UDim2.fromScale(0.5, 0.5)
 	innerRing.Size = UDim2.new(1, -8, 1, -8)
-	innerRing.BackgroundColor3 = ringColor:Lerp(UITheme.Colors.Void, 0.84)
+	innerRing.BackgroundColor3 = ringColor:Lerp(UITheme.Colors.Void, 0.78)
 	innerRing.BorderSizePixel = 0
-	innerRing.ZIndex = (opts.zIndex or 45) + 1
+	innerRing.Active = false
+	innerRing.ZIndex = 2
 	innerRing.Parent = btn
 	local innerCorner = Instance.new("UICorner")
 	innerCorner.CornerRadius = UDim.new(1, 0)
@@ -576,7 +567,7 @@ function UITheme.createPanel(parent: Instance, opts: {[string]: any})
 	panel.AnchorPoint = opts.anchorPoint or Vector2.zero
 	panel.Position = opts.position or UDim2.new()
 	panel.Size = opts.size or UDim2.fromOffset(200, 120)
-	panel.BackgroundColor3 = opts.backgroundColor or UITheme.Colors.Slate
+	panel.BackgroundColor3 = if opts.gradient ~= false then Color3.new(1, 1, 1) else (opts.backgroundColor or UITheme.Colors.Slate)
 	panel.BackgroundTransparency = opts.backgroundTransparency or 0
 	panel.BorderSizePixel = 0
 	panel.ClipsDescendants = opts.clipsDescendants == true
@@ -592,8 +583,8 @@ function UITheme.createPanel(parent: Instance, opts: {[string]: any})
 	addStroke(panel, opts.strokeColor or UITheme.Colors.BevelRim, opts.strokeThickness or 1, opts.strokeTransparency or 0)
 
 	if opts.gradient ~= false then
-		local topColor = opts.gradTop or Color3.fromHex("#1B1E24")
-		local botColor = opts.gradBot or Color3.fromHex("#0D0F13")
+		local topColor = opts.gradTop or Color3.fromHex("#232730")
+		local botColor = opts.gradBot or Color3.fromHex("#11141A")
 		addMetallicGradient(panel, topColor, botColor)
 	end
 
@@ -604,7 +595,8 @@ function UITheme.createPanel(parent: Instance, opts: {[string]: any})
 		accent.Size = UDim2.new(1, -2, 0, 2)
 		accent.BackgroundColor3 = opts.accentColor
 		accent.BorderSizePixel = 0
-		accent.ZIndex = 3
+		accent.Active = false
+		accent.ZIndex = 1
 		accent.Parent = panel
 	end
 
@@ -631,6 +623,7 @@ function UITheme.createLabel(parent: Instance, opts: {[string]: any})
 	end
 	lbl.BorderSizePixel = 0
 	lbl.Text = opts.text or ""
+	lbl.TextTransparency = 0
 	lbl.TextColor3 = opts.textColor or UITheme.Colors.TextPrimary
 	lbl.Font = opts.font or UITheme.Fonts.Heading
 	lbl.TextSize = opts.textSize or 14
@@ -641,9 +634,7 @@ function UITheme.createLabel(parent: Instance, opts: {[string]: any})
 	if opts.automaticSize then
 		lbl.AutomaticSize = opts.automaticSize
 	end
-	if opts.zIndex then
-		lbl.ZIndex = opts.zIndex
-	end
+	lbl.ZIndex = opts.zIndex or 2
 	if opts.layoutOrder then
 		lbl.LayoutOrder = opts.layoutOrder
 	end
@@ -660,9 +651,7 @@ function UITheme.createSectionHeader(parent: Instance, opts: {[string]: any})
 	holder.BackgroundColor3 = Color3.fromHex("#131519")
 	holder.BackgroundTransparency = opts.transparent and 1 or 0.15
 	holder.BorderSizePixel = 0
-	if opts.zIndex then
-		holder.ZIndex = opts.zIndex
-	end
+	holder.ZIndex = opts.zIndex or 2
 	holder.Parent = parent
 
 	local pipColor = opts.pipColor or UITheme.Colors.CrimsonBright
@@ -721,14 +710,13 @@ function UITheme.createBadge(parent: Instance, opts: {[string]: any})
 	badge.BackgroundColor3 = opts.bgColor or accent:Lerp(UITheme.Colors.Void, 0.82)
 	badge.BorderSizePixel = 0
 	badge.Text = opts.text or "STATUS"
+	badge.TextTransparency = 0
 	badge.TextColor3 = opts.textColor or accent:Lerp(Color3.new(1, 1, 1), 0.3)
 	badge.Font = UITheme.Fonts.Heading
-	badge.TextSize = opts.textSize or 11
+	badge.TextSize = opts.textSize or 12
 	badge.TextXAlignment = Enum.TextXAlignment.Center
 	badge.TextYAlignment = Enum.TextYAlignment.Center
-	if opts.zIndex then
-		badge.ZIndex = opts.zIndex
-	end
+	badge.ZIndex = opts.zIndex or 2
 	if opts.layoutOrder then
 		badge.LayoutOrder = opts.layoutOrder
 	end
@@ -752,17 +740,11 @@ function UITheme.styleButton(btn: TextButton, styleName: string?)
 	local spec = BUTTON_STYLES[styleName or "secondary"] or BUTTON_STYLES.secondary
 	btn:SetAttribute("ThemeStyle", styleName or "secondary")
 	btn.BackgroundColor3 = spec.bg
+	btn.TextTransparency = 0
 	btn.TextColor3 = spec.text
 	local stroke = btn:FindFirstChildOfClass("UIStroke")
 	if stroke then
 		stroke.Color = spec.stroke
-	end
-	local grad = btn:FindFirstChildOfClass("UIGradient")
-	if grad then
-		grad.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, spec.gradTop),
-			ColorSequenceKeypoint.new(1, spec.gradBot),
-		})
 	end
 end
 
@@ -788,16 +770,15 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 	btn.BorderSizePixel = 0
 	btn.AutoButtonColor = false
 	btn.Text = opts.text or "BUTTON"
+	btn.TextTransparency = 0
 	btn.TextColor3 = opts.textColor or spec.text
 	btn.Font = opts.font or UITheme.Fonts.Heading
-	btn.TextSize = opts.textSize or 13
+	btn.TextSize = opts.textSize or 14
 	btn.TextWrapped = opts.wrapped == true
 	if opts.xAlign then
 		btn.TextXAlignment = opts.xAlign
 	end
-	if opts.zIndex then
-		btn.ZIndex = opts.zIndex
-	end
+	btn.ZIndex = opts.zIndex or 2
 	if opts.layoutOrder then
 		btn.LayoutOrder = opts.layoutOrder
 	end
@@ -807,27 +788,29 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 	local radius = opts.cornerRadius ~= nil and opts.cornerRadius or 2
 	addCorner(btn, radius)
 	local stroke = addStroke(btn, opts.strokeColor or spec.stroke, opts.strokeThickness or 1, 0)
-	addMetallicGradient(btn, spec.gradTop, spec.gradBot)
+	-- Never attach UIGradient directly to TextButton: in Roblox, UIGradient multiplies TextColor3 and darkens text!
 
-	-- Classic heavy bevel inner highlight for Battle.net sidebar nav buttons
+	-- Classic heavy bevel top sheen for metallic industrial feel without tinting button text
+	local sheen = Instance.new("Frame")
+	sheen.Name = "BevelTop"
+	sheen.Position = UDim2.fromOffset(1, 1)
+	sheen.Size = UDim2.new(1, -2, 0, 2)
+	sheen.BackgroundColor3 = styleName == "bnetNav" and Color3.fromHex("#9E886F") or Color3.new(1, 1, 1)
+	sheen.BackgroundTransparency = styleName == "bnetNav" and 0.45 or 0.86
+	sheen.BorderSizePixel = 0
+	sheen.Active = false
+	sheen.ZIndex = 1
+	sheen.Parent = btn
+
 	if styleName == "bnetNav" then
-		local topBevel = Instance.new("Frame")
-		topBevel.Name = "BevelTop"
-		topBevel.Position = UDim2.fromOffset(1, 1)
-		topBevel.Size = UDim2.new(1, -2, 0, 2)
-		topBevel.BackgroundColor3 = Color3.fromHex("#7D6B57")
-		topBevel.BackgroundTransparency = 0.35
-		topBevel.BorderSizePixel = 0
-		topBevel.ZIndex = (opts.zIndex or 1) + 1
-		topBevel.Parent = btn
-
 		local leftGlow = Instance.new("Frame")
 		leftGlow.Name = "SideAccent"
 		leftGlow.Position = UDim2.fromOffset(0, 3)
 		leftGlow.Size = UDim2.new(0, 3, 1, -6)
-		leftGlow.BackgroundColor3 = UITheme.Colors.CrimsonBorder
+		leftGlow.BackgroundColor3 = UITheme.Colors.CrimsonBright
 		leftGlow.BorderSizePixel = 0
-		leftGlow.ZIndex = (opts.zIndex or 1) + 1
+		leftGlow.Active = false
+		leftGlow.ZIndex = 1
 		leftGlow.Parent = btn
 	end
 
@@ -841,10 +824,12 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 		pill.BackgroundTransparency = 0.15
 		pill.BorderSizePixel = 0
 		pill.Text = opts.hotkey
+		pill.TextTransparency = 0
 		pill.TextColor3 = UITheme.Colors.Amber
 		pill.Font = UITheme.Fonts.Mono
-		pill.TextSize = 10
-		pill.ZIndex = (opts.zIndex or 1) + 2
+		pill.TextSize = 11
+		pill.Active = false
+		pill.ZIndex = 2
 		pill.Parent = btn
 		addCorner(pill, 2)
 		addStroke(pill, UITheme.Colors.CrimsonBorder, 1, 0.25)
@@ -896,8 +881,9 @@ function UITheme.createTextBox(parent: Instance, opts: {[string]: any}): TextBox
 	box.BackgroundColor3 = opts.backgroundColor or UITheme.Colors.Void
 	box.BorderSizePixel = 0
 	box.Text = opts.text or ""
+	box.TextTransparency = 0
 	box.PlaceholderText = opts.placeholder or ""
-	box.PlaceholderColor3 = UITheme.Colors.TextDim
+	box.PlaceholderColor3 = Color3.fromHex("#9CA3AF")
 	box.TextColor3 = opts.textColor or UITheme.Colors.TextPrimary
 	box.Font = opts.font or UITheme.Fonts.Body
 	box.TextSize = opts.textSize or 14
@@ -909,9 +895,7 @@ function UITheme.createTextBox(parent: Instance, opts: {[string]: any}): TextBox
 	if opts.textEditable ~= nil then
 		box.TextEditable = opts.textEditable
 	end
-	if opts.zIndex then
-		box.ZIndex = opts.zIndex
-	end
+	box.ZIndex = opts.zIndex or 2
 	box.Parent = parent
 
 	addCorner(box, opts.cornerRadius ~= nil and opts.cornerRadius or 2)
@@ -973,6 +957,7 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	header.BackgroundColor3 = UITheme.Colors.SteelDark
 	header.BackgroundTransparency = 0.25
 	header.BorderSizePixel = 0
+	header.ZIndex = 3
 	header.Parent = dialog
 
 	local pip = Instance.new("Frame")
@@ -983,6 +968,7 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	pip.Rotation = 45
 	pip.BackgroundColor3 = opts.accentColor or UITheme.Colors.CrimsonBright
 	pip.BorderSizePixel = 0
+	pip.ZIndex = 4
 	pip.Parent = header
 
 	local titleLabel = UITheme.createLabel(header, {
@@ -994,6 +980,7 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 		textSize = 16,
 		textColor = opts.titleColor or UITheme.Colors.IceBlue,
 		wrapped = true,
+		zIndex = 4,
 	})
 
 	local closeButton = UITheme.createButton(header, {
@@ -1003,7 +990,8 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 		size = UDim2.fromOffset(30, 28),
 		text = "X",
 		style = "crimson",
-		textSize = 12,
+		textSize = 13,
+		zIndex = 4,
 		onClick = function()
 			backdrop.Visible = false
 			if opts.onClose then
@@ -1018,6 +1006,7 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	headerRule.Size = UDim2.new(1, 0, 0, 1)
 	headerRule.BackgroundColor3 = UITheme.Colors.CrimsonBorder
 	headerRule.BorderSizePixel = 0
+	headerRule.ZIndex = 4
 	headerRule.Parent = header
 
 	local body = Instance.new("Frame")
@@ -1026,6 +1015,7 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	body.Size = UDim2.new(1, -32, 1, -(headerHeight + footerHeight + 20))
 	body.BackgroundTransparency = 1
 	body.BorderSizePixel = 0
+	body.ZIndex = 3
 	body.Parent = dialog
 
 	local footer = Instance.new("Frame")
@@ -1036,6 +1026,7 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	footer.BackgroundColor3 = UITheme.Colors.Void
 	footer.BackgroundTransparency = 0.2
 	footer.BorderSizePixel = 0
+	footer.ZIndex = 3
 	footer.Parent = dialog
 
 	local footerRule = Instance.new("Frame")
@@ -1062,7 +1053,7 @@ function UITheme.createAtmosphericBackdrop(parent: Instance)
 	bg.Name = "AtmosphericBackdrop"
 	bg.Position = UDim2.fromScale(0, 0)
 	bg.Size = UDim2.fromScale(1, 1)
-	bg.BackgroundColor3 = UITheme.Colors.Slate
+	bg.BackgroundColor3 = Color3.new(1, 1, 1)
 	bg.BorderSizePixel = 0
 	bg.ZIndex = 0
 	bg.Parent = parent
