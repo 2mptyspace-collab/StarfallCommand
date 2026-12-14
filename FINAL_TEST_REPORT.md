@@ -61,6 +61,23 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
 
+### Battle.net 5화면 UI 재구축 및 Iron Marines 모바일 HUD 개편(소스/빌드 검증 기준, Studio PC/모바일 시각 검증 대기)
+
+소유자가 업로드한 시각 레퍼런스 8종(StarCraft 1 / Remastered Battle.net 다화면 흐름 + Iron Marines 모바일 RTS HUD)에 맞춰 `UITheme.luau`, `Main.client.luau`, `Localization.luau`, `tests/smoke_check.ps1`를 재구축했다. `UIScale` 미사용, `ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`, 한국어 기본 현지화(`ko`/`en` 383개 키 1:1 매칭) 및 기존 1-10단계 원격 계약을 모두 보존했다.
+
+- **핵심 비주얼 스타일 (`UITheme.luau`)**: 평면 파란색 둥근 버튼을 제거하고 브러시드 건메탈 아머 플레이팅(`createArmorFrame`), 다크 브론즈 트림, 코너 리벳(`addRivets`), 상단 사선 흑황 해저드 스트라이프(`createHazardStripeBar`), 칠흑색 1px 크림슨 콘솔(`createCrimsonConsole`), 5칸 녹색 핑 미터(`createPingMeter`), 모바일 전용 원형 발광 메달리온(`createMobileMedallion`)을 구현했다.
+- **5화면 Battle.net 흐름 (`Main.client.luau`)**:
+  - **화면 A (`ChannelLobbyScreen`, 접속 시 기본 화면)**: 상단 배틀넷 웰컴 마키 + 좌측 메탈릭 수직 버튼 6종(`채널`/`방 참가`/`방 만들기`/`친구`/`전적`/`설정`) + 중앙 크림슨 채널 채팅 콘솔(`TextChatService` + `/help`) + 우측 채널 접속자 로스터(계급 배지·5칸 핑 미터·`프로필`/`귓속말`).
+  - **화면 B (`ChannelSelectScreen`)**: 한국어 프리셋 채널 6종 목록 + 우측 사용자 지정 채널 입력란 및 `확인`/`취소`.
+  - **화면 C (`CustomGamesScreen`)**: 좌측 64% `열린 방`/`인기 방` 탭·검색·`필터 [F]`·`생성 [R]`·`↻`·5컬럼 방 테이블(5칸 핑 미터·비공개 `🔒`) + 우측 34% 2D 맵 썸네일 브리핑·인라인 `비공개 방 비밀번호:` 입력 + `참가 [확인]`/`취소`.
+  - **화면 D (`CreateGameScreen`)**: 좌상단 2열 크림슨 생성 폼(`이름`, `● 공개`/`○ 비공개` 라디오, 비공개 전용 `비밀번호`, 게시 맵 순환 `전장`, `게임 유형`, `팀 / 인원`, `속도`) + 우측 실시간 2D 맵 미리보기/스펙 + 좌하단 미니 채널 채팅(`CreateMiniChat`) + 우하단 `확인 [O]`/`취소 [C]`.
+  - **화면 E (`WaitingRoom`, `MapAdminOverlay`, 모달)**: 다크 건메탈 + 1px 크림슨 콘솔로 통일했고, `MapAdminOverlay`의 `"TextBox"` 기본 문자열을 제거하고 2열 폼/명령 그리드 레이아웃으로 정리했다. 또한 `Main.client.luau`를 `do ... end` 렉시컬 블록과 공유 `S`/`UI`/`Fn` 테이블로 리팩터링해 Luau의 200 지역 변수 컴파일 한도를 안전하게 준수(최상위 53개, 스코프 최대 108개)하도록 개선했다.
+- **모바일 인게임 HUD (`MobileTacticalHud`, Iron Marines 스타일)**: PC는 클래식 3분할 하단 콘솔을 유지하고, 모바일/터치에서는 불투명 하단 바를 제거한 전면 전장 화면 위에 상단 반투명 리본(`MobileTopRibbon`: 기지 HP + 인라인 자원 + 타이머/`≡`), 우상단 도킹 미니맵(`MobileMinimapDock`), 좌하단 원형 시안 버튼 3종(`MobileLeftThumbZone`), 우하단 플로팅 액션 독(`MobileActionDock`: `명령`/`건설`/`생산` 탭 + 원형 발광 메달리온)을 배치했다.
+- **소유자 Studio PC + 모바일 시각 점검 체크리스트(미실행 상태)**:
+  1. **PC 첫 화면(화면 A)**: 접속 시 `ChannelLobbyScreen`이 첫 화면으로 열리고, 상단 마키(Roblox 상단바 비겹침)·좌측 6버튼·중앙 크림슨 채팅·우측 접속자 로스터 및 5칸 녹색 핑 미터가 정상 표시되는지 확인한다.
+  2. **화면 전환(화면 B/C/D/E)**: `채널`→프리셋/직접 입력 전환 공지, `방 참가`→`사용자 지정 게임` 테이블·우측 브리핑·비공개 방 인라인 비밀번호 입력, `방 만들기`→`게임 생성` 라디오/비밀번호 활성·맵 전환 미리보기·좌하단 미니 채팅, `출격 대기실` 및 `관리자 맵`(빈 입력란·`"TextBox"` 미노출) 표시를 확인한다.
+  3. **모바일 인게임 HUD(Iron Marines 스타일)**: Studio 기기 에뮬레이터 및 Android 실기기에서 매치 진입 시 불투명 하단 바가 사라지고, 상단 슬림 리본(기지 HP·자원·타이머·`≡`), 우상단 미니맵(탭 이동), 좌하단 원형 `기지`/`병력`/`해제`, 우하단 플로팅 독의 `명령`/`건설`/`생산` 원형 메달리온이 겹침 없이 터치 조작되는지 확인한다.
+
 ### 비밀번호 방 보안 해시(Item #36) 및 한국어 UI 현지화(Item #46) 후속 구현(소스/빌드 검증 기준, Studio 런타임 재검증 대기)
 
 - **비밀번호 방 오류 원인 및 수정**:
@@ -119,8 +136,8 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 | 명령/검사 | 결과 |
 |---|---|
 | `.\build-place.ps1` | 통과. 출력: `Building project 'StarfallCommand'`, `Built project to StarfallCommand.rbxlx`, `Built C:\Users\KIMSKOREA\orca\workspaces\starfall-command\StarfallCommand.rbxlx`; 종료 코드 0. |
-| `.\tests\smoke_check.ps1` | 통과. 출력: `Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, chat readiness, and source regression assertions found`; 종료 코드 0. XML 패키지(`PasswordCrypto`, `Localization` 포함), `MemoryStoreService`/`:GetMap(`/모달 `ZIndexBehavior`/`UDim2.new`/`RoomErrorOverlay`, `PasswordCrypto` PBKDF2/SHA-256/`copySafeRecord` 보안 경계, `Localization` 한국어 기본값/영문 사전, UI/3D 개편 소스 회귀 검사를 포함한다. |
-| 정적 균형 및 키 검사 | 수정/추가된 7개 `.luau` 파일의 괄호/블록 균형 오류 0건, `Localization.luau` `ko`/`en` 292개 키 1:1 일치 및 참조 440건 누락 0건, SHA-256 상수 `K[64]`/`H[8]` 수학 검증 오류 0건. (Luau 런타임 실행은 아님) |
+| `.\tests\smoke_check.ps1` | 통과. 출력: `Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, chat readiness, and source regression assertions found`; 종료 코드 0. XML 패키지(`PasswordCrypto`, `Localization`, `UITheme` 포함), `MemoryStoreService`/`:GetMap(`/모달 `ZIndexBehavior`/`UDim2.new`/`RoomErrorOverlay`, `PasswordCrypto` PBKDF2/SHA-256/`copySafeRecord` 보안 경계, `Localization` 한국어 기본값/영문 사전, Battle.net 5화면(`ChannelLobbyScreen`/`ChannelSelectScreen`/`CustomGamesScreen`/`CreateGameScreen`) 및 Iron Marines 모바일 HUD(`MobileTacticalHud`/`MobileActionDock`/`MobileMinimapDock`) 소스 회귀 검사를 포함한다. |
+| 정적 균형·스코프·키 검사 | 수정된 3개 `.luau` 파일(`Localization.luau`, `UITheme.luau`, `Main.client.luau`)의 괄호/블록 균형 오류 0건, Luau 200 지역 변수 한도 안전 확인(`Main.client.luau` 최상위 53개 / 최대 스코프 108개), `UI`/`Fn`/`S` 키 교차 검증 미선언 0건, `Localization.luau` `ko`/`en` 383개 키 1:1 일치 및 참조 529건 누락 0건. (Luau 런타임 실행은 아님) |
 | 생성 장소 파일 재빌드 | `PasswordCrypto.luau`, `Localization.luau`, `RoomManager.luau`, `Main.server.luau`, `UITheme.luau`, `Main.client.luau` 및 테스트/문서 갱신 후 `.\build-place.ps1`로 `StarfallCommand.rbxlx`를 다시 생성했다. |
 | `rojo --version` | 실행 환경 확인용이며 테스트는 아님. `Rojo 7.7.1`. |
 | Luau 도구 확인 | `Get-Command` 결과 `luau`, `luau-analyze`, `lua`, `selene`, `stylua` 모두 `not-found`; Luau 구문 검사 도구를 사용할 수 없었다. `rojo`는 설치되어 있어 빌드에 사용했다. |

@@ -1,4 +1,20 @@
 # Starfall Command 개발 기록
+- 2026-12-14: 소유자가 제공한 시각 레퍼런스 8종(StarCraft 1 / Remastered Battle.net 다화면 흐름 + Iron Marines 모바일 RTS HUD)을 기준으로 전체 UI 테마, 5화면 Battle.net 네비게이션 및 모바일 인게임 HUD를 전면 재구축했다. 기존 1-10단계 원격 계약·비밀번호 해시·한국어 기본 현지화(`Localization.luau`)를 유지했으며, 화면 전체 `UIScale`은 사용하지 않고 `ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 유지했다.
+  1. **StarCraft Remastered Battle.net 인더스트리얼 아머 + 크림슨 콘솔 테마 (`src/StarterPlayerScripts/UITheme.luau`)**:
+     - 기존의 평면 파란색 둥근 버튼을 전면 제거하고, 브러시드 다크 건메탈/아이언 아머 플레이팅(`#1B1E24` → `#101216`), 다크 브론즈/러스트 메탈릭 트림(`#3B352E`/`#554A3E`), 코너 리벳 스터드(`addRivets`), 상단 사선 흑황 해저드 스트라이프 바(`createHazardStripeBar`), 외곽 아머 프레임(`createArmorFrame`), 칠흑색 오목 스크린 + 1px 발광 크림슨 보더 콘솔(`createCrimsonConsole`, `#8F1D1D`/`#D93838`), 5칸 발광 녹색 핑 미터(`createPingMeter`), 소프트 아이스블루 헤더(`#A5B8D9`), Battle.net 터미널 채팅 색상(`#4ADE80`/`#FACC15`/`#E5E7EB`/`#38BDF8`/`#F87171`), 그리고 모바일 전용 진원형 메달리온 빌더(`createMobileMedallion`, `CornerRadius = UDim.new(1, 0)`)를 구현했다.
+  2. **정통 5화면 Battle.net 네비게이션 및 모달 정리 (`src/StarterPlayerScripts/Main.client.luau`, `src/ReplicatedStorage/Shared/Localization.luau`)**:
+     - **상단 배틀넷 헤더**: `STARFALL COMMAND` 메탈릭 배지 + `테라 연합 배틀넷` 서브태그 + 클래식 녹색-흑색 디지털 웰컴 마키 배너(`온라인 N명 · 진행 중 방 M개`) + 기본 숨김 `관리자 맵` 버튼.
+     - **화면 A — 채널 로비 (`ChannelLobbyScreen`, 접속 시 기본 첫 화면)**: 좌측 중량감 있는 메탈릭 베벨 수직 버튼 6종(`채널`/`방 참가`/`방 만들기`/`친구`/`전적`/`설정`), 중앙 칠흑색 크림슨 채널 채팅 콘솔(`TextChatService` `RBXGeneral` 연동 + 웰컴/채널 공지 + `/help` 안내), 우측 채널 접속자 로스터(계급 배지 + 5칸 녹색 핑 미터 + 하단 `프로필`/`귓속말` 버튼).
+     - **화면 B — 채널 선택 (`ChannelSelectScreen`)**: 좌측 한국어 프리셋 채널 6종 목록(선택 시 시안 하이라이트), 우측 안내 문구 + `채널 이름:` 크림슨 입력란 및 `확인`/`취소` 버튼(채널 변경 시 로비 헤더·로스터 갱신 및 채팅 공지 출력).
+     - **화면 C — 사용자 지정 게임 / 방 참가 (`CustomGamesScreen`)**: 좌측 64% 크림슨 방 목록(`열린 방`/`인기 방` 탭, 검색창, `필터 [F]` 빈 방만 토글, `생성 [R]`, `↻` 새로고침, `플레이어`/`게임 이름`/`게임 유형`/`지도 이름`/`핑` 컬럼, `[인원]` + 비공개 `🔒` + 5칸 녹색 핑 미터, 빈 상태 패널), 우측 34% 방 브리핑 패널(실시간 2D 절차적 맵 썸네일, 상세 항목, 비공개 방 선택 시 인라인 `비공개 방 비밀번호:` 입력란 및 폴백 `PasswordOverlay`), 하단 `참가 [확인]`/`취소`.
+     - **화면 D — 게임 생성 (`CreateGameScreen`)**: 좌상단 2열 정렬 크림슨 폼(`이름`, `● 공개`/`○ 비공개` 라디오, 비공개 시에만 활성화되는 `비밀번호`, 게시 맵 순환 `전장`, `게임 유형` `섬멸전`/`스커미시`, `팀 / 인원`, `속도` `보통`/`빠름`/`가장 빠름`), 우측 실시간 2D 맵 미리보기·설명·크기/권장 인원 브리핑, 좌하단 미니 채널 채팅(`CreateMiniChat`), 우하단 `확인 [O]`/`취소 [C]`.
+     - **화면 E — 출격 대기실 및 관리자 맵 모달 정리**: `WaitingRoom`과 `MapAdminOverlay`를 동일한 다크 건메탈 + 1px 크림슨 콘솔 테마로 통일하고, `MapAdminOverlay`의 모든 입력란에 빈 초기값(`text = ""`)과 명시적 라벨·2열 레이아웃(좌 폼/상태 로그, 우 2×5 명령 그리드)을 적용해 기본 `"TextBox"` 텍스트가 노출되지 않도록 수정했다.
+     - **Luau 200 지역 변수 한도 안전 리팩터링**: 기존 최상위 지역 변수 과다(309개→444개)로 인해 Roblox Studio 컴파일 시 `Local variable limit (200)` 오류가 발생할 수 있던 구조를 `do ... end` 렉시컬 블록과 공유 `S`/`UI`/`Fn` 테이블로 분리해 최상위 지역 변수 53개, 최대 스코프 동시 지역 변수 108개로 안전하게 낮췄다.
+  3. **모바일 인게임 HUD 재설계 — Iron Marines 스타일 (`MobileTacticalHud`)**:
+     - PC(`deviceMode == "pc"`)에서는 다크 스틸 + 크림슨 톤으로 조화된 클래식 3분할 하단 콘솔(`BottomConsole`)을 유지하고, 모바일/터치(`phone`/`tablet`)에서는 불투명 하단 바를 숨겨 전장을 전면 개방한다.
+     - 상단 반투명 슬림 리본(`MobileTopRibbon`: 좌측 기지 HP 바 + 인라인 미네랄/가스/보급 카운터, 우측 타이머·항복·`≡` 메뉴), 우상단 도킹 사각 전술 미니맵(`MobileMinimapDock`, 탭/드래그 카메라 이동), 좌하단 엄지 존 원형 발광 시안 버튼 3종(`기지`/`병력`/`해제`), 우하단 플로팅 다크스틸 액션 독(`MobileActionDock`, `명령`/`건설`/`생산` 탭 + 원형 발광 메달리온·비용 배지·단축키 배지)을 구현했다.
+  4. **현지화·정적 검증·빌드**:
+     - `Localization.luau`의 `ko`/`en` 사전을 각 383개 키로 확장해 1:1 일치(누락 0건) 및 소스 내 529건 참조 키 누락 0건을 확인했다. 수정된 3개 `.luau` 파일의 괄호/블록 균형(오류 0건), `UI`/`Fn`/`S` 키 교차 검증(미선언 0건), `tests/smoke_check.ps1` 신규 5화면/모바일 HUD 단언 추가 후 `.\build-place.ps1` 및 `.\tests\smoke_check.ps1` 모두 종료 코드 0으로 통과했다. Roblox Studio PC/모바일 실기기 및 멀티플레이 런타임 테스트는 실행하지 않았으므로 11단계는 계속 차단 상태다.
 - 2026-12-14: 소유자의 Roblox Studio 테스트 후속 요청 2건(2단계/Item #36 비밀번호 방 오류 해결 및 Item #46 UI/메뉴 한국어 현지화)을 구현했다.
   1. **비밀번호 보호 방 오류 원인 규명 및 순수 Luau 서버 측 해시 구현 (`PasswordCrypto.luau`, `RoomManager.luau`, `Main.client.luau`)**:
      - **원인**: `src/ServerScriptService/RoomManager.luau`의 `create`/`_checkPassword`에 비밀번호 방을 무조건 차단하는 하드코딩 스텁(`"Password-protected rooms are unavailable..."`)이 남아 있었고, 클라이언트 `CreateRoomOverlay`는 공개(`"public"`) 방 생성 시에도 `createPassword.Text`를 그대로 전송하고 비공개 방 비밀번호 입력 자체를 비활성화(`textEditable = false`)하고 있었다.

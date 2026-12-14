@@ -373,7 +373,27 @@ $checks = @(
     @{Source = $client; Needle = "MinimapCanvas"; Name = "In-game interactive tactical minimap"},
     @{Source = $client; Needle = "CameraViewportIndicator"; Name = "In-game minimap camera viewport box"},
     @{Source = $client; Needle = "SelectionRing_"; Name = "In-world glowing ground selection ring"},
-    @{Source = $assetRequestDoc; Needle = "TerranFederationEmblem"; Name = "Korean 2D asset request list"}
+    @{Source = $assetRequestDoc; Needle = "TerranFederationEmblem"; Name = "Korean 2D asset request list"},
+    @{Source = $uiTheme; Needle = "UITheme.createArmorFrame"; Name = "Remastered industrial armor frame builder"},
+    @{Source = $uiTheme; Needle = "UITheme.createHazardStripeBar"; Name = "Remastered hazard-stripe accent bar builder"},
+    @{Source = $uiTheme; Needle = "UITheme.createCrimsonConsole"; Name = "Remastered 1px crimson console viewport builder"},
+    @{Source = $uiTheme; Needle = "UITheme.createPingMeter"; Name = "Battle.net 5-bar glowing green ping meter builder"},
+    @{Source = $uiTheme; Needle = "UITheme.createMobileMedallion"; Name = "Iron Marines circular mobile tactical medallion builder"},
+    @{Source = $client; Needle = "ChannelLobbyScreen"; Name = "Screen A Battle.net Channel Lobby"},
+    @{Source = $client; Needle = "ChannelSelectScreen"; Name = "Screen B Battle.net Channel Select"},
+    @{Source = $client; Needle = "CustomGamesScreen"; Name = "Screen C Battle.net Custom Games"},
+    @{Source = $client; Needle = "CreateGameScreen"; Name = "Screen D Battle.net Create Game"},
+    @{Source = $client; Needle = "switchLobbyScreen(""channel"")"; Name = "Default first screen is Battle.net Channel Lobby"},
+    @{Source = $client; Needle = "InlineJoinPassword"; Name = "Custom Games inline private password input"},
+    @{Source = $client; Needle = "CreateMiniChat"; Name = "Create Game bottom-left mini channel chat"},
+    @{Source = $client; Needle = "MobileTacticalHud"; Name = "Iron Marines full-screen mobile tactical HUD"},
+    @{Source = $client; Needle = "MobileTopRibbon"; Name = "Iron Marines slim translucent top HUD ribbon"},
+    @{Source = $client; Needle = "MobileMinimapDock"; Name = "Iron Marines upper-right docked mobile minimap"},
+    @{Source = $client; Needle = "MobileLeftThumbZone"; Name = "Iron Marines bottom-left circular thumb zone"},
+    @{Source = $client; Needle = "MobileActionDock"; Name = "Iron Marines bottom-right floating action dock"},
+    @{Source = $localization; Needle = '사용자 지정 게임'; Name = "Korean Custom Games Remastered title"},
+    @{Source = $localization; Needle = '테라 연합 배틀넷'; Name = "Korean Battle.net brand subtag"},
+    @{Source = $localization; Needle = '게임 생성'; Name = "Korean Create Game Remastered title"}
 )
 
 foreach ($check in $checks) {
