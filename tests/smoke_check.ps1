@@ -501,7 +501,22 @@ $checks = @(
     @{Source = $client; Needle = 'topBannerArt.Name = "TopBannerArt"'; Name = "Header marquee sf_TopBannerFrame ImageLabel"},
     @{Source = $client; Needle = 'consoleArt.Name = "InGameConsoleArt"'; Name = "PC BottomConsole sf_InGameConsoleFrame ImageLabel"},
     @{Source = $client; Needle = 'rankBox.Name = "RankBadgeSlot"'; Name = "Battle.net Roster sf_RankBadge slot"},
-    @{Source = $client; Needle = 'profileRankHolder.Name = "ProfileRankBadgeHolder"'; Name = "Profile card sf_RankBadge slot"}
+    @{Source = $client; Needle = 'profileRankHolder.Name = "ProfileRankBadgeHolder"'; Name = "Profile card sf_RankBadge slot"},
+    # Regression checks: Constant MetalButtonNormal geometry on hover (zero size jump), frame safe-inset ArmorContent/ConsoleContent, Patrol/Back icons & 3-bay InGameConsoleFrame alignment
+    @{Source = $uiTheme; Needle = 'local METAL_COLOR_NORMAL = Color3.fromRGB(225, 225, 232)'; Name = "UITheme constant metal normal tint"},
+    @{Source = $uiTheme; Needle = 'local METAL_COLOR_HOVER = Color3.fromRGB(255, 210, 175)'; Name = "UITheme warm amber-crimson hover tint"},
+    @{Source = $uiTheme; Needle = 'local METAL_COLOR_PRESS = Color3.fromRGB(185, 165, 160)'; Name = "UITheme pressed metal tint"},
+    @{Source = $uiTheme; Needle = 'local METAL_STROKE_HOVER = Color3.fromRGB(235, 75, 55)'; Name = "UITheme hover crimson border glow"},
+    @{Source = $uiTheme; Needle = 'btn.AutomaticSize = Enum.AutomaticSize.None'; Name = "UITheme explicit AutomaticSize.None on buttons"},
+    @{Source = $uiTheme; Needle = 'content.Name = "ArmorContent"'; Name = "UITheme.createArmorFrame safe inset ArmorContent container"},
+    @{Source = $uiTheme; Needle = 'content.Name = "ConsoleContent"'; Name = "UITheme.createCrimsonConsole safe inset ConsoleContent container"},
+    @{Source = $uiTheme; Needle = 'frameArt.Size = UDim2.fromScale(1.06, 1.06)'; Name = "UITheme frame art 1.06 centered overscan"},
+    @{Source = $uiTheme; Needle = 'header.Parent = dialogContent'; Name = "UITheme.createModal header inside safe dialogContent"},
+    @{Source = $uiTheme; Needle = 'footer.Parent = dialogContent'; Name = "UITheme.createModal footer inside safe dialogContent"},
+    @{Source = $client; Needle = 'AssetCatalog.getCommandIcon("Cancel")'; Name = "BuildBack/TrainBack full-bleed Cancel icon slot"},
+    @{Source = $client; Needle = 'position = UDim2.fromScale(0.02, 0.15)'; Name = "PC BottomConsole Left Minimap bay Scale alignment"},
+    @{Source = $client; Needle = 'position = UDim2.fromScale(0.24, 0.15)'; Name = "PC BottomConsole Center Selection bay Scale alignment"},
+    @{Source = $client; Needle = 'position = UDim2.fromScale(0.76, 0.15)'; Name = "PC BottomConsole Right 3x3 Command bay Scale alignment"}
 )
 
 foreach ($check in $checks) {
@@ -692,4 +707,25 @@ if ($uiTheme -notmatch '(?s)function UITheme\.createCommandSlot.*?iconImg\.Scale
     throw "UITheme.createCommandSlot must use ScaleType.Crop for full-bleed 3x3 tile art"
 }
 
-Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, chat readiness, Hangul fonts, ambiguous-syntax audit, no GetDebugId, full-bleed 2D art, PreloadAsync, and source regression assertions found"
+# Regression guard: UITheme.createButton must NEVER swap bgImage.Image to MetalButtonHover on hover/press (causes visible size jump!)
+$createBtnMatch = [regex]::Match($uiTheme, '(?s)function UITheme\.createButton\(.*?\nend\r?\n')
+if (-not $createBtnMatch.Success) {
+    throw "Could not locate UITheme.createButton function in UITheme.luau"
+}
+if ($createBtnMatch.Value.Contains("getMetalButtonHover") -or $createBtnMatch.Value.Contains("bgImage.Image =")) {
+    throw "UITheme.createButton must keep bgImage.Image constant (MetalButtonNormal) and never swap image on hover/press"
+}
+if ($client -match 'commandButton\("Patrol".*"Rally"') {
+    throw "PC Patrol command slot must map to Move icon (not unmapped Rally nil)"
+}
+if ($client -match 'addMobCmd\("MobPatrol".*"Rally"') {
+    throw "Mobile Patrol command slot must map to Move icon (not unmapped Rally nil)"
+}
+if ($client -notmatch '(?s)local backFromBuildBtn = UITheme\.createCommandSlot\(buildChoices.*?AssetCatalog\.getCommandIcon\("Cancel"\)') {
+    throw "BuildBack must use UITheme.createCommandSlot with Cancel full-bleed icon"
+}
+if ($client -notmatch '(?s)local backFromTrainBtn = UITheme\.createCommandSlot\(barracksChoices.*?AssetCatalog\.getCommandIcon\("Cancel"\)') {
+    throw "TrainBack must use UITheme.createCommandSlot with Cancel full-bleed icon"
+}
+
+Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, chat readiness, Hangul fonts, ambiguous-syntax audit, no GetDebugId, full-bleed 2D art, PreloadAsync, constant-geometry hover, frame safe-inset, Patrol/Back icons, 3-bay InGameConsoleFrame alignment, and source regression assertions found"

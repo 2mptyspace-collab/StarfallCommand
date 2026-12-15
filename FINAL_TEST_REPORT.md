@@ -61,6 +61,21 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
 
+### Battle.net 버튼 호버 크기 점프 수정 · 프레임 안전 인셋 정렬 · 인게임 `순찰`/`뒤로` 아이콘 및 `sf_InGameConsoleFrame` 3베이 통합(소스/빌드 검증 기준, Studio 런타임 재검증 대기)
+
+소유자가 커밋 `11eadf4` Roblox Studio 플레이 테스트에서 보고한 UI/HUD 시각 결함 3종을 일괄 수정하고 영구 회귀 단언을 추가했다.
+
+1. **버튼 호버 시 크기 변화·점프 제거 (`UITheme.luau`, `Main.client.luau`)**:
+   - **원인**: `sf_MetalButtonNormal`과 `sf_MetalButtonHover` PNG 간 외곽 투명 여백/내부 판 비율이 달라 호버 시 `bgImage.Image`를 스왑하면 버튼 크기가 눈에 띄게 출렁였다.
+   - **수정**: `AssetCatalog.luau`의 30종 Asset ID 등록은 보존하되 `UITheme.createButton`은 모든 상태에서 `bgImage.Image = AssetCatalog.getMetalButtonNormal()`을 고정 유지하고 `AutomaticSize = Enum.AutomaticSize.None`을 명시했다. 호버/클릭 피드백은 `bgImage.ImageColor3`(`(225,225,232)` → `(255,210,175)` → `(185,165,160)`), `UIStroke` 발광(`Thickness 1 / Transparency 0.35` → `RGB(235, 75, 55), Thickness 1.5 / Transparency 0`), `ButtonLabel.TextColor3`(`#FFF5E0`/`#FFFFFF`) 밝기 전환으로만 렌더링하며 마우스 이벤트에서 `Size`/`Position`/`bgImage.Size`를 일절 변경하지 않는다. 화면 C/D 확인·취소 버튼(50:50) 및 화면 D 폼 행 높이(`34px`)도 균일화했다.
+2. **`sf_BattleNetFrame` · `sf_ConsolePanelFrame` 테두리 밖 텍스트/컨트롤 넘침 해소 (`UITheme.luau`, `Main.client.luau`)**:
+   - **수정**: `ArmorFrameArt`, `ConsoleFrameArt`, `TopBannerArt`를 중앙 `UDim2.fromScale(1.06, 1.06)`으로 오버스캔하고 부모 `ClipsDescendants = true`로 PNG 외곽 투명 여백을 제거했다. `createArmorFrame`→`ArmorContent`(Scale `0.015` + `18×16px`), `createCrimsonConsole`→`ConsoleContent`(Scale `0.015` + `16×14px`), `createModal`→`dialogContent`(Scale `0.018` + `18×16px`) 내부 안전 클리핑 컨테이너를 도입해 로비 채팅, 로스터, 채널 선택, 사용자 지정 게임, 게임 생성, 출격 대기실, 친구·프로필·설정·관리자 맵·비밀번호·오류·결과 모달의 모든 텍스트와 입력란이 그려진 프레임 내부에 여유 있게 자리잡도록 교정했다.
+3. **인게임 `순찰`/`뒤로` 풀블리드 2D 아이콘 통일 및 `sf_InGameConsoleFrame` 3분할 베이 정렬 (`UITheme.luau`, `Main.client.luau`)**:
+   - PC `Patrol`과 모바일 `MobPatrol`을 `AssetCatalog.getCommandIcon("Move")` + 앰버 틴트(`Color3.fromRGB(255, 220, 135)`) 풀블리드 `Crop` 슬롯으로 연결했고, `BuildBack`·`TrainBack`도 `UITheme.createCommandSlot` + `AssetCatalog.getCommandIcon("Cancel")` + 스틸블루 틴트(`Color3.fromRGB(190, 215, 245)`) + `ESC` 배지 + 하단 캡션 스트립으로 통일했다.
+   - PC `BottomConsole`(`214px`, 투명 배경) 위 3개 서브패널(`Minimap`, `SelectionPanel`, `CommandCardDock`)의 중복 외곽 `UIStroke`를 숨기고(`strokeTransparency = 1`, 반투명 암막 `0.52`), `sf_InGameConsoleFrame`의 3개 베이에 맞춰 Scale 좌표(`Minimap 2%..21%`, `SelectionPanel 24%..73%`, `CommandCardDock 76%..98%`, `Y 15%..94%`) 및 3×3 반응형 `1/3` Scale 커맨드 그리드로 정렬했다.
+4. **정적 감사 · 회귀 검사 · 빌드 결과**:
+   - 전체 36개 `.luau` 정적 감사(구분자·블록·모호 구문 오류 0건, `src/` `:GetDebugId(` 0건, 최대 동시 지역 변수 `Main.client.luau` 135 / `Main.server.luau` 162 / `UITheme.luau` 40 — 모두 180/200 한도 미만, `Localization.luau` `ko`/`en` 424개 키 100% 일치·참조 554건 누락 0건, 클라이언트 `UI.*`/`Fn.*` 미선언 0건), `.\build-place.ps1` 및 `.\tests\smoke_check.ps1`(신규 회귀 단언 + 30종 Asset ID 검증 포함) 종료 코드 0 통과를 확인했다. (Roblox Studio 실플레이·Android 실기기·멀티플레이 런타임 테스트는 미실행 상태이므로 11단계는 계속 미검증 상태다.)
+
 ### Battle.net UI 프레임·버튼·인게임 콘솔 프레임·계급 배지 8종 연동 (총 30종 커스텀 2D 에셋, 소스/빌드 검증 기준, Studio 런타임 재검증 대기)
 
 소유자가 Roblox Creator Hub에 추가 업로드한 Battle.net UI 프레임·버튼·인게임 콘솔·계급 배지 2D PNG 8종을 `AssetCatalog.luau`, `UITheme.luau`, `Main.client.luau`에 연동해 총 30종의 커스텀 2D 아트워크 체계를 완성했다.
