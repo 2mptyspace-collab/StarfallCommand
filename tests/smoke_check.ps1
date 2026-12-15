@@ -525,8 +525,8 @@ foreach ($check in $checks) {
     }
 }
 
-# Verify all 30 owner-uploaded 2D PNG Asset IDs (22 Terra + 8 Battle.net/Console/Rank UI assets) exist in BOTH AssetCatalog.luau and packaged StarfallCommand.rbxlx
-$all30Assets = @(
+# Verify all 31 owner-uploaded 2D PNG Asset IDs (22 Terra + 8 Battle.net/Console/Rank UI + dedicated Patrol icon) exist in BOTH AssetCatalog.luau and packaged StarfallCommand.rbxlx
+$all31Assets = @(
     @{Key = "UI.LobbyBackdrop"; Id = "rbxassetid://107726853143478"},
     @{Key = "UI.TitleLogo"; Id = "rbxassetid://82694037221908"},
     @{Key = "UI.TopBannerFrame"; Id = "rbxassetid://104933371624042"},
@@ -553,12 +553,13 @@ $all30Assets = @(
     @{Key = "CommandIcons.Stop"; Id = "rbxassetid://78463243057466"},
     @{Key = "CommandIcons.Hold"; Id = "rbxassetid://81698073215984"},
     @{Key = "CommandIcons.Attack"; Id = "rbxassetid://113896098607655"},
+    @{Key = "CommandIcons.Patrol"; Id = "rbxassetid://119786132951894"},
     @{Key = "CommandIcons.Gather"; Id = "rbxassetid://81690926592400"},
     @{Key = "CommandIcons.Build"; Id = "rbxassetid://94059025768975"},
     @{Key = "CommandIcons.Train"; Id = "rbxassetid://117503822100745"},
     @{Key = "CommandIcons.Cancel"; Id = "rbxassetid://83175694366593"}
 )
-foreach ($asset in $all30Assets) {
+foreach ($asset in $all31Assets) {
     if (-not $assetCatalog.Contains($asset.Id)) {
         throw "AssetCatalog.luau is missing owner-provided asset ID for $($asset.Key): $($asset.Id)"
     }
@@ -715,11 +716,14 @@ if (-not $createBtnMatch.Success) {
 if ($createBtnMatch.Value.Contains("getMetalButtonHover") -or $createBtnMatch.Value.Contains("bgImage.Image =")) {
     throw "UITheme.createButton must keep bgImage.Image constant (MetalButtonNormal) and never swap image on hover/press"
 }
-if ($client -match 'commandButton\("Patrol".*"Rally"') {
-    throw "PC Patrol command slot must map to Move icon (not unmapped Rally nil)"
+if ($client -notmatch '(?s)UI\.patrolButton = commandButton\("Patrol".*?"cmd\.patrolTip",\s*"Patrol",\s*"⇄"\)') {
+    throw "PC Patrol command slot must use dedicated CommandIcons.Patrol asset with natural white ImageColor3"
 }
-if ($client -match 'addMobCmd\("MobPatrol".*"Rally"') {
-    throw "Mobile Patrol command slot must map to Move icon (not unmapped Rally nil)"
+if ($client -notmatch 'addMobCmd\("MobPatrol",.*"P",\s*"Patrol",') {
+    throw "Mobile Patrol command slot must use dedicated CommandIcons.Patrol asset with natural white ImageColor3"
+}
+if ($assetCatalog -notmatch 'Patrol\s*=\s*"Patrol"') {
+    throw "AssetCatalog COMMAND_KEY_MAP must map Patrol directly to Patrol (not Move fallback)"
 }
 if ($client -notmatch '(?s)local backFromBuildBtn = UITheme\.createCommandSlot\(buildChoices.*?AssetCatalog\.getCommandIcon\("Cancel"\)') {
     throw "BuildBack must use UITheme.createCommandSlot with Cancel full-bleed icon"

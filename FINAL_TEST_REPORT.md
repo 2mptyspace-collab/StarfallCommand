@@ -61,6 +61,14 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
 
+### 전용 `순찰(Patrol)` 2D 명령 아이콘 31번째 에셋 연동(소스/빌드 검증 기준, Studio 런타임 재검증 대기)
+
+소유자가 업로드한 전용 `순찰` 명령 아이콘 `sf_Patrol` (`rbxassetid://119786132951894`)을 프로젝트 전역에 연동해 총 31종 커스텀 2D 에셋 체계를 완성했다.
+
+1. **`AssetCatalog.luau` 등록 및 31종 프리로드**: `CommandIcons.Patrol = "rbxassetid://119786132951894"` 및 `COMMAND_KEY_MAP.Patrol = "Patrol"`을 등록해 `AssetCatalog.getCommandIcon("Patrol")`과 `AssetCatalog.getAllAssetIds()`(`ContentProvider:PreloadAsync`)가 전체 31종을 즉시 프리로드하도록 갱신했다.
+2. **PC 3×3 커맨드 카드 및 모바일 `MobileActionDock` 적용 (`Main.client.luau`)**: `UI.patrolButton`과 `MobPatrol`의 임시 `"Move"` 폴백·앰버 틴트를 제거하고 전용 `"Patrol"` 아이콘을 원본 백색 `ImageColor3`·풀블리드 `ScaleType.Crop`으로 연결했다.
+3. **문서 · 회귀 검사 · 빌드 결과**: `2D_ASSET_REQUEST_LIST.md`를 31/31 등록 완료 상태로 갱신하고 `tests\smoke_check.ps1`에서 31종 정확한 `rbxassetid://` ID(`AssetCatalog.luau` 및 `StarfallCommand.rbxlx` 양쪽)와 `Patrol` 전용 매핑을 검증하도록 확장했으며, `.\build-place.ps1` 및 `.\tests\smoke_check.ps1` 모두 종료 코드 0 통과를 확인했다. (Roblox Studio 실플레이·Android 실기기·멀티플레이 런타임 테스트는 미실행 상태이므로 11단계는 계속 미검증 상태다.)
+
 ### Battle.net 버튼 호버 크기 점프 수정 · 프레임 안전 인셋 정렬 · 인게임 `순찰`/`뒤로` 아이콘 및 `sf_InGameConsoleFrame` 3베이 통합(소스/빌드 검증 기준, Studio 런타임 재검증 대기)
 
 소유자가 커밋 `11eadf4` Roblox Studio 플레이 테스트에서 보고한 UI/HUD 시각 결함 3종을 일괄 수정하고 영구 회귀 단언을 추가했다.

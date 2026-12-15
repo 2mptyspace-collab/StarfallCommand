@@ -84,12 +84,13 @@ AssetCatalog.Assets = {
 		},
 	},
 
-	-- 4. Command Card Icons (8 core owner-uploaded commands + optional Rally alias)
+	-- 4. Command Card Icons (9 core owner-uploaded commands + optional Rally alias)
 	CommandIcons = {
 		Move = "rbxassetid://88366658184048",
 		Stop = "rbxassetid://78463243057466",
 		Hold = "rbxassetid://81698073215984",
 		Attack = "rbxassetid://113896098607655",
+		Patrol = "rbxassetid://119786132951894",
 		Gather = "rbxassetid://81690926592400",
 		Build = "rbxassetid://94059025768975",
 		Train = "rbxassetid://117503822100745",
@@ -167,7 +168,7 @@ local COMMAND_KEY_MAP: {[string]: string} = {
 	Hold = "Hold",
 	Defend = "Hold",
 	Attack = "Attack",
-	Patrol = "Move",
+	Patrol = "Patrol",
 	Gather = "Gather",
 	Build = "Build",
 	Train = "Train",
@@ -442,7 +443,7 @@ AssetCatalog.Entries = table.freeze({
 		StyleNotes = "흰색(#FFFFFF) 선화 와이어프레임, 투명 배경 PNG",
 	}),
 
-	-- Command Card Icons (8 core commands)
+	-- Command Card Icons (9 core commands + optional Rally)
 	table.freeze({
 		Category = "CommandIcons",
 		Key = "Move",
@@ -470,6 +471,13 @@ AssetCatalog.Entries = table.freeze({
 		Purpose = "3x3 커맨드 카드 공격(A) 아이콘",
 		RecommendedSize = "96x96",
 		StyleNotes = "크림슨/앰버 정밀 조준선, 투명 배경 PNG",
+	}),
+	table.freeze({
+		Category = "CommandIcons",
+		Key = "Patrol",
+		Purpose = "3x3 커맨드 카드 및 모바일 HUD 순찰(P) 전용 아이콘 (sf_Patrol)",
+		RecommendedSize = "96x96",
+		StyleNotes = "전술 순찰 왕복 경로/레이더 심볼, 풀블리드 Crop PNG",
 	}),
 	table.freeze({
 		Category = "CommandIcons",
@@ -788,7 +796,7 @@ function AssetCatalog.getAllAssetIds(): {string}
 	end
 
 	-- Prioritize lobby-visible visuals first (LobbyBackdrop + all 8 Battle.net/Console/Rank UI assets),
-	-- then emblem, HUD resources, commands, buildings, units, and any remaining slots (30 total)
+	-- then emblem, HUD resources, commands (incl. Patrol), buildings, units, and any remaining slots (31 total)
 	push(AssetCatalog.getBackdrop())
 	push(AssetCatalog.getTitleLogo())
 	push(AssetCatalog.getTopBannerFrame())

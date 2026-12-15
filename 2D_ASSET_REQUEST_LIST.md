@@ -2,7 +2,7 @@
 
 이 문서는 `AGENTS.md` 원칙에 따라 소유자가 직접 제작해 Roblox Creator Hub에 업로드한 2D 이미지 에셋의 정확한 슬롯 목록과 등록 상태를 기록한다. 모든 키는 `src/ReplicatedStorage/Shared/AssetCatalog.luau`의 `AssetCatalog.Assets` 구조와 **1:1로 일치**한다.
 
-- **현재 상태**: **테라 연합 핵심 2D PNG 및 Battle.net/인게임 콘솔 UI 프레임·버튼·계급 배지 에셋 총 30종 전원 등록 완료** (`src/ReplicatedStorage/Shared/AssetCatalog.luau` 반영 완료).
+- **현재 상태**: **테라 연합 핵심 2D PNG 및 Battle.net/인게임 콘솔 UI 프레임·버튼·계급 배지·순찰 아이콘 에셋 총 31종 전원 등록 완료** (`src/ReplicatedStorage/Shared/AssetCatalog.luau` 반영 완료).
 - **자동 폴백(Fallback) 및 와이어프레임 연동**:
   - 별도 `Wireframe` 선화 슬롯이 `nil`인 경우에도 `AssetCatalog.getUnitWireframe` / `getBuildingWireframe`가 해당 유닛·건물의 등록된 `Icon` 에셋을 자동 폴백으로 사용해 클래식 StarCraft 체력 색조(초록 `>65%` → 노랑 `31~65%` → 빨강 `≤30%`) `ImageColor3` 틴트를 적용한다.
   - 미등록 선택 슬롯(`CommandIcons.Rally` 등)은 `nil`로 유지되어 Roblox 에셋 로드 오류가 발생하지 않는다.
@@ -63,7 +63,7 @@
 
 ---
 
-## 4. 3×3 커맨드 카드 핵심 명령 아이콘 (`AssetCatalog.Assets.CommandIcons` — 핵심 8종 등록 완료 / 1종 선택)
+## 4. 3×3 커맨드 카드 핵심 명령 아이콘 (`AssetCatalog.Assets.CommandIcons` — 핵심 9종 등록 완료 / 1종 선택)
 
 | `AssetCatalog` 경로 | 상태 | 등록된 Asset ID | 단축키 | 적용 위치 |
 |---|---|---|---|---|
@@ -71,16 +71,17 @@
 | `CommandIcons.Stop` | **등록 완료** | `rbxassetid://78463243057466` | `S` | PC 3×3 커맨드 카드 & 모바일 `MobileActionDock` `정지` |
 | `CommandIcons.Hold` | **등록 완료** | `rbxassetid://81698073215984` | `H` / `D` | PC 3×3 커맨드 카드 & 모바일 `MobileActionDock` `방어` |
 | `CommandIcons.Attack` | **등록 완료** | `rbxassetid://113896098607655` | `A` | PC 3×3 커맨드 카드 & 모바일 `MobileActionDock` `공격` |
+| `CommandIcons.Patrol` (`sf_Patrol`) | **등록 완료** | `rbxassetid://119786132951894` | `P` | PC 3×3 커맨드 카드 & 모바일 `MobileActionDock` `순찰` (풀블리드 `Crop`, 원본 백색 틴트) |
 | `CommandIcons.Gather` | **등록 완료** | `rbxassetid://81690926592400` | `G` | PC 3×3 커맨드 카드 & 모바일 `MobileActionDock` `채집` |
 | `CommandIcons.Build` | **등록 완료** | `rbxassetid://94059025768975` | `B` / `E` | PC 3×3 커맨드 카드 `건설`/`배치` & 모바일 `BUILD` `배치` |
 | `CommandIcons.Train` | **등록 완료** | `rbxassetid://117503822100745` | `Q` / `T` | PC 3×3 커맨드 카드 `일꾼` 생산 슬롯 |
-| `CommandIcons.Cancel` | **등록 완료** | `rbxassetid://83175694366593` | `C` | PC 3×3 커맨드 카드 `취소`·`TRAIN` `취소` & 모바일 `TRAIN` `취소`·좌하단 `해제` |
-| `CommandIcons.Rally` | 선택 (미등록) | `nil` (`⇄` 글리프 폴백) | `P` | PC 3×3 커맨드 카드 & 모바일 `순찰` |
+| `CommandIcons.Cancel` | **등록 완료** | `rbxassetid://83175694366593` | `C` / `ESC` | PC 3×3 커맨드 카드 `취소`·`BUILD`/`TRAIN` `뒤로` & 모바일 `TRAIN` `취소`·좌하단 `해제` |
+| `CommandIcons.Rally` | 선택 (미등록) | `nil` | - | 선택 확장용 집결지 슬롯 |
 
 ---
 
 ## 적용 요약
 
-- **총 등록 완료**: **30 / 30** 커스텀 2D PNG 에셋 (UI·Battle.net 프레임/버튼·계급 배지·배경·엠블럼·자원 13종 + 테라 유닛 6종 + 테라 건물 3종 + 커맨드 아이콘 8종)
-- **프리로드**: 클라이언트 시작 시 비차단 백그라운드 `ContentProvider:PreloadAsync`로 `LobbyBackdrop` + Battle.net/콘솔/계급 배지 UI 에셋 8종을 최우선 적재한 뒤 전체 30종을 즉시 VRAM 캐시에 프리로드한다.
-- **검증 스크립트**: `tests/smoke_check.ps1`에서 30종 모든 정확한 `rbxassetid://` 문자열이 `src/ReplicatedStorage/Shared/AssetCatalog.luau` 및 빌드된 `StarfallCommand.rbxlx`에 모두 포함되어 있는지 자동 검증한다.
+- **총 등록 완료**: **31 / 31** 커스텀 2D PNG 에셋 (UI·Battle.net 프레임/버튼·계급 배지·배경·엠블럼·자원 13종 + 테라 유닛 6종 + 테라 건물 3종 + 커맨드 아이콘 9종)
+- **프리로드**: 클라이언트 시작 시 비차단 백그라운드 `ContentProvider:PreloadAsync`로 `LobbyBackdrop` + Battle.net/콘솔/계급 배지 UI 에셋 8종을 최우선 적재한 뒤 전체 31종을 즉시 VRAM 캐시에 프리로드한다.
+- **검증 스크립트**: `tests/smoke_check.ps1`에서 31종 모든 정확한 `rbxassetid://` 문자열이 `src/ReplicatedStorage/Shared/AssetCatalog.luau` 및 빌드된 `StarfallCommand.rbxlx`에 모두 포함되어 있는지 자동 검증한다.

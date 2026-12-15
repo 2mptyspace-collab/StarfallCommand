@@ -44,7 +44,7 @@ local ChannelChat = waitForRemote("ChannelChat")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AssetCatalog = require(Shared:WaitForChild("AssetCatalog"))
 
--- Preload all 30 Terra Federation & Battle.net/Console/Rank UI 2D PNGs in the background (never blocks lobby UI startup):
+-- Preload all 31 Terra Federation & Battle.net/Console/Rank UI 2D PNGs in the background (never blocks lobby UI startup):
 -- high-priority LobbyBackdrop + all 8 Battle.net/Console/Rank UI frame & button assets first, then every icon/portrait into Roblox VRAM.
 task.spawn(function()
 	local priorityIds: {string} = {}
@@ -4071,7 +4071,7 @@ do
 
 	UI.patrolButton = commandButton("Patrol", t("cmd.patrol"), 1, 1, function()
 		fireMatchAction({type = "Patrol", target = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5), entities = S.selectedEntities})
-	end, "crimson", "P", "cmd.patrolTip", "Move", "⇄", Color3.fromRGB(255, 220, 135))
+	end, "crimson", "P", "cmd.patrolTip", "Patrol", "⇄")
 
 	UI.gatherButton = commandButton("GatherCmd", t("cmd.gather"), 2, 1, executeGatherNearest, "crimson", "G", "cmd.gatherTip", "Gather", "◈")
 	UI.produceButton = commandButton("Produce", t("cmd.worker"), 0, 2, function() fireMatchAction({type = "Produce", unit = "terra-worker", entities = S.selectedEntities}) end, "crimsonGreen", "Q", "cmd.workerTip", "Train", "+")
@@ -4582,7 +4582,7 @@ do
 	addMobCmd("MobAttack", "⚔", "cmd.attack", Color3.fromHex("#F97316"), "A", "Attack", function() S.attackMode = not S.attackMode; S.moveMode = false; UI.attackButton.Text = S.attackMode and t("cmd.attackActive") or t("cmd.attack"); UI.panFeedback.Text = t("cmd.attackTip") end)
 	addMobCmd("MobStop", "■", "cmd.stop", Colors.IceBlue, "S", "Stop", function() fireMatchAction({type = "Stop", entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)}); S.attackMode = false; S.moveMode = false end)
 	addMobCmd("MobDefend", "⛨", "cmd.defend", Colors.Cyan, "H", "Hold", function() fireMatchAction({type = "Defend", entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)}) end)
-	addMobCmd("MobPatrol", "⇄", "cmd.patrol", Colors.Amber, "P", "Move", function() fireMatchAction({type = "Patrol", target = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5), entities = S.selectedEntities}) end, Color3.fromRGB(255, 220, 135))
+	addMobCmd("MobPatrol", "⇄", "cmd.patrol", Colors.Cyan, "P", "Patrol", function() fireMatchAction({type = "Patrol", target = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5), entities = S.selectedEntities}) end)
 	addMobCmd("MobGather", "◈", "cmd.gather", Colors.EmeraldBright, "G", "Gather", executeGatherNearest)
 
 	local _, mobBuildCcCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildCC", diameter = 54, ringColor = Colors.Amber, glyph = "CC", label = Localization.buildingName("terra-command-center"), cost = "300", assetId = AssetCatalog.getBuildingIcon("terra-command-center"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-command-center"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-command-center")}) end})
