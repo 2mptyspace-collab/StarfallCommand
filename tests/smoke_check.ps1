@@ -471,7 +471,18 @@ $checks = @(
     @{Source = $client; Needle = 'waitingEmblemHolder.Name = "WaitingTerranEmblem"'; Name = "Waiting Room header Terran Emblem"},
     @{Source = $client; Needle = 'factionEmblem.Name = "FactionEmblem"'; Name = "Waiting Room slot row Terran Emblem"},
     @{Source = $client; Needle = 'standbyBox.Name = "StandbyTerranEmblem"'; Name = "In-game empty-selection standby Terran Emblem"},
-    @{Source = $assetRequestDoc; Needle = "TerraUnits.Battlecruiser.Wireframe"; Name = "2D asset request list aligned 1:1 with Terra AssetCatalog"}
+    @{Source = $assetRequestDoc; Needle = "TerraUnits.Battlecruiser.Wireframe"; Name = "2D asset request list aligned 1:1 with Terra AssetCatalog"},
+    # Regression checks: ContentProvider:PreloadAsync, combat PanBanner below top HUD bar, full-bleed Crop art, no GetDebugId
+    @{Source = $assetCatalog; Needle = "function AssetCatalog.getAllAssetIds"; Name = "AssetCatalog.getAllAssetIds preload list export"},
+    @{Source = $client; Needle = 'game:GetService("ContentProvider")'; Name = "Client ContentProvider service for instant 2D preload"},
+    @{Source = $client; Needle = "ContentProvider:PreloadAsync(allAssetIds)"; Name = "Client background ContentProvider:PreloadAsync for all 22 assets"},
+    @{Source = $client; Needle = "UI.panBanner.Position = UDim2.new(0.5, 0, 0, 52)"; Name = "PC combat PanBanner positioned safely below Y=8px top-right bar"},
+    @{Source = $client; Needle = "UI.panBanner.Position = UDim2.new(0.5, 0, 0, 48)"; Name = "Mobile combat PanBanner positioned safely below MobileTopRibbon"},
+    @{Source = $client; Needle = 'panBannerConstraint.Name = "PanBannerConstraint"'; Name = "Combat PanBanner UISizeConstraint width clamping"},
+    @{Source = $uiTheme; Needle = 'iconImg.ScaleType = Enum.ScaleType.Crop'; Name = "Full-bleed ScaleType.Crop on Command Card & Mobile Medallion slots"},
+    @{Source = $uiTheme; Needle = 'name = "SlotCaption"'; Name = "Translucent bottom caption strip over full-bleed Command Card art"},
+    @{Source = $uiTheme; Needle = 'scrim.BackgroundTransparency = 0.58'; Name = "Lightened LobbyBackdrop scrim transparency (0.58)"},
+    @{Source = $server; Needle = "local getRuntimeId:"; Name = "Server normal Luau runtime ID helper replacing Plugin-only GetDebugId"}
 )
 
 foreach ($check in $checks) {
@@ -626,4 +637,29 @@ if ($uiTheme -match 'addMetallicGradient\(\s*btn\b') {
     throw "UITheme must never attach UIGradient directly to a TextButton (darkens TextColor3)"
 }
 
-Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, chat readiness, Hangul fonts, ambiguous-syntax audit, and source regression assertions found"
+# Regression guard: Instance:GetDebugId() requires Plugin capability and crashes normal Server/LocalScripts!
+$srcLuauFiles = Get-ChildItem -Path (Join-Path $root "src") -Recurse -Filter *.luau
+foreach ($srcFile in $srcLuauFiles) {
+    $srcContent = Get-Content $srcFile.FullName -Raw -Encoding UTF8
+    if ($srcContent.Contains(":GetDebugId(")) {
+        throw "Forbidden Plugin-only :GetDebugId( call detected in $($srcFile.FullName)"
+    }
+}
+
+# Regression guard: PC PanBanner must never be positioned at Y=8px (overlaps Y=8px top-right Resource/Surrender bar)
+if ($client.Contains("UI.panBanner.Position = UDim2.new(0.5, 0, 0, 8)")) {
+    throw "PC combat PanBanner overlaps Y=8px top-right Resource/Surrender bar; keep it at Y>=52px"
+}
+
+# Regression guard: Portrait and Mobile Medallion and Command Card artwork must use full-bleed ScaleType.Crop
+if ($uiTheme -notmatch '(?s)function UITheme\.createPortrait.*?ScaleType = Enum\.ScaleType\.Crop') {
+    throw "UITheme.createPortrait must use ScaleType.Crop for full-bleed CRT portrait art"
+}
+if ($uiTheme -notmatch '(?s)function UITheme\.createMobileMedallion.*?img\.ScaleType = Enum\.ScaleType\.Crop') {
+    throw "UITheme.createMobileMedallion must use ScaleType.Crop for full-bleed circular art"
+}
+if ($uiTheme -notmatch '(?s)function UITheme\.createCommandSlot.*?iconImg\.ScaleType = Enum\.ScaleType\.Crop') {
+    throw "UITheme.createCommandSlot must use ScaleType.Crop for full-bleed 3x3 tile art"
+}
+
+Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, chat readiness, Hangul fonts, ambiguous-syntax audit, no GetDebugId, full-bleed 2D art, PreloadAsync, and source regression assertions found"

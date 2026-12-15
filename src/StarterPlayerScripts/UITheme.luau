@@ -457,39 +457,49 @@ function UITheme.createMobileMedallion(parent: Instance, opts: {[string]: any}):
 
 	local stroke = addStroke(btn, ringColor, opts.strokeThickness or 2.5, 0)
 
-	-- Inner luminous tactical ring
+	local glyphText = opts.glyph or ""
+	local captionText = opts.label or ""
+	local hasCustomIcon = type(opts.assetId) == "string" and opts.assetId ~= ""
+
+	-- Full-bleed circular 2D artwork filling the glowing medallion edge-to-edge (Iron Marines style)
+	local iconImg: ImageLabel? = nil
+	if hasCustomIcon then
+		local img = Instance.new("ImageLabel")
+		img.Name = "MedallionIcon"
+		img.AnchorPoint = Vector2.new(0.5, 0.5)
+		img.Position = UDim2.fromScale(0.5, 0.5)
+		img.Size = UDim2.new(1, -4, 1, -4)
+		img.BackgroundTransparency = 1
+		img.BorderSizePixel = 0
+		img.Image = opts.assetId
+		img.ScaleType = Enum.ScaleType.Crop
+		img.Active = false
+		img.ZIndex = 2
+		img.Parent = btn
+		local iconCircle = Instance.new("UICorner")
+		iconCircle.CornerRadius = UDim.new(1, 0)
+		iconCircle.Parent = img
+		iconImg = img
+	end
+
+	-- Inner luminous tactical ring (transparent fill when custom 2D artwork is present so artwork shines edge-to-edge)
 	local innerRing = Instance.new("Frame")
 	innerRing.Name = "InnerGlow"
 	innerRing.AnchorPoint = Vector2.new(0.5, 0.5)
 	innerRing.Position = UDim2.fromScale(0.5, 0.5)
-	innerRing.Size = UDim2.new(1, -8, 1, -8)
+	innerRing.Size = UDim2.new(1, -4, 1, -4)
 	innerRing.BackgroundColor3 = ringColor:Lerp(UITheme.Colors.Void, 0.78)
+	innerRing.BackgroundTransparency = if hasCustomIcon then 1 else 0
 	innerRing.BorderSizePixel = 0
+	innerRing.ClipsDescendants = true
 	innerRing.Active = false
-	innerRing.ZIndex = 2
+	innerRing.ZIndex = 3
 	innerRing.Parent = btn
 	local innerCorner = Instance.new("UICorner")
 	innerCorner.CornerRadius = UDim.new(1, 0)
 	innerCorner.Parent = innerRing
-	addStroke(innerRing, ringColor, 1, 0.45)
+	addStroke(innerRing, ringColor, 1, hasCustomIcon and 0.35 or 0.45)
 
-	local glyphText = opts.glyph or ""
-	local captionText = opts.label or ""
-	local hasCustomIcon = type(opts.assetId) == "string" and opts.assetId ~= ""
-	if hasCustomIcon then
-		local iconImg = Instance.new("ImageLabel")
-		iconImg.Name = "MedallionIcon"
-		iconImg.AnchorPoint = Vector2.new(0.5, 0.5)
-		iconImg.Position = UDim2.fromScale(0.5, captionText ~= "" and 0.40 or 0.5)
-		iconImg.Size = UDim2.fromScale(0.56, 0.56)
-		iconImg.BackgroundTransparency = 1
-		iconImg.BorderSizePixel = 0
-		iconImg.Image = opts.assetId
-		iconImg.ScaleType = Enum.ScaleType.Fit
-		iconImg.Active = false
-		iconImg.ZIndex = 2
-		iconImg.Parent = innerRing
-	end
 	local glyphLabel = UITheme.createLabel(innerRing, {
 		name = "Glyph",
 		position = UDim2.fromOffset(0, captionText ~= "" and 4 or 0),
@@ -500,7 +510,7 @@ function UITheme.createMobileMedallion(parent: Instance, opts: {[string]: any}):
 		textColor = opts.textColor or ringColor:Lerp(Color3.new(1, 1, 1), 0.55),
 		xAlign = Enum.TextXAlignment.Center,
 		yAlign = Enum.TextYAlignment.Center,
-		zIndex = 2,
+		zIndex = 3,
 	})
 	glyphLabel.Visible = not hasCustomIcon
 
@@ -508,16 +518,16 @@ function UITheme.createMobileMedallion(parent: Instance, opts: {[string]: any}):
 		name = "Caption",
 		anchorPoint = Vector2.new(0.5, 1),
 		position = UDim2.new(0.5, 0, 1, hasCustomIcon and -2 or -5),
-		size = UDim2.new(hasCustomIcon and 0.92 or 1, hasCustomIcon and 0 or -4, 0, hasCustomIcon and 12 or 14),
-		backgroundColor = if hasCustomIcon then Color3.fromHex("#05080D") else nil,
-		backgroundTransparency = if hasCustomIcon then 0.28 else 1,
+		size = UDim2.new(hasCustomIcon and 0.94 or 1, hasCustomIcon and 0 or -4, 0, hasCustomIcon and 13 or 14),
+		backgroundColor = if hasCustomIcon then Color3.fromRGB(4, 6, 10) else nil,
+		backgroundTransparency = if hasCustomIcon then 0.35 else 1,
 		text = captionText,
 		font = UITheme.Fonts.Heading,
 		textSize = opts.labelSize or (hasCustomIcon and 8 or 9),
 		textColor = UITheme.Colors.TextPrimary,
 		xAlign = Enum.TextXAlignment.Center,
 		yAlign = Enum.TextYAlignment.Center,
-		zIndex = 3,
+		zIndex = 4,
 	})
 	capLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	if hasCustomIcon then
@@ -567,11 +577,19 @@ function UITheme.createMobileMedallion(parent: Instance, opts: {[string]: any}):
 
 	btn.MouseButton1Down:Connect(function()
 		stroke.Thickness = 3.5
-		innerRing.BackgroundColor3 = ringColor:Lerp(UITheme.Colors.Void, 0.55)
+		if iconImg then
+			iconImg.ImageColor3 = Color3.fromRGB(215, 225, 240)
+		else
+			innerRing.BackgroundColor3 = ringColor:Lerp(UITheme.Colors.Void, 0.55)
+		end
 	end)
 	btn.MouseButton1Up:Connect(function()
 		stroke.Thickness = opts.strokeThickness or 2.5
-		innerRing.BackgroundColor3 = ringColor:Lerp(UITheme.Colors.Void, 0.84)
+		if iconImg then
+			iconImg.ImageColor3 = Color3.new(1, 1, 1)
+		else
+			innerRing.BackgroundColor3 = ringColor:Lerp(UITheme.Colors.Void, 0.84)
+		end
 	end)
 
 	if opts.onClick then
@@ -764,8 +782,13 @@ function UITheme.styleButton(btn: TextButton, styleName: string?)
 	local spec = BUTTON_STYLES[styleName or "secondary"] or BUTTON_STYLES.secondary
 	btn:SetAttribute("ThemeStyle", styleName or "secondary")
 	btn.BackgroundColor3 = spec.bg
-	btn.TextTransparency = 0
+	local usesOverlayCaption = btn:GetAttribute("UseCaptionOverlay") == true
+	btn.TextTransparency = if usesOverlayCaption then 1 else 0
 	btn.TextColor3 = spec.text
+	local caption = btn:FindFirstChild("SlotCaption")
+	if caption and caption:IsA("TextLabel") then
+		caption.TextColor3 = spec.text
+	end
 	local stroke = btn:FindFirstChildOfClass("UIStroke")
 	if stroke then
 		stroke.Color = spec.stroke
@@ -1172,7 +1195,7 @@ function UITheme.createAtmosphericBackdrop(parent: Instance)
 		scrim.Position = UDim2.fromScale(0, 0)
 		scrim.Size = UDim2.fromScale(1, 1)
 		scrim.BackgroundColor3 = Color3.fromRGB(5, 7, 11)
-		scrim.BackgroundTransparency = 0.46
+		scrim.BackgroundTransparency = 0.58
 		scrim.BorderSizePixel = 0
 		scrim.Active = false
 		scrim.ZIndex = 1
@@ -1816,14 +1839,15 @@ function UITheme.createWireframe(parent: Instance, entityKey: string, tintColor:
 		return target
 	end
 
-	local inset = compact and 4 or 8
+	local inset = compact and 2 or 6
+	local wireScaleType = if compact then Enum.ScaleType.Crop else Enum.ScaleType.Fit
 	AssetCatalog.applyImageOrFallback(holder, wireAssetId, entityKey .. "_Wire", buildGeometricWireframe, {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.new(1, -inset, 1, -inset),
 		BackgroundTransparency = 1,
 		ImageColor3 = tintColor,
-		ScaleType = Enum.ScaleType.Fit,
+		ScaleType = wireScaleType,
 		ZIndex = 2,
 	})
 	if wireAssetId and not compact then
@@ -1917,10 +1941,10 @@ function UITheme.createPortrait(parent: Instance, entityKey: string, accentColor
 
 	AssetCatalog.applyImageOrFallback(holder, portraitId, entityKey .. "_Portrait", buildFallbackPortrait, {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.44),
-		Size = UDim2.new(1, -8, 1, -26),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, -4, 1, -4),
 		BackgroundTransparency = 1,
-		ScaleType = Enum.ScaleType.Fit,
+		ScaleType = Enum.ScaleType.Crop,
 		ZIndex = 2,
 	})
 	if portraitId then
@@ -1928,9 +1952,9 @@ function UITheme.createPortrait(parent: Instance, entityKey: string, accentColor
 		crtFooter.Name = "PortraitCommsBar"
 		crtFooter.AnchorPoint = Vector2.new(0, 1)
 		crtFooter.Position = UDim2.fromScale(0, 1)
-		crtFooter.Size = UDim2.new(1, 0, 0, 18)
-		crtFooter.BackgroundColor3 = Color3.fromHex("#040906")
-		crtFooter.BackgroundTransparency = 0.15
+		crtFooter.Size = UDim2.new(1, 0, 0, 16)
+		crtFooter.BackgroundColor3 = Color3.fromRGB(4, 6, 10)
+		crtFooter.BackgroundTransparency = 0.35
 		crtFooter.BorderSizePixel = 0
 		crtFooter.Active = false
 		crtFooter.ZIndex = 3
@@ -1964,16 +1988,18 @@ function UITheme.createPortrait(parent: Instance, entityKey: string, accentColor
 	return holder
 end
 
--- Classic StarCraft 3x3 Command Card Slot with optional 2D icon & corner hotkey badge (never attaches UIGradient to TextButton)
+-- Classic StarCraft 3x3 Command Card Slot with full-bleed 2D tile art, corner hotkey pill & translucent caption strip
 function UITheme.createCommandSlot(parent: Instance, opts: {[string]: any}): TextButton
 	local hasIcon = type(opts.assetId) == "string" and opts.assetId ~= ""
+	local cornerRadius = opts.cornerRadius ~= nil and opts.cornerRadius or 2
 	local btn = UITheme.createButton(parent, {
 		name = opts.name or "CommandSlot",
 		text = opts.text or "",
 		position = opts.position or UDim2.new(),
-		size = opts.size or UDim2.fromOffset(79, 39),
+		size = opts.size or UDim2.fromOffset(80, 40),
 		style = opts.style or "crimson",
 		hotkey = opts.hotkey,
+		cornerRadius = cornerRadius,
 		textSize = if hasIcon then math.min(opts.textSize or 10, 10) else (opts.textSize or 11),
 		wrapped = true,
 		zIndex = opts.zIndex or 44,
@@ -1981,36 +2007,59 @@ function UITheme.createCommandSlot(parent: Instance, opts: {[string]: any}): Tex
 	})
 	btn.ClipsDescendants = true
 	if hasIcon then
+		btn:SetAttribute("UseCaptionOverlay", true)
+		btn.TextTransparency = 1
+
+		-- Full-bleed tile artwork filling 100% of the command slot cell
 		local iconImg = Instance.new("ImageLabel")
 		iconImg.Name = "CommandIcon"
-		iconImg.AnchorPoint = Vector2.new(0, 0.5)
-		iconImg.Position = UDim2.new(0, 4, 0.5, 0)
-		iconImg.Size = UDim2.fromOffset(26, 26)
+		iconImg.AnchorPoint = Vector2.new(0.5, 0.5)
+		iconImg.Position = UDim2.fromScale(0.5, 0.5)
+		iconImg.Size = UDim2.new(1, -4, 1, -4)
 		iconImg.BackgroundTransparency = 1
 		iconImg.BorderSizePixel = 0
 		iconImg.Image = opts.assetId
-		iconImg.ScaleType = Enum.ScaleType.Fit
+		iconImg.ScaleType = Enum.ScaleType.Crop
 		iconImg.Active = false
 		iconImg.ZIndex = 2
 		iconImg.Parent = btn
+		addCorner(iconImg, math.max(1, cornerRadius))
 
+		-- Crisp tiny top-left corner hotkey pill above the artwork
 		local hotkeyPill = btn:FindFirstChild("HotkeyPill")
 		if hotkeyPill and hotkeyPill:IsA("TextLabel") then
-			hotkeyPill.Position = UDim2.new(1, -2, 0, 2)
-			hotkeyPill.Size = UDim2.fromOffset(15, 13)
+			hotkeyPill.AnchorPoint = Vector2.new(0, 0)
+			hotkeyPill.Position = UDim2.fromOffset(2, 2)
+			hotkeyPill.Size = UDim2.fromOffset(16, 13)
+			hotkeyPill.BackgroundColor3 = Color3.fromRGB(4, 6, 10)
+			hotkeyPill.BackgroundTransparency = 0.25
 			hotkeyPill.TextSize = 9
-			hotkeyPill.ZIndex = 4
+			hotkeyPill.ZIndex = 5
 		end
 
-		btn.TextXAlignment = Enum.TextXAlignment.Left
-		btn.TextYAlignment = Enum.TextYAlignment.Bottom
-		btn.TextTruncate = Enum.TextTruncate.AtEnd
-		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft = UDim.new(0, 32)
-		pad.PaddingRight = UDim.new(0, 3)
-		pad.PaddingTop = UDim.new(0, 13)
-		pad.PaddingBottom = UDim.new(0, 2)
-		pad.Parent = btn
+		-- Sleek translucent dark bottom caption strip so artwork fills 100% of the tile cleanly
+		local captionStrip = UITheme.createLabel(btn, {
+			name = "SlotCaption",
+			position = UDim2.new(0, 0, 1, -15),
+			size = UDim2.new(1, 0, 0, 15),
+			backgroundColor = Color3.fromRGB(4, 6, 10),
+			backgroundTransparency = 0.35,
+			text = btn.Text,
+			font = UITheme.Fonts.Heading,
+			textSize = math.min(opts.textSize or 10, 10),
+			textColor = btn.TextColor3,
+			xAlign = Enum.TextXAlignment.Center,
+			yAlign = Enum.TextYAlignment.Center,
+			zIndex = 4,
+		})
+		captionStrip.TextTruncate = Enum.TextTruncate.AtEnd
+		captionStrip.Active = false
+		btn:GetPropertyChangedSignal("Text"):Connect(function()
+			captionStrip.Text = btn.Text
+		end)
+		btn:GetPropertyChangedSignal("TextColor3"):Connect(function()
+			captionStrip.TextColor3 = btn.TextColor3
+		end)
 	elseif type(opts.glyph) == "string" and opts.glyph ~= "" then
 		local glyphLbl = UITheme.createLabel(btn, {
 			name = "SlotGlyph",

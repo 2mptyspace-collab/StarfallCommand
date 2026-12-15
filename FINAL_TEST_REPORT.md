@@ -61,6 +61,23 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
 
+### 교전 배너 겹침 · 풀블리드 2D 아트워크 확장 · `ContentProvider:PreloadAsync` 프리로드 · 서버 `GetDebugId` 오류 수정(소스/빌드 검증 기준, Studio 런타임 재검증 대기)
+
+소유자가 커밋 `9e491f2` Roblox Studio 플레이 테스트에서 보고한 UI/UX 개선 3건과 서버 Output 로그의 `Instance:GetDebugId()` Plugin 권한 오류를 모두 수정하고 영구 회귀 검사를 추가했다.
+
+1. **서버 `Instance:GetDebugId()` Plugin 권한 충돌 제거 (`Main.server.luau`)**:
+   - **원인**: `Main.server.luau`의 0.2초 스냅샷 루프(`2155행`)와 광물 채집 토큰 생성(`1100행`)이 Plugin 전용 API인 `:GetDebugId()`를 호출해 일반 서버 스레드에서 주기적으로 `The current thread cannot call GetDebugId (lacking capability Plugin)` 오류를 발생시켰다.
+   - **수정**: 약한 키 테이블(`__mode = "k"`), 순차 카운터, `EntityId` 속성 기반의 일반 Luau `getRuntimeId(instance)` 헬퍼로 전면 교체하고 `tests/smoke_check.ps1`에 `src/` 내 `:GetDebugId(` 금지 단언을 추가했다.
+2. **인게임 교전 알림 배너(`PanBanner`) 우상단 자원/항복 바 겹침 수정 (`Main.client.luau`)**:
+   - PC `PanBanner`를 우상단 자원/항복/메뉴 바(`Y = 8..48px`) 아래쪽 중앙(`Position = UDim2.new(0.5, 0, 0, 52)`, 높이 `28px`, `PanBannerConstraint` 최대 너비 `360px` + 뷰포트 폭 클램핑)으로 이동했고, 모바일도 `MobileTopRibbon` 아래 `Y = 48px`(높이 `24px`, 좁은 화면 미니맵 `Y = 76px` 하향)으로 배치해 모든 해상도에서 겹침을 제거했다.
+3. **22종 2D PNG 아트워크 풀블리드(Full-Bleed) 슬롯 전면 개선 (`UITheme.luau`, `Main.client.luau`)**:
+   - **PC 3×3 커맨드 카드**: 모든 명령(8종)·건물(3종)·유닛(6종) 슬롯 이미지를 `Size = UDim2.new(1, -4, 1, -4)`, `ScaleType = Enum.ScaleType.Crop` 풀블리드로 확대하고 좌상단 소형 단축키 배지(`ZIndex = 5`)와 하단 반투명 캡션 스트립(`SlotCaption`, 높이 `15px`, 투명도 `0.35`, `ZIndex = 4`)을 겹쳐 아트워크가 버튼 칸을 꽉 채우도록 개편했다.
+   - **PC 선택 콘솔 & 모바일 원형 메달리온**: 단일 선택 CRT 초상화(`104×154`, `Size = UDim2.new(1, -4, 1, -4)`, `ScaleType.Crop`)·와이어프레임(`108×154` 박스 내 `Size = UDim2.new(1, -6, 1, -6)`, `ScaleType.Fit`)·2×6 다중 선택 타일(`Size = UDim2.new(1, -2, 1, -2)`, `ScaleType.Crop` + 하단 4px 체력바)과 모바일 원형 메달리온(`Size = UDim2.new(1, -4, 1, -4)`, `ScaleType.Crop`, `UICorner(1, 0)`)을 모두 풀블리드로 확장했다. 자원 아이콘(PC `28×28`, 모바일 `22×22`), `TerranEmblem`(로비·대기실 헤더 `44×44`, 스탠바이 `72×72`), `LobbyBackdrop` 스크림 투명도(`0.58`)도 함께 개선했다.
+4. **백그라운드 `ContentProvider:PreloadAsync` 즉시 로딩 적용 (`AssetCatalog.luau`, `Main.client.luau`)**:
+   - `AssetCatalog.getAllAssetIds()`를 구현하고 클라이언트 시작 직후 비차단 `task.spawn`에서 `LobbyBackdrop`·`TerranEmblem` 우선 프리로드 후 전체 22종 에셋을 일괄 프리로드해 대기실 및 인게임 첫 표시 지연을 해소했다.
+5. **정적 감사 · 회귀 검사 · 빌드 검증**:
+   - 전체 36개 `.luau` 감사(구분자/모호 구문 오류 0건, `src/` `:GetDebugId(` 0건, 최대 동시 지역 변수 `Main.server.luau` 150 / `Main.client.luau` 141, `Localization.luau` `ko`/`en` 424개 키 100% 일치·참조 554건 누락 0건, 클라이언트 `UI.*`/`Fn.*` 미선언 0건), `.\build-place.ps1` 및 `.\tests\smoke_check.ps1` 종료 코드 0 통과를 확인했다. (Roblox Studio 실플레이·Android 실기기·멀티플레이 런타임 테스트는 미실행 상태이므로 11단계는 계속 미검증 상태다.)
+
 ### 테라 연합 2D PNG 에셋 22종 연동 및 PC/모바일 UI 렌더링 검증(소스/빌드 검증 기준, Studio 런타임 재검증 대기)
 
 1. **`AssetCatalog.luau` 22종 Asset ID 1:1 등록 및 게터 완비**:

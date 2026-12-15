@@ -665,6 +665,49 @@ function AssetCatalog.applyOrFallback(
 	return AssetCatalog.applyImageOrFallback(parent, assetId, key, fallbackBuilder, imageProps)
 end
 
+function AssetCatalog.getAllAssetIds(): {string}
+	local result: {string} = {}
+	local seen: {[string]: boolean} = {}
+
+	local function push(value: any)
+		if isValidAssetId(value) then
+			local id = value :: string
+			if not seen[id] then
+				seen[id] = true
+				table.insert(result, id)
+			end
+		end
+	end
+
+	local function collectRecursive(node: any)
+		if typeof(node) ~= "table" then
+			push(node)
+			return
+		end
+		for _, child in node do
+			if typeof(child) == "table" then
+				collectRecursive(child)
+			else
+				push(child)
+			end
+		end
+	end
+
+	-- Prioritize lobby-visible visuals first, then HUD resources, commands, buildings, units, and any remaining slots
+	push(AssetCatalog.getBackdrop())
+	push(AssetCatalog.getEmblem("Terra Federation"))
+	push(AssetCatalog.getResourceIcon("Minerals"))
+	push(AssetCatalog.getResourceIcon("Gas"))
+	push(AssetCatalog.getResourceIcon("Supply"))
+	collectRecursive(AssetCatalog.Assets.UI)
+	collectRecursive(AssetCatalog.Assets.CommandIcons)
+	collectRecursive(AssetCatalog.Assets.TerraBuildings)
+	collectRecursive(AssetCatalog.Assets.TerraUnits)
+	collectRecursive(AssetCatalog.Assets)
+
+	return result
+end
+
 function AssetCatalog.getCatalogEntries()
 	return AssetCatalog.Entries
 end

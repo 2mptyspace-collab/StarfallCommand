@@ -72,6 +72,29 @@ local roomManagerState = if ServerRole.assertLobby(serverRole) then "loading" el
 local studioLocalBattleActive = false
 local chatWindows: {[number]: {number}} = {}
 
+-- Normal server-safe unique instance ID generator (avoids Plugin-only GetDebugId API)
+local getRuntimeId: (Instance) -> string
+do
+	local runtimeIdMap: {[Instance]: string} = setmetatable({}, {__mode = "k"}) :: any
+	local runtimeIdCounter = 0
+	getRuntimeId = function(instance: Instance): string
+		local existing = runtimeIdMap[instance]
+		if existing then
+			return existing
+		end
+		local attrId = instance:GetAttribute("EntityId")
+		if type(attrId) == "string" and attrId ~= "" then
+			runtimeIdMap[instance] = attrId
+			return attrId
+		end
+		runtimeIdCounter += 1
+		local generated = "ent-" .. tostring(runtimeIdCounter)
+		runtimeIdMap[instance] = generated
+		instance:SetAttribute("EntityId", generated)
+		return generated
+	end
+end
+
 local mapAdmin = MapAdminService.new(MapRegistry)
 local mapCatalogState = "loading"
 local mapLoadError = nil
@@ -1097,7 +1120,7 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 			return
 		end
 		resourceNode:SetAttribute("Stock", stock - TerraEconomy.GatherPayout)
-		local tripToken = player.UserId .. "-" .. tostring(resourceNode:GetDebugId()) .. "-" .. tostring(os.clock()) .. "-" .. tostring(random:NextInteger(1, 1000000))
+		local tripToken = player.UserId .. "-" .. getRuntimeId(resourceNode) .. "-" .. tostring(os.clock()) .. "-" .. tostring(random:NextInteger(1, 1000000))
 		moveEntityPart(worker, Vector3.new(resourceNode.Position.X, resourceNode.Position.Y + 3, resourceNode.Position.Z), resourceNode.Position - worker.Position)
 		gatherTrips[worker] = {player = player, base = base, node = resourceNode, token = tripToken, phase = "return", reserved = true}
 		worker:SetAttribute("Gathering", true)
@@ -2152,7 +2175,7 @@ RunService.Heartbeat:Connect(function(delta)
 			local units = {}
 			for part, data in entities do
 				if part.Parent then
-					units[tostring(part:GetDebugId())] = {
+					units[getRuntimeId(part)] = {
 						unitId = data.unitId,
 						kind = data.kind,
 						position = part.Position,

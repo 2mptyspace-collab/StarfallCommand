@@ -5,6 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
 local StarterGui = game:GetService("StarterGui")
+local ContentProvider = game:GetService("ContentProvider")
 
 -- RTS UI: disable CoreGui Health/Backpack/EmotesMenu/PlayerList so Roblox overlays never clash with the top-right HUD or flash red
 pcall(function()
@@ -42,6 +43,31 @@ local ChannelChat = waitForRemote("ChannelChat")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AssetCatalog = require(Shared:WaitForChild("AssetCatalog"))
+
+-- Preload all 22 Terra Federation 2D PNGs in the background (never blocks lobby UI startup):
+-- high-priority LobbyBackdrop & TerranEmblem first, then every icon/portrait into Roblox VRAM.
+task.spawn(function()
+	local priorityIds: {string} = {}
+	local backdropId = AssetCatalog.getBackdrop()
+	if backdropId then
+		table.insert(priorityIds, backdropId)
+	end
+	local emblemId = AssetCatalog.getEmblem("Terra Federation")
+	if emblemId then
+		table.insert(priorityIds, emblemId)
+	end
+	if #priorityIds > 0 then
+		pcall(function()
+			ContentProvider:PreloadAsync(priorityIds)
+		end)
+	end
+	local allAssetIds = AssetCatalog.getAllAssetIds()
+	if #allAssetIds > 0 then
+		pcall(function()
+			ContentProvider:PreloadAsync(allAssetIds)
+		end)
+	end
+end)
 local Localization = require(Shared:WaitForChild("Localization"))
 local CommandSystem = require(Shared:WaitForChild("CommandSystem"))
 local Synchronization = require(Shared:WaitForChild("Synchronization"))
@@ -315,8 +341,8 @@ do
 	local emblemHolder = Instance.new("Frame")
 	emblemHolder.Name = "TerranEmblem"
 	emblemHolder.AnchorPoint = Vector2.new(0, 0.5)
-	emblemHolder.Position = UDim2.new(0, 8, 0.5, 0)
-	emblemHolder.Size = UDim2.fromOffset(38, 38)
+	emblemHolder.Position = UDim2.new(0, 6, 0.5, 0)
+	emblemHolder.Size = UDim2.fromOffset(44, 44)
 	emblemHolder.BackgroundTransparency = 1
 	emblemHolder.ZIndex = 3
 	emblemHolder.Parent = logoBadge
@@ -324,8 +350,8 @@ do
 
 	local logoTitle = UITheme.createLabel(logoBadge, {
 		name = "Logo",
-		position = UDim2.fromOffset(54, 6),
-		size = UDim2.new(1, -62, 0, 22),
+		position = UDim2.fromOffset(56, 6),
+		size = UDim2.new(1, -64, 0, 22),
 		text = t("app.title"),
 		font = Fonts.Display,
 		textSize = 18,
@@ -334,8 +360,8 @@ do
 
 	local logoSubtitle = UITheme.createLabel(logoBadge, {
 		name = "LogoSubtitle",
-		position = UDim2.fromOffset(54, 28),
-		size = UDim2.new(1, -62, 0, 15),
+		position = UDim2.fromOffset(56, 28),
+		size = UDim2.new(1, -64, 0, 15),
 		text = t("bnet.subtag"),
 		font = Fonts.SemiBold,
 		textSize = 10,
@@ -2470,25 +2496,25 @@ do
 		minSize = Vector2.new(320, 260),
 		dialogTransparency = 0.26,
 		accentColor = Colors.CrimsonBright,
-		headerHeight = 44,
+		headerHeight = 52,
 		footerHeight = 54,
 		zIndex = 30,
 	})
 	local waiting = waitingModal.backdrop
 
-	-- Terran Federation Emblem badge in Waiting Room header
+	-- Terran Federation Emblem badge in Waiting Room header (44x44 crisp Fit)
 	local waitingEmblemHolder = Instance.new("Frame")
 	waitingEmblemHolder.Name = "WaitingTerranEmblem"
 	waitingEmblemHolder.AnchorPoint = Vector2.new(0, 0.5)
-	waitingEmblemHolder.Position = UDim2.new(0, 22, 0.5, 0)
-	waitingEmblemHolder.Size = UDim2.fromOffset(24, 24)
+	waitingEmblemHolder.Position = UDim2.new(0, 18, 0.5, 0)
+	waitingEmblemHolder.Size = UDim2.fromOffset(44, 44)
 	waitingEmblemHolder.BackgroundTransparency = 1
 	waitingEmblemHolder.Active = false
 	waitingEmblemHolder.ZIndex = 4
 	waitingEmblemHolder.Parent = waitingModal.header
 	UITheme.createEmblem(waitingEmblemHolder, "TerranFederation", Colors.Amber)
-	waitingModal.titleLabel.Position = UDim2.fromOffset(52, 0)
-	waitingModal.titleLabel.Size = UDim2.new(1, -110, 1, 0)
+	waitingModal.titleLabel.Position = UDim2.fromOffset(68, 0)
+	waitingModal.titleLabel.Size = UDim2.new(1, -130, 1, 0)
 
 	local waitingModeLabel = UITheme.createBadge(waitingModal.header, {
 		name = "WaitingMode",
@@ -2666,8 +2692,8 @@ do
 		local factionEmblem = Instance.new("Frame")
 		factionEmblem.Name = "FactionEmblem"
 		factionEmblem.AnchorPoint = Vector2.new(0, 0.5)
-		factionEmblem.Position = UDim2.new(0, 4, 0.5, 0)
-		factionEmblem.Size = UDim2.fromOffset(16, 16)
+		factionEmblem.Position = UDim2.new(0, 3, 0.5, 0)
+		factionEmblem.Size = UDim2.fromOffset(18, 18)
 		factionEmblem.BackgroundTransparency = 1
 		factionEmblem.Active = false
 		factionEmblem.Visible = false
@@ -3294,8 +3320,16 @@ do
 	local matchTimerLabel = UITheme.createBadge(matchInfoPill, {name = "MatchTimer", anchorPoint = Vector2.new(1, 0.5), position = UDim2.new(1, -10, 0.5, 0), size = UDim2.fromOffset(66, 26), text = "00:00", color = Colors.EmeraldBright, textSize = 13})
 	matchTimerLabel.Font = Fonts.Mono
 
-	local panBanner = UITheme.createCrimsonConsole(matchUi, {name = "PanBanner", anchorPoint = Vector2.new(0.5, 0), position = UDim2.new(0.5, 0, 0, 8), size = UDim2.fromOffset(320, 28), backgroundTransparency = 0.22, strokeColor = Colors.CrimsonBorder, zIndex = 43})
+	-- Combat/status notification banner positioned cleanly BELOW the top-right Resource/Surrender bar (Y=52px on PC)
+	local panBanner = UITheme.createCrimsonConsole(matchUi, {name = "PanBanner", anchorPoint = Vector2.new(0.5, 0), position = UDim2.new(0.5, 0, 0, 52), size = UDim2.fromOffset(320, 28), backgroundTransparency = 0.22, strokeColor = Colors.CrimsonBorder, zIndex = 43})
+	local panBannerConstraint = Instance.new("UISizeConstraint")
+	panBannerConstraint.Name = "PanBannerConstraint"
+	panBannerConstraint.MaxSize = Vector2.new(360, 28)
+	panBannerConstraint.MinSize = Vector2.new(160, 24)
+	panBannerConstraint.Parent = panBanner
+	UI.panBannerConstraint = panBannerConstraint
 	UI.panFeedback = UITheme.createLabel(panBanner, {name = "PanFeedback", position = UDim2.fromOffset(10, 0), size = UDim2.new(1, -20, 1, 0), text = t("hud.commandOnline"), font = Fonts.SemiBold, textSize = 12, textColor = Colors.EmeraldBright, xAlign = Enum.TextXAlignment.Center})
+	UI.panFeedback.TextTruncate = Enum.TextTruncate.AtEnd
 
 	-- Raised top-right Resource / Surrender / Menu bar (Y = 8px on PC, reclaiming vertical battlefield view)
 	local resourcesPanel = UITheme.createArmorFrame(matchUi, {name = "Resources", anchorPoint = Vector2.new(1, 0), position = UDim2.new(1, -10, 0, 8), size = UDim2.fromOffset(486, 40), hazardStripes = false, rivets = false, zIndex = 42})
@@ -3304,20 +3338,20 @@ do
 		local st = chip:FindFirstChildOfClass("UIStroke")
 		local iconBox = Instance.new("Frame")
 		iconBox.AnchorPoint = Vector2.new(0, 0.5)
-		iconBox.Position = UDim2.new(0, 5, 0.5, 0)
-		iconBox.Size = UDim2.fromOffset(22, 22)
+		iconBox.Position = UDim2.new(0, 3, 0.5, 0)
+		iconBox.Size = UDim2.fromOffset(28, 28)
 		iconBox.BackgroundTransparency = 1
 		iconBox.ZIndex = 3
 		iconBox.Parent = chip
 		UITheme.createEmblem(iconBox, emblemKind, color)
-		local cap = UITheme.createLabel(chip, {position = UDim2.fromOffset(30, 2), size = UDim2.new(1, -34, 0, 11), text = t(labelKey), font = Fonts.SemiBold, textSize = 9, textColor = Colors.TextMuted, xAlign = Enum.TextXAlignment.Right})
-		local val = UITheme.createLabel(chip, {position = UDim2.fromOffset(30, 13), size = UDim2.new(1, -34, 0, 17), text = initVal, font = Fonts.Mono, textSize = 13, textColor = color, xAlign = Enum.TextXAlignment.Right})
+		local cap = UITheme.createLabel(chip, {position = UDim2.fromOffset(33, 2), size = UDim2.new(1, -37, 0, 11), text = t(labelKey), font = Fonts.SemiBold, textSize = 9, textColor = Colors.TextMuted, xAlign = Enum.TextXAlignment.Right})
+		local val = UITheme.createLabel(chip, {position = UDim2.fromOffset(33, 13), size = UDim2.new(1, -37, 0, 17), text = initVal, font = Fonts.Mono, textSize = 13, textColor = color, xAlign = Enum.TextXAlignment.Right})
 		return val, st, cap
 	end
 
-	UI.mineralValLabel, _, UI.mineralCapLabel = makeResourceChip(8, 96, "Minerals", "hud.minerals", "500", Colors.Cyan)
-	UI.gasValLabel, _, UI.gasCapLabel = makeResourceChip(110, 88, "Gas", "hud.gas", "150", Colors.EmeraldBright)
-	UI.supplyValLabel, UI.supplyStroke, UI.supplyCapLabel = makeResourceChip(204, 112, "Supply", "hud.supply", "0/200", Colors.TextPrimary)
+	UI.mineralValLabel, _, UI.mineralCapLabel = makeResourceChip(8, 98, "Minerals", "hud.minerals", "500", Colors.Cyan)
+	UI.gasValLabel, _, UI.gasCapLabel = makeResourceChip(112, 90, "Gas", "hud.gas", "150", Colors.EmeraldBright)
+	UI.supplyValLabel, UI.supplyStroke, UI.supplyCapLabel = makeResourceChip(208, 114, "Supply", "hud.supply", "0/200", Colors.TextPrimary)
 
 	local resourceLabel = UITheme.createLabel(resourcesPanel, {name = "ResourceText", size = UDim2.fromOffset(1, 1), text = t("hud.resourceSummary", {mineral = 500, gas = 150, supply = 0, max = 200})})
 	resourceLabel.Visible = false
@@ -3535,18 +3569,18 @@ Fn.refreshSelectionPanel = function()
 		local unitSpec = if type(unitId) == "string" then TerraUnits.get(unitId) else TerraUnits.getByName(kind)
 		local buildingSpec = if isBuilding and type(unitId) == "string" then TerraEconomy.getBuilding(unitId) else nil
 
-		-- Left: Classic StarCraft green/yellow/red Wireframe Viewport + HP Bar
-		local wireframeFrame = UITheme.createCrimsonConsole(UI.selectionPanel, {name = "WireframeBox", position = UDim2.fromOffset(10, 10), size = UDim2.fromOffset(106, 154), strokeColor = hpCol, strokeThickness = 1.5})
+		-- Left: Classic StarCraft green/yellow/red Wireframe Viewport + HP Bar (generous full-box fill)
+		local wireframeFrame = UITheme.createCrimsonConsole(UI.selectionPanel, {name = "WireframeBox", position = UDim2.fromOffset(10, 10), size = UDim2.fromOffset(108, 154), strokeColor = hpCol, strokeThickness = 1.5})
 		local wireInner = Instance.new("Frame")
-		wireInner.Position = UDim2.fromOffset(6, 6)
-		wireInner.Size = UDim2.new(1, -12, 0, 104)
+		wireInner.Position = UDim2.fromOffset(2, 2)
+		wireInner.Size = UDim2.new(1, -4, 0, 112)
 		wireInner.BackgroundTransparency = 1
 		wireInner.Parent = wireframeFrame
 		UITheme.createWireframe(wireInner, tostring(unitId or kind), hpCol, false)
 
 		local hpBarBg = Instance.new("Frame")
-		hpBarBg.Position = UDim2.fromOffset(8, 116)
-		hpBarBg.Size = UDim2.new(1, -16, 0, 9)
+		hpBarBg.Position = UDim2.fromOffset(6, 118)
+		hpBarBg.Size = UDim2.new(1, -12, 0, 9)
 		hpBarBg.BackgroundColor3 = Colors.SteelDark
 		hpBarBg.BorderSizePixel = 0
 		hpBarBg.Parent = wireframeFrame
@@ -3556,28 +3590,28 @@ Fn.refreshSelectionPanel = function()
 		hpFill.BorderSizePixel = 0
 		hpFill.Parent = hpBarBg
 
-		UITheme.createLabel(wireframeFrame, {position = UDim2.fromOffset(6, 130), size = UDim2.new(1, -12, 0, 18), text = string.format("%d / %d", math.floor(hp), math.floor(maxHp)), font = Fonts.Mono, textSize = 11, textColor = hpCol, xAlign = Enum.TextXAlignment.Center})
+		UITheme.createLabel(wireframeFrame, {position = UDim2.fromOffset(6, 131), size = UDim2.new(1, -12, 0, 18), text = string.format("%d / %d", math.floor(hp), math.floor(maxHp)), font = Fonts.Mono, textSize = 11, textColor = hpCol, xAlign = Enum.TextXAlignment.Center})
 
-		-- Right: Classic StarCraft CRT Comms Portrait Viewport
-		local portraitFrame = UITheme.createCrimsonConsole(UI.selectionPanel, {name = "PortraitBox", anchorPoint = Vector2.new(1, 0), position = UDim2.new(1, -10, 0, 10), size = UDim2.fromOffset(92, 154), strokeColor = Colors.BronzeLight, strokeThickness = 1.5})
+		-- Right: Classic StarCraft CRT Comms Portrait Viewport (full-bleed Crop art filling 100% of frame)
+		local portraitFrame = UITheme.createCrimsonConsole(UI.selectionPanel, {name = "PortraitBox", anchorPoint = Vector2.new(1, 0), position = UDim2.new(1, -10, 0, 10), size = UDim2.fromOffset(104, 154), strokeColor = Colors.BronzeLight, strokeThickness = 1.5})
 		local portraitInner = Instance.new("Frame")
-		portraitInner.Position = UDim2.fromOffset(4, 4)
-		portraitInner.Size = UDim2.new(1, -8, 1, -8)
+		portraitInner.Position = UDim2.fromScale(0, 0)
+		portraitInner.Size = UDim2.fromScale(1, 1)
 		portraitInner.BackgroundTransparency = 1
 		portraitInner.Parent = portraitFrame
 		UITheme.createPortrait(portraitInner, tostring(unitId or kind), hpCol)
 
 		-- Center: Unit Name, Rank/Kills, Tactical Stats, Order Badge & Production/Construction Bar
 		local displayKindName = isBuilding and Localization.buildingName(unitId or kind) or Localization.unitName(unitId or kind)
-		UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(126, 8), size = UDim2.new(1, -234, 0, 22), text = displayKindName, font = Fonts.Display, textSize = 16, textColor = Colors.TextPrimary})
+		UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(126, 8), size = UDim2.new(1, -246, 0, 22), text = displayKindName, font = Fonts.Display, textSize = 16, textColor = Colors.TextPrimary})
 		local metaLine = if isBuilding
 			then t("hud.structureTag")
 			else t("hud.rankLabel", {rank = rankForKills(kills)}) .. "  ·  " .. t("hud.killsLabel", {kills = kills})
-		UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(126, 30), size = UDim2.new(1, -234, 0, 16), text = metaLine, font = Fonts.SemiBold, textSize = 10, textColor = isBuilding and Colors.IceBlue or Colors.Amber})
+		UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(126, 30), size = UDim2.new(1, -246, 0, 16), text = metaLine, font = Fonts.SemiBold, textSize = 10, textColor = isBuilding and Colors.IceBlue or Colors.Amber})
 
 		local statRow = Instance.new("Frame")
 		statRow.Position = UDim2.fromOffset(126, 50)
-		statRow.Size = UDim2.new(1, -234, 0, 38)
+		statRow.Size = UDim2.new(1, -246, 0, 38)
 		statRow.BackgroundTransparency = 1
 		statRow.Parent = UI.selectionPanel
 		local statLayout = Instance.new("UIListLayout", statRow)
@@ -3616,10 +3650,10 @@ Fn.refreshSelectionPanel = function()
 		if prodActive or (buildProgress and buildProgress > 0 and buildProgress < 1) then
 			local pct = math.clamp(prodActive and (prodProgress or 0) or (buildProgress or 0), 0, 1)
 			local progLabel = prodActive and t("hud.trainingProgress", {pct = math.floor(pct * 100), queue = math.max(1, queueSize)}) or t("hud.buildingProgress", {pct = math.floor(pct * 100)})
-			UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(126, 126), size = UDim2.new(1, -236, 0, 14), text = progLabel, font = Fonts.SemiBold, textSize = 10, textColor = Colors.EmeraldBright})
+			UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(126, 126), size = UDim2.new(1, -248, 0, 14), text = progLabel, font = Fonts.SemiBold, textSize = 10, textColor = Colors.EmeraldBright})
 			local barBg = Instance.new("Frame")
 			barBg.Position = UDim2.fromOffset(126, 144)
-			barBg.Size = UDim2.new(1, -238, 0, 10)
+			barBg.Size = UDim2.new(1, -250, 0, 10)
 			barBg.BackgroundColor3 = Colors.SteelDark
 			barBg.BorderSizePixel = 0
 			barBg.Parent = UI.selectionPanel
@@ -3656,6 +3690,7 @@ Fn.refreshSelectionPanel = function()
 		tile.Name = "UnitTile"
 		tile.BackgroundColor3 = Color3.fromHex("#050A07")
 		tile.BorderSizePixel = 0
+		tile.ClipsDescendants = true
 		tile.AutoButtonColor = false
 		tile.Text = ""
 		tile.Parent = grid
@@ -3665,22 +3700,27 @@ Fn.refreshSelectionPanel = function()
 		ts.Parent = tile
 
 		local iconSlot = Instance.new("Frame")
-		iconSlot.Position = UDim2.fromOffset(4, 4)
-		iconSlot.Size = UDim2.new(1, -8, 0, 44)
+		iconSlot.Position = UDim2.fromScale(0, 0)
+		iconSlot.Size = UDim2.fromScale(1, 1)
 		iconSlot.BackgroundTransparency = 1
+		iconSlot.ZIndex = 2
 		iconSlot.Parent = tile
 		UITheme.createWireframe(iconSlot, tostring(unitId or kind), hpCol, true)
 
 		local tileBar = Instance.new("Frame")
-		tileBar.Position = UDim2.fromOffset(4, 52)
-		tileBar.Size = UDim2.new(1, -8, 0, 6)
+		tileBar.AnchorPoint = Vector2.new(0, 1)
+		tileBar.Position = UDim2.fromScale(0, 1)
+		tileBar.Size = UDim2.new(1, 0, 0, 4)
 		tileBar.BackgroundColor3 = Colors.Void
+		tileBar.BackgroundTransparency = 0.2
 		tileBar.BorderSizePixel = 0
+		tileBar.ZIndex = 5
 		tileBar.Parent = tile
 		local tileFill = Instance.new("Frame")
 		tileFill.Size = UDim2.fromScale(ratio, 1)
 		tileFill.BackgroundColor3 = hpCol
 		tileFill.BorderSizePixel = 0
+		tileFill.ZIndex = 6
 		tileFill.Parent = tileBar
 
 		tile.Activated:Connect(function()
@@ -3753,9 +3793,9 @@ do
 	tabTrainBtn.TextSize = 11
 
 	local function slotPos(col: number, row: number): UDim2
-		return UDim2.fromOffset(col * 83, row * 43)
+		return UDim2.fromOffset(col * 84, row * 43)
 	end
-	local SLOT_SIZE = UDim2.fromOffset(79, 39)
+	local SLOT_SIZE = UDim2.fromOffset(80, 40)
 
 	local function commandButton(name: string, text: string, col: number, row: number, callback, style: string?, hotkey: string?, tooltipKey: string?, iconKey: string?, glyph: string?): TextButton
 		local control = UITheme.createCommandSlot(commandMenu, {
@@ -4011,31 +4051,31 @@ do
 	local mobResStrip = Instance.new("Frame")
 	mobResStrip.Name = "MobileResourceStrip"
 	mobResStrip.AnchorPoint = Vector2.new(0, 0.5)
-	mobResStrip.Position = UDim2.new(0, 150, 0.5, 0)
-	mobResStrip.Size = UDim2.fromOffset(230, 26)
+	mobResStrip.Position = UDim2.new(0, 148, 0.5, 0)
+	mobResStrip.Size = UDim2.fromOffset(244, 26)
 	mobResStrip.BackgroundTransparency = 1
 	mobResStrip.ZIndex = 45
 	mobResStrip.Parent = mobileTopRibbon
 	local mobResLayout = Instance.new("UIListLayout", mobResStrip)
 	mobResLayout.FillDirection = Enum.FillDirection.Horizontal
 	mobResLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	mobResLayout.Padding = UDim.new(0, 10)
+	mobResLayout.Padding = UDim.new(0, 8)
 
 	local function makeMobResItem(emblemKind: string, initVal: string, color: Color3): TextLabel
 		local item = Instance.new("Frame")
-		item.Size = UDim2.fromOffset(70, 22)
+		item.Size = UDim2.fromOffset(76, 24)
 		item.BackgroundTransparency = 1
 		item.ZIndex = 45
 		item.Parent = mobResStrip
 		local ico = Instance.new("Frame")
 		ico.AnchorPoint = Vector2.new(0, 0.5)
 		ico.Position = UDim2.new(0, 0, 0.5, 0)
-		ico.Size = UDim2.fromOffset(18, 18)
+		ico.Size = UDim2.fromOffset(22, 22)
 		ico.BackgroundTransparency = 1
 		ico.ZIndex = 46
 		ico.Parent = item
 		UITheme.createEmblem(ico, emblemKind, color)
-		return UITheme.createLabel(item, {position = UDim2.fromOffset(21, 0), size = UDim2.new(1, -21, 1, 0), text = initVal, font = Fonts.Mono, textSize = 12, textColor = color, zIndex = 46})
+		return UITheme.createLabel(item, {position = UDim2.fromOffset(25, 0), size = UDim2.new(1, -25, 1, 0), text = initVal, font = Fonts.Mono, textSize = 12, textColor = color, zIndex = 46})
 	end
 
 	UI.mobMineralLabel = makeMobResItem("Minerals", "500", Colors.Cyan)
@@ -4702,7 +4742,7 @@ do
 			UI.mobileTopRibbon.Position = UDim2.fromOffset(96, 6)
 			UI.mobileTopRibbon.Size = UDim2.new(1, -102, 0, 34)
 			local miniDim = S.deviceMode == "phone" and 112 or 138
-			UI.mobileMinimapDock.Position = UDim2.new(1, -8, 0, 44)
+			UI.mobileMinimapDock.Position = UDim2.new(1, -8, 0, viewport.X < 520 and 76 or 48)
 			UI.mobileMinimapDock.Size = UDim2.fromOffset(miniDim, miniDim)
 
 			UI.minimapCanvas.Parent = UI.mobileMinimapViewport
@@ -4713,8 +4753,11 @@ do
 			UI.mobileActionDock.Size = UDim2.fromOffset(dockWidth, 106)
 			UI.mobileSelectionPill.Position = UDim2.new(1, -12, 1, -120)
 
-			UI.panBanner.Position = UDim2.new(0.5, 0, 0, 44)
-			UI.panBanner.Size = UDim2.fromOffset(math.min(260, viewport.X - miniDim - 32), 26)
+			UI.panBanner.Position = UDim2.new(0.5, 0, 0, 48)
+			UI.panBanner.Size = UDim2.fromOffset(math.clamp(viewport.X - miniDim * 2 - 28, 160, 280), 24)
+			if UI.panBannerConstraint then
+				UI.panBannerConstraint.MaxSize = Vector2.new(300, 24)
+			end
 			UI.panFeedback.Text = S.deviceMode == "phone" and t("hud.phoneHint") or t("hud.tabletHint")
 		else
 			UI.mobileHud.Visible = false
@@ -4723,10 +4766,14 @@ do
 			UI.matchInfoPill.Visible = true
 			UI.resourcesPanel.Visible = true
 
-			-- Keep ONLY top-left clear of Roblox icon; raise top-right Resource/Surrender/Menu bar to Y = 8px!
+			-- Keep top-left clear of Roblox icon, top-right Resource/Surrender/Menu bar at Y=8px,
+			-- and combat/status PanBanner cleanly BELOW both at Y=52px so they NEVER overlap!
 			UI.matchInfoPill.Position = UDim2.fromOffset(12, topSafe + 2)
-			UI.panBanner.Position = UDim2.new(0.5, 0, 0, 8)
-			UI.panBanner.Size = UDim2.fromOffset(320, 28)
+			UI.panBanner.Position = UDim2.new(0.5, 0, 0, 52)
+			UI.panBanner.Size = UDim2.fromOffset(math.clamp(viewport.X - 580, 180, 360), 28)
+			if UI.panBannerConstraint then
+				UI.panBannerConstraint.MaxSize = Vector2.new(360, 28)
+			end
 			UI.resourcesPanel.Position = UDim2.new(1, -10, 0, 8)
 			UI.resourcesPanel.Size = UDim2.fromOffset(486, 40)
 
@@ -5497,7 +5544,7 @@ local function applyResponsiveLayout()
 	end
 
 	if viewport.X < 740 then
-		UI.logoBadge.Size = UDim2.fromOffset(204, 44)
+		UI.logoBadge.Size = UDim2.fromOffset(212, 46)
 		UI.logoTitle.TextSize = 14
 		UI.marqueePanel.Visible = false
 
@@ -5521,7 +5568,7 @@ local function applyResponsiveLayout()
 		UI.createActionBar.Position = UDim2.new(0, 10, 1, -10)
 		UI.createActionBar.Size = UDim2.new(1, -20, 0, 42)
 	elseif viewport.X < 1100 then
-		UI.logoBadge.Size = UDim2.fromOffset(248, 44)
+		UI.logoBadge.Size = UDim2.fromOffset(252, 50)
 		UI.logoTitle.TextSize = 16
 		UI.marqueePanel.Visible = true
 		UI.marqueePanel.Position = UDim2.new(0, 272, 0.5, 2)
@@ -5552,7 +5599,7 @@ local function applyResponsiveLayout()
 		UI.createActionBar.Position = UDim2.new(0.60, 6, 1, -14)
 		UI.createActionBar.Size = UDim2.new(0.40, -20, 0, 44)
 	else
-		UI.logoBadge.Size = UDim2.fromOffset(282, 46)
+		UI.logoBadge.Size = UDim2.fromOffset(286, 50)
 		UI.logoTitle.TextSize = 18
 		UI.marqueePanel.Visible = true
 		UI.marqueePanel.Position = UDim2.new(0, 308, 0.5, 2)
