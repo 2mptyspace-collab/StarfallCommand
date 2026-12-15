@@ -475,11 +475,26 @@ function UITheme.createMobileMedallion(parent: Instance, opts: {[string]: any}):
 
 	local glyphText = opts.glyph or ""
 	local captionText = opts.label or ""
+	local hasCustomIcon = type(opts.assetId) == "string" and opts.assetId ~= ""
+	if hasCustomIcon then
+		local iconImg = Instance.new("ImageLabel")
+		iconImg.Name = "MedallionIcon"
+		iconImg.AnchorPoint = Vector2.new(0.5, 0.5)
+		iconImg.Position = UDim2.fromScale(0.5, captionText ~= "" and 0.42 or 0.5)
+		iconImg.Size = UDim2.fromScale(0.62, 0.62)
+		iconImg.BackgroundTransparency = 1
+		iconImg.BorderSizePixel = 0
+		iconImg.Image = opts.assetId
+		iconImg.ScaleType = Enum.ScaleType.Fit
+		iconImg.Active = false
+		iconImg.ZIndex = (opts.zIndex or 45) + 2
+		iconImg.Parent = innerRing
+	end
 	local glyphLabel = UITheme.createLabel(innerRing, {
 		name = "Glyph",
 		position = UDim2.fromOffset(0, captionText ~= "" and 4 or 0),
 		size = UDim2.new(1, 0, captionText ~= "" and 0.52 or 1, 0),
-		text = glyphText,
+		text = if hasCustomIcon then "" else glyphText,
 		font = UITheme.Fonts.Display,
 		textSize = opts.glyphSize or (captionText ~= "" and 15 or 18),
 		textColor = opts.textColor or ringColor:Lerp(Color3.new(1, 1, 1), 0.55),
@@ -894,6 +909,8 @@ function UITheme.createTextBox(parent: Instance, opts: {[string]: any}): TextBox
 	box.ClearTextOnFocus = opts.clearTextOnFocus == true
 	box.MultiLine = opts.multiLine == true
 	box.TextWrapped = opts.wrapped == true
+	box.ClipsDescendants = true
+	box.TextTruncate = Enum.TextTruncate.None
 	if opts.textEditable ~= nil then
 		box.TextEditable = opts.textEditable
 	end
@@ -1183,8 +1200,11 @@ function UITheme.createEmblem(parent: Instance, kind: string, accentColor: Color
 		["terra-recon-vehicle"] = {"UnitPortraits", "terra-recon-vehicle"},
 		["terra-tank"] = {"UnitPortraits", "terra-tank"},
 		["terra-fighter-aircraft"] = {"UnitPortraits", "terra-fighter-aircraft"},
-		["terra-command-center"] = {"BuildingPortraits", "terra-command-center"},
-		["terra-barracks"] = {"BuildingPortraits", "terra-barracks"},
+		["Dropship"] = {"UnitPortraits", "Dropship"},
+		["Battlecruiser"] = {"UnitPortraits", "Battlecruiser"},
+		["terra-command-center"] = {"BuildingIcons", "terra-command-center"},
+		["terra-supply-depot"] = {"BuildingIcons", "terra-supply-depot"},
+		["terra-barracks"] = {"BuildingIcons", "terra-barracks"},
 	}
 
 	local mapped = categoryMap[kind]
@@ -1666,6 +1686,228 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 	end
 
 	return viewport
+end
+
+-- Classic StarCraft Green/Yellow/Red Wireframe Display (uses AssetCatalog Wireframe with HP tint, or geometric Terran wireframe fallback)
+function UITheme.createWireframe(parent: Instance, entityKey: string, tintColor: Color3, compact: boolean?)
+	local holder = Instance.new("Frame")
+	holder.Name = "Wireframe_" .. entityKey
+	holder.Size = UDim2.fromScale(1, 1)
+	holder.BackgroundColor3 = Color3.fromHex("#040906")
+	holder.BackgroundTransparency = 0.08
+	holder.BorderSizePixel = 0
+	holder.ClipsDescendants = true
+	holder.Active = false
+	holder.Parent = parent
+
+	local wireAssetId = AssetCatalog.getUnitWireframe(entityKey) or AssetCatalog.getBuildingWireframe(entityKey)
+	local function buildGeometricWireframe(target: Instance)
+		local function boxPart(px: number, py: number, sx: number, sy: number, filled: boolean?)
+			local p = Instance.new("Frame")
+			p.AnchorPoint = Vector2.new(0.5, 0.5)
+			p.Position = UDim2.fromScale(px, py)
+			p.Size = UDim2.fromScale(sx, sy)
+			p.BackgroundColor3 = tintColor
+			p.BackgroundTransparency = if filled then 0.65 else 0.88
+			p.BorderSizePixel = 0
+			p.Active = false
+			p.Parent = target
+			addStroke(p, tintColor, compact and 1 or 1.4, 0.1)
+			return p
+		end
+
+		local unitKey = AssetCatalog.resolveUnitKey(entityKey)
+		local bldKey = AssetCatalog.resolveBuildingKey(entityKey)
+		if unitKey == "Worker" then
+			boxPart(0.5, 0.52, 0.44, 0.42, true)
+			boxPart(0.24, 0.34, 0.18, 0.32, false)
+			boxPart(0.76, 0.34, 0.18, 0.32, false)
+			boxPart(0.5, 0.80, 0.56, 0.16, false)
+		elseif unitKey == "Marine" then
+			boxPart(0.5, 0.24, 0.24, 0.20, true)
+			boxPart(0.5, 0.52, 0.42, 0.34, true)
+			boxPart(0.22, 0.46, 0.18, 0.22, false)
+			boxPart(0.78, 0.46, 0.18, 0.22, false)
+			boxPart(0.38, 0.82, 0.16, 0.24, false)
+			boxPart(0.62, 0.82, 0.16, 0.24, false)
+		elseif unitKey == "SiegeTank" then
+			boxPart(0.22, 0.58, 0.18, 0.56, false)
+			boxPart(0.78, 0.58, 0.18, 0.56, false)
+			boxPart(0.5, 0.56, 0.42, 0.46, true)
+			boxPart(0.5, 0.24, 0.12, 0.36, true)
+		elseif unitKey == "Valkyrie" or unitKey == "Dropship" or unitKey == "Battlecruiser" then
+			boxPart(0.5, 0.48, 0.24, 0.68, true)
+			boxPart(0.24, 0.56, 0.34, 0.22, false)
+			boxPart(0.76, 0.56, 0.34, 0.22, false)
+			boxPart(0.5, 0.20, 0.46, 0.14, false)
+		elseif bldKey == "CommandCenter" then
+			boxPart(0.5, 0.52, 0.68, 0.60, true)
+			boxPart(0.5, 0.50, 0.34, 0.34, false)
+			boxPart(0.22, 0.24, 0.18, 0.18, false)
+			boxPart(0.78, 0.24, 0.18, 0.18, false)
+			boxPart(0.22, 0.78, 0.18, 0.18, false)
+			boxPart(0.78, 0.78, 0.18, 0.18, false)
+		elseif bldKey == "Barracks" then
+			boxPart(0.5, 0.52, 0.68, 0.56, true)
+			boxPart(0.5, 0.74, 0.32, 0.22, false)
+			boxPart(0.22, 0.30, 0.16, 0.30, false)
+			boxPart(0.78, 0.30, 0.16, 0.30, false)
+		elseif bldKey == "SupplyDepot" then
+			boxPart(0.5, 0.52, 0.62, 0.54, true)
+			boxPart(0.5, 0.52, 0.34, 0.26, false)
+		else
+			boxPart(0.5, 0.5, 0.56, 0.56, true)
+		end
+
+		if not compact then
+			local scan = Instance.new("Frame")
+			scan.Position = UDim2.fromScale(0, 0.5)
+			scan.Size = UDim2.new(1, 0, 0, 1)
+			scan.BackgroundColor3 = tintColor
+			scan.BackgroundTransparency = 0.75
+			scan.BorderSizePixel = 0
+			scan.Active = false
+			scan.Parent = target
+		end
+		return target
+	end
+
+	AssetCatalog.applyImageOrFallback(holder, wireAssetId, entityKey .. "_Wire", buildGeometricWireframe, {
+		ImageColor3 = tintColor,
+		ScaleType = Enum.ScaleType.Fit,
+	})
+	return holder
+end
+
+-- Classic StarCraft Terran CRT Comms Portrait (uses AssetCatalog UnitPortrait / BuildingIcon when uploaded)
+function UITheme.createPortrait(parent: Instance, entityKey: string, accentColor: Color3)
+	local holder = Instance.new("Frame")
+	holder.Name = "Portrait_" .. entityKey
+	holder.Size = UDim2.fromScale(1, 1)
+	holder.BackgroundColor3 = Color3.fromHex("#050B08")
+	holder.BorderSizePixel = 0
+	holder.ClipsDescendants = true
+	holder.Active = false
+	holder.Parent = parent
+
+	local portraitId = AssetCatalog.getUnitPortrait(entityKey)
+		or AssetCatalog.getBuildingIcon(entityKey)
+		or AssetCatalog.getUnitIcon(entityKey)
+
+	local function buildFallbackPortrait(target: Instance)
+		local visorBg = Instance.new("Frame")
+		visorBg.AnchorPoint = Vector2.new(0.5, 0.5)
+		visorBg.Position = UDim2.fromScale(0.5, 0.44)
+		visorBg.Size = UDim2.fromScale(0.58, 0.54)
+		visorBg.BackgroundColor3 = Color3.fromHex("#182228")
+		visorBg.BorderSizePixel = 0
+		visorBg.Active = false
+		visorBg.Parent = target
+		addCorner(visorBg, 6)
+		addStroke(visorBg, accentColor, 1.2, 0.25)
+
+		local visorGlow = Instance.new("Frame")
+		visorGlow.AnchorPoint = Vector2.new(0.5, 0.5)
+		visorGlow.Position = UDim2.fromScale(0.5, 0.44)
+		visorGlow.Size = UDim2.fromScale(0.72, 0.26)
+		visorGlow.BackgroundColor3 = UITheme.Colors.Cyan
+		visorGlow.BackgroundTransparency = 0.25
+		visorGlow.BorderSizePixel = 0
+		visorGlow.Active = false
+		visorGlow.Parent = visorBg
+		addCorner(visorGlow, 2)
+
+		local shoulders = Instance.new("Frame")
+		shoulders.AnchorPoint = Vector2.new(0.5, 1)
+		shoulders.Position = UDim2.fromScale(0.5, 0.98)
+		shoulders.Size = UDim2.fromScale(0.84, 0.28)
+		shoulders.BackgroundColor3 = Color3.fromHex("#1F262E")
+		shoulders.BorderSizePixel = 0
+		shoulders.Active = false
+		shoulders.Parent = target
+		addCorner(shoulders, 4)
+		addStroke(shoulders, UITheme.Colors.BronzeLight, 1, 0.35)
+
+		for i = 1, 3 do
+			local scan = Instance.new("Frame")
+			scan.Position = UDim2.fromScale(0, i * 0.24)
+			scan.Size = UDim2.new(1, 0, 0, 1)
+			scan.BackgroundColor3 = UITheme.Colors.EmeraldBright
+			scan.BackgroundTransparency = 0.85
+			scan.BorderSizePixel = 0
+			scan.Active = false
+			scan.Parent = target
+		end
+
+		local tag = AssetCatalog.resolveUnitKey(entityKey) or AssetCatalog.resolveBuildingKey(entityKey) or "CMD"
+		UITheme.createLabel(target, {
+			name = "CommsTag",
+			anchorPoint = Vector2.new(0.5, 1),
+			position = UDim2.new(0.5, 0, 1, -2),
+			size = UDim2.new(1, -4, 0, 13),
+			text = string.upper(string.sub(tag, 1, 6)),
+			font = UITheme.Fonts.Mono,
+			textSize = 9,
+			textColor = UITheme.Colors.EmeraldBright,
+			xAlign = Enum.TextXAlignment.Center,
+		})
+		return target
+	end
+
+	AssetCatalog.applyImageOrFallback(holder, portraitId, entityKey .. "_Portrait", buildFallbackPortrait, {
+		ScaleType = Enum.ScaleType.Crop,
+	})
+	return holder
+end
+
+-- Classic StarCraft 3x3 Command Card Slot with optional 2D icon & corner hotkey badge (never attaches UIGradient to TextButton)
+function UITheme.createCommandSlot(parent: Instance, opts: {[string]: any}): TextButton
+	local hasIcon = type(opts.assetId) == "string" and opts.assetId ~= ""
+	local btn = UITheme.createButton(parent, {
+		name = opts.name or "CommandSlot",
+		text = opts.text or "",
+		position = opts.position or UDim2.new(),
+		size = opts.size or UDim2.fromOffset(79, 39),
+		style = opts.style or "crimson",
+		hotkey = opts.hotkey,
+		textSize = opts.textSize or 11,
+		wrapped = true,
+		zIndex = opts.zIndex or 44,
+		onClick = opts.onClick,
+	})
+	if hasIcon then
+		local iconImg = Instance.new("ImageLabel")
+		iconImg.Name = "CommandIcon"
+		iconImg.AnchorPoint = Vector2.new(0, 0.5)
+		iconImg.Position = UDim2.new(0, 4, 0.5, 0)
+		iconImg.Size = UDim2.fromOffset(24, 24)
+		iconImg.BackgroundTransparency = 1
+		iconImg.BorderSizePixel = 0
+		iconImg.Image = opts.assetId
+		iconImg.ScaleType = Enum.ScaleType.Fit
+		iconImg.Active = false
+		iconImg.ZIndex = (opts.zIndex or 44) + 1
+		iconImg.Parent = btn
+		btn.TextXAlignment = Enum.TextXAlignment.Right
+		local pad = Instance.new("UIPadding")
+		pad.PaddingRight = UDim.new(0, 6)
+		pad.Parent = btn
+	elseif type(opts.glyph) == "string" and opts.glyph ~= "" then
+		local glyphLbl = UITheme.createLabel(btn, {
+			name = "SlotGlyph",
+			anchorPoint = Vector2.new(0, 0.5),
+			position = UDim2.new(0, 4, 0.5, 0),
+			size = UDim2.fromOffset(18, 22),
+			text = opts.glyph,
+			font = UITheme.Fonts.Heading,
+			textSize = 13,
+			textColor = opts.glyphColor or UITheme.Colors.EmeraldBright,
+			xAlign = Enum.TextXAlignment.Center,
+			zIndex = (opts.zIndex or 44) + 1,
+		})
+		glyphLbl.Active = false
+	end
+	return btn
 end
 
 return table.freeze(UITheme)

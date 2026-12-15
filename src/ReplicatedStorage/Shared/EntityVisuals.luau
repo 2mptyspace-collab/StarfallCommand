@@ -204,43 +204,51 @@ function EntityVisuals.attachHealthBar(root: BasePart, isBuilding: boolean, team
 		existing:Destroy()
 	end
 
-	local accent = teamAccent(team, ai, fallbackColor or EMERALD_GLOW, customColor)
 	local bill = Instance.new("BillboardGui")
 	bill.Name = "HealthBar"
 	bill.AlwaysOnTop = true
-	bill.Size = if isBuilding then UDim2.fromOffset(78, 12) else UDim2.fromOffset(52, 10)
-	bill.StudsOffset = if isBuilding then Vector3.new(0, 5.8, 0) else Vector3.new(0, 3.6, 0)
+	bill.Size = if isBuilding then UDim2.fromOffset(74, 9) else UDim2.fromOffset(46, 7)
+	bill.StudsOffset = if isBuilding then Vector3.new(0, 5.8, 0) else Vector3.new(0, 3.5, 0)
 	bill.MaxDistance = 240
 	bill.Adornee = root
 	bill.Parent = root
 
 	local frame = Instance.new("Frame")
 	frame.Name = "BarFrame"
-	frame.Size = UDim2.fromScale(1, 0.65)
-	frame.Position = UDim2.fromScale(0, 0.18)
-	frame.BackgroundColor3 = Color3.fromRGB(10, 15, 24)
+	frame.Size = UDim2.fromScale(1, 1)
+	frame.Position = UDim2.fromScale(0, 0)
+	frame.BackgroundColor3 = Color3.fromRGB(6, 10, 14)
 	frame.BorderSizePixel = 0
+	frame.ClipsDescendants = true
 	frame.Parent = bill
 
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 3)
-	corner.Parent = frame
-
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(45, 67, 97)
+	stroke.Color = if typeof(customColor) == "Color3" then customColor:Lerp(Color3.fromRGB(20, 26, 34), 0.35) else Color3.fromRGB(28, 38, 48)
 	stroke.Thickness = 1
 	stroke.Parent = frame
 
+	-- Classic StarCraft bright-green full health fill (transitions to amber/crimson as HP drops)
 	local fill = Instance.new("Frame")
 	fill.Name = "Fill"
 	fill.Size = UDim2.fromScale(1, 1)
-	fill.BackgroundColor3 = if typeof(customColor) == "Color3" then customColor elseif ai then Color3.fromRGB(239, 68, 68) else accent
+	fill.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
 	fill.BorderSizePixel = 0
+	fill.ZIndex = 1
 	fill.Parent = frame
 
-	local fillCorner = Instance.new("UICorner")
-	fillCorner.CornerRadius = UDim.new(0, 2)
-	fillCorner.Parent = fill
+	-- Crisp segmented StarCraft health bar notches (4 ticks for units, 6 for buildings)
+	local segmentCount = if isBuilding then 6 else 4
+	for i = 1, segmentCount - 1 do
+		local notch = Instance.new("Frame")
+		notch.Name = "Seg" .. tostring(i)
+		notch.Position = UDim2.fromScale(i / segmentCount, 0)
+		notch.Size = UDim2.new(0, 1, 1, 0)
+		notch.BackgroundColor3 = Color3.fromRGB(5, 8, 12)
+		notch.BackgroundTransparency = 0.25
+		notch.BorderSizePixel = 0
+		notch.ZIndex = 2
+		notch.Parent = frame
+	end
 
 	return bill
 end

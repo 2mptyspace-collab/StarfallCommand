@@ -299,7 +299,7 @@ ChannelChat.OnServerEvent:Connect(function(player, payload)
 		return
 	end
 	local rawText = payload.text:gsub("[%c]", " ")
-	local trimmed = (rawText:match("^%s*(.-)%s*$") or ""):sub(1, 200)
+	local trimmed = Localization.utf8Truncate((rawText:match("^%s*(.-)%s*$") or ""), 200)
 	if trimmed == "" then
 		return
 	end
@@ -319,7 +319,7 @@ ChannelChat.OnServerEvent:Connect(function(player, payload)
 	chatWindows[player.UserId] = retained
 
 	local channelName = if type(payload.channel) == "string" and payload.channel ~= ""
-		then payload.channel:gsub("[%c]", ""):sub(1, 40)
+		then Localization.utf8Truncate(payload.channel:gsub("[%c]", ""), 40)
 		else Localization.t("bnet.defaultChannel")
 
 	local filteredText = trimmed
@@ -362,6 +362,9 @@ local entities: {[BasePart]: {owner: Player?, ai: boolean, faction: string, kind
 local random = Random.new()
 local activeTeams = {[1] = false, [2] = false}
 local playerSupply
+local endMatch
+local evaluateMatchOutcome
+local recordMatchOutcome
 local gatherTrips: {[BasePart]: any} = {}
 local constructionJobs: {[string]: any} = {}
 local productionJobs: {[string]: any} = {}
@@ -426,6 +429,7 @@ local function createEntity(owner: Player?, ai: boolean, factionName: string, ki
 	part:SetAttribute("Supply", if isBuilding then 0 else (spec.supply or 1))
 	part:SetAttribute("Team", team or 1)
 	part:SetAttribute("CommandState", "stop")
+	part:SetAttribute("Kills", 0)
 
 	EntityVisuals.decorateEntity(part, kind, team, ai, faction.color, customColor)
 	EntityVisuals.attachHealthBar(part, isBuilding == true, team, ai, faction.color, customColor)
@@ -701,6 +705,11 @@ RoomAction.OnServerEvent:Connect(function(player, action)
 	elseif action.type == "Leave" then
 		if roomManager then roomManager:leave(player) end
 		releaseCurrentPlayers()
+		if RunService:IsStudio() and not room.started and matchFolder then
+			matchFolder:Destroy()
+			matchFolder = nil
+			table.clear(entities)
+		end
 	elseif action.type == "UpdateSettings" then
 		if not roomManager then
 			sendRoomError(player, "UpdateSettings", roomServiceError())
@@ -892,7 +901,7 @@ MapAdminAction.OnServerEvent:Connect(function(player, action)
 end)
 
 MatchAction.OnServerEvent:Connect(function(player, action)
-	if serverRole ~= "battle" and not (RunService:IsStudio() and studioLocalBattleActive) then
+	if serverRole ~= "battle" and not (RunService:IsStudio() and (studioLocalBattleActive or room.started)) then
 		MatchUpdate:FireClient(player, {type = "Rejected", reason = "Match actions require a reserved battle server"})
 		return
 	end
@@ -1353,39 +1362,94 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 	elseif action.type == "Ping" then
 		if typeof(action.position) == "Vector3" then MatchUpdate:FireAllClients({type = "Ping", position = action.position}) end
 	elseif action.type == "Surrender" then
+		if matchEnded or not room.started then
+			return
+		end
 		surrenderedPlayers[player.UserId] = true
 		local team, _ = playerTeam(player)
-		local teammateRemains = false
-		for _, slot in room.slots do
-			if slot.type == "human" and slot.team == team and slot.userId ~= player.UserId
-				and not surrenderedPlayers[slot.userId] then
-				local teammate = Players:GetPlayerByUserId(slot.userId)
-				if teammate then teammateRemains = true end
+		for part, data in entities do
+			if data.owner == player then
+				cancelGather(part, true)
+				part:Destroy()
+				entities[part] = nil
 			end
 		end
+		for constructionId, job in constructionJobs do
+			if job.player == player then
+				if job.site and job.site.Parent then job.site:Destroy() end
+				entities[job.site] = nil
+				constructionJobs[constructionId] = nil
+			end
+		end
+		for productionId, job in productionJobs do
+			if job.player == player then
+				if job.queue then barracksQueues[job.producer] = nil end
+				productionJobs[productionId] = nil
+			end
+		end
+
+		local res = playerResources[player.UserId]
+		local elapsed = MatchOutcomes.elapsed(matchStartTime, os.clock())
 		if MatchOutcomes.isFFA(room.mode) then
-			for part, data in entities do
-				if data.owner == player then
-					part:Destroy()
-					entities[part] = nil
+			recordMatchOutcome(player.UserId, false)
+			MatchUpdate:FireClient(player, {
+				type = "MatchEnd",
+				outcome = "Loss",
+				reason = MatchOutcomes.END_STATES.Surrendered,
+				elapsed = elapsed,
+				minerals = res and res.minerals or 0,
+				gas = res and res.gas or 0,
+			})
+			local remainingHumans = 0
+			for _, connectedPlayer in Players:GetPlayers() do
+				if not surrenderedPlayers[connectedPlayer.UserId] then
+					remainingHumans += 1
 				end
 			end
-			MatchUpdate:FireClient(player, {type = "MatchEnd", outcome = "Loss", reason = MatchOutcomes.END_STATES.Surrendered, elapsed = MatchOutcomes.elapsed(matchStartTime, os.clock())})
-		elseif not teammateRemains then
-			local surrenderedCount = 0
-			for _, slot in room.slots do
-				if slot.type == "human" and slot.team == team and surrenderedPlayers[slot.userId] then
-					surrenderedCount += 1
-				end
-			end
-			if surrenderedCount > 0 then
-				for part, data in entities do
-					if data.owner == player then
-						part:Destroy()
-						entities[part] = nil
+			if remainingHumans == 0 then
+				matchEnded = true
+				room.started = false
+				studioLocalBattleActive = false
+				matchTerminalReason = MatchOutcomes.END_STATES.Surrendered
+				table.clear(gatherTrips)
+				table.clear(constructionJobs)
+				table.clear(productionJobs)
+				table.clear(barracksQueues)
+				table.clear(lastPlayerSnapshots)
+				table.clear(commandSequences)
+				if RunService:IsStudio() and ServerRole.assertLobby(serverRole) then
+					if roomManager then
+						for _, p in Players:GetPlayers() do
+							roomManager:leave(p)
+						end
 					end
+					releaseCurrentPlayers()
 				end
+				publishRoom()
+			else
+				evaluateMatchOutcome()
+			end
+		else
+			local teammateRemains = false
+			for _, slot in room.slots do
+				if slot.type == "human" and slot.team == team and slot.userId ~= player.UserId
+					and not surrenderedPlayers[slot.userId] then
+					local teammate = Players:GetPlayerByUserId(slot.userId)
+					if teammate then teammateRemains = true end
+				end
+			end
+			if not teammateRemains then
 				endMatch(team == 1 and 2 or 1, MatchOutcomes.END_STATES.Surrendered)
+			else
+				recordMatchOutcome(player.UserId, false)
+				MatchUpdate:FireClient(player, {
+					type = "MatchEnd",
+					outcome = "Loss",
+					reason = MatchOutcomes.END_STATES.Surrendered,
+					elapsed = elapsed,
+					minerals = res and res.minerals or 0,
+					gas = res and res.gas or 0,
+				})
 			end
 		end
 	end
@@ -1423,7 +1487,7 @@ local function isHostileEntities(dataA: any, dataB: any): boolean
 	return dataA.team ~= dataB.team
 end
 
-local function recordMatchOutcome(userId: number, won: boolean)
+recordMatchOutcome = function(userId: number, won: boolean)
 	if typeof(userId) ~= "number" or userId <= 0 then return end
 	local rec = playerRecords[userId]
 	if not rec then
@@ -1437,16 +1501,23 @@ local function recordMatchOutcome(userId: number, won: boolean)
 	end
 end
 
-local function endMatch(winnerTeam: number?, reason: string)
+endMatch = function(winnerTeam: number?, reason: string)
 	if matchEnded or not room.started then return end
 	matchEnded = true
 	room.started = false
 	studioLocalBattleActive = false
 	matchTerminalReason = reason
+	table.clear(gatherTrips)
+	table.clear(constructionJobs)
+	table.clear(productionJobs)
+	table.clear(barracksQueues)
+	table.clear(lastPlayerSnapshots)
+	table.clear(commandSequences)
 	local elapsed = MatchOutcomes.elapsed(matchStartTime, os.clock())
 	for _, player in Players:GetPlayers() do
 		local playerTeamNumber, _ = playerTeam(player)
 		local won = winnerTeam == playerTeamNumber
+		local res = playerResources[player.UserId]
 		recordMatchOutcome(player.UserId, won)
 		MatchUpdate:FireClient(player, {
 			type = "MatchEnd",
@@ -1454,12 +1525,22 @@ local function endMatch(winnerTeam: number?, reason: string)
 			winnerTeam = winnerTeam,
 			reason = reason,
 			elapsed = elapsed,
+			minerals = res and res.minerals or 0,
+			gas = res and res.gas or 0,
 		})
+	end
+	if RunService:IsStudio() and ServerRole.assertLobby(serverRole) then
+		if roomManager then
+			for _, connectedPlayer in Players:GetPlayers() do
+				roomManager:leave(connectedPlayer)
+			end
+		end
+		releaseCurrentPlayers()
 	end
 	publishRoom()
 end
 
-local function evaluateMatchOutcome()
+evaluateMatchOutcome = function()
 	if matchEnded or not room.started then return end
 	if MatchOutcomes.isFFA(room.mode) then
 		local activePlayers = {}
@@ -1487,6 +1568,7 @@ local function evaluateMatchOutcome()
 		if winnerUserId then
 			for _, player in Players:GetPlayers() do
 				local won = player.UserId == winnerUserId
+				local res = playerResources[player.UserId]
 				recordMatchOutcome(player.UserId, won)
 				MatchUpdate:FireClient(player, {
 					type = "MatchEnd",
@@ -1494,12 +1576,28 @@ local function evaluateMatchOutcome()
 					winnerPlayer = winnerUserId,
 					reason = MatchOutcomes.END_STATES.TeamDefeat,
 					elapsed = MatchOutcomes.elapsed(matchStartTime, os.clock()),
+					minerals = res and res.minerals or 0,
+					gas = res and res.gas or 0,
 				})
 			end
 			matchEnded = true
 			room.started = false
 			studioLocalBattleActive = false
 			matchTerminalReason = MatchOutcomes.END_STATES.TeamDefeat
+			table.clear(gatherTrips)
+			table.clear(constructionJobs)
+			table.clear(productionJobs)
+			table.clear(barracksQueues)
+			table.clear(lastPlayerSnapshots)
+			table.clear(commandSequences)
+			if RunService:IsStudio() and ServerRole.assertLobby(serverRole) then
+				if roomManager then
+					for _, connectedPlayer in Players:GetPlayers() do
+						roomManager:leave(connectedPlayer)
+					end
+				end
+				releaseCurrentPlayers()
+			end
 			publishRoom()
 		end
 	else
@@ -2023,12 +2121,16 @@ RunService.Heartbeat:Connect(function(delta)
 							attackerData.lastAttackTime = os.clock()
 							table.insert(combatEffects, {
 								type = "CombatEffect",
+								attackerPos = attacker.Position,
 								position = target.Position,
+								weaponType = attackerData.weaponType,
 								damage = damage,
 								hit = elevationHit,
 								target = target.Name,
 							})
 							if targetData.health <= 0 then
+								local nextKills = (tonumber(attacker:GetAttribute("Kills")) or 0) + 1
+								attacker:SetAttribute("Kills", nextKills)
 								removeEntity(target, "Death")
 							end
 						end

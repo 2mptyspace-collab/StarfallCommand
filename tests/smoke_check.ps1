@@ -434,7 +434,37 @@ $checks = @(
     @{Source = $terraEconomy; Needle = "terra-supply-depot"; Name = "Terra Supply Depot building spec"},
     @{Source = $aiCommander; Needle = "AICommander.DECISION_INTERVAL"; Name = "Throttled Server AI Commander decision cadence"},
     @{Source = $aiCommander; Needle = "function AICommander.step"; Name = "Server AI Commander decision loop"},
-    @{Source = $server; Needle = "AICommander.step"; Name = "Main server invokes AI Commander loop"}
+    @{Source = $server; Needle = "AICommander.step"; Name = "Main server invokes AI Commander loop"},
+    # Korean IME chat truncation, Studio-compatible Surrender + ReturnToLobby, raised top-right HUD, StarCraft console/VFX & Terra 2D AssetCatalog
+    @{Source = $localization; Needle = "function Localization.utf8Truncate"; Name = "UTF-8 safe truncation helper in Localization"},
+    @{Source = $server; Needle = "Localization.utf8Truncate"; Name = "Server ChannelChat UTF-8 safe truncation"},
+    @{Source = $roomManager; Needle = "Localization.utf8Truncate"; Name = "RoomManager UTF-8 safe room name truncation"},
+    @{Source = $client; Needle = "Fn.trackImeChatBox"; Name = "Client Korean IME chat TextBox composition tracker"},
+    @{Source = $client; Needle = "RunService.Heartbeat:Wait()"; Name = "Client IME defer wait before reading final syllable"},
+    @{Source = $uiTheme; Needle = "box.ClipsDescendants = true"; Name = "UITheme TextBox ClipsDescendants guard"},
+    @{Source = $uiTheme; Needle = "Enum.TextTruncate.None"; Name = "UITheme TextBox no trailing ellipsis clipping"},
+    @{Source = $server; Needle = "local endMatch"; Name = "Forward-declared server endMatch so Surrender never calls nil"},
+    @{Source = $server; Needle = "studioLocalBattleActive or room.started"; Name = "Studio local skirmish Surrender/MatchAction allowance"},
+    @{Source = $client; Needle = "Fn.requestSurrender"; Name = "Unified client Surrender dispatcher (PC + Mobile + Menu)"},
+    @{Source = $client; Needle = 't("match.defeatSurrendered")'; Name = "Surrender result modal defeated-by-surrender heading"},
+    @{Source = $client; Needle = 't("match.returnToLobby")'; Name = "Match result modal Return to Lobby CTA"},
+    @{Source = $client; Needle = "UI.resourcesPanel.Position = UDim2.new(1, -10, 0, 8)"; Name = "Raised PC top-right Resource/Surrender/Menu bar (Y=8px)"},
+    @{Source = $client; Needle = "UI.mobileTopRibbon.Position = UDim2.fromOffset(96, 6)"; Name = "Raised compact Mobile top HUD ribbon clear of Roblox logo"},
+    @{Source = $uiTheme; Needle = "function UITheme.createWireframe"; Name = "StarCraft green/yellow/red wireframe HUD builder"},
+    @{Source = $uiTheme; Needle = "function UITheme.createPortrait"; Name = "StarCraft CRT comms portrait builder"},
+    @{Source = $uiTheme; Needle = "function UITheme.createCommandSlot"; Name = "StarCraft 3x3 beveled command slot builder"},
+    @{Source = $client; Needle = "OrderBeacon_"; Name = "Pooled ground Move/Attack/Gather order beacon VFX"},
+    @{Source = $client; Needle = "CombatTracer_"; Name = "Pooled combat tracer bolt VFX"},
+    @{Source = $client; Needle = "CombatFlash_"; Name = "Pooled combat hit/muzzle flash VFX"},
+    @{Source = $client; Needle = "MinimapHome"; Name = "Minimap quick Home Base button"},
+    @{Source = $client; Needle = "SupplyDepotChoice"; Name = "Terra Supply Depot build slot in 3x3 Command Card"},
+    @{Source = $assetCatalog; Needle = "TerraUnits = {"; Name = "AssetCatalog 1st faction TerraUnits bucket"},
+    @{Source = $assetCatalog; Needle = "TerraBuildings = {"; Name = "AssetCatalog 1st faction TerraBuildings bucket"},
+    @{Source = $assetCatalog; Needle = "function AssetCatalog.getUnitWireframe"; Name = "AssetCatalog unit wireframe getter"},
+    @{Source = $assetCatalog; Needle = "function AssetCatalog.getUnitPortrait"; Name = "AssetCatalog unit portrait getter"},
+    @{Source = $assetCatalog; Needle = "function AssetCatalog.getCommandIcon"; Name = "AssetCatalog command icon getter"},
+    @{Source = $assetCatalog; Needle = "Battlecruiser = {"; Name = "AssetCatalog Terra Battlecruiser 2D slot"},
+    @{Source = $assetRequestDoc; Needle = "TerraUnits.Battlecruiser.Wireframe"; Name = "2D asset request list aligned 1:1 with Terra AssetCatalog"}
 )
 
 foreach ($check in $checks) {

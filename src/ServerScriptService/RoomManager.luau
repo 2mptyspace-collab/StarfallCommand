@@ -354,7 +354,7 @@ end
 function RoomManager:create(player, args, options)
 	if typeof(args) ~= "table" then return {ok = false, error = Localization.t("error.invalidRoomConfig")} end
 
-	local name = trimString(tostring(args.name or ""):gsub("[%c<>]", "")):sub(1, 32)
+	local name = Localization.utf8Truncate(trimString(tostring(args.name or ""):gsub("[%c<>]", "")), 32)
 	if name == "" then name = Localization.t("error.defaultRoomName") end
 	local visibility = args.visibility == "private" and "private" or "public"
 

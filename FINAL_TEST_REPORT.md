@@ -61,6 +61,23 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
 
+### 한글 채팅 IME 잘림 · 항복 무반응 · 우상단 HUD 위치 수정 및 StarCraft 인게임 콘솔/VFX + 테라 2D 에셋 1:1 정렬(소스/빌드 검증 기준, Studio 런타임 재검증 대기)
+
+1. **한글 채팅 끝 글자 잘림 근본 원인 및 수정 (`Localization.luau`, `Main.client.luau`, `Main.server.luau`, `RoomManager.luau`, `UITheme.luau`)**:
+   - **원인**: Roblox 한국어 IME에서 Enter 입력 시 마지막 한글 음절 조합 확정 전에 `FocusLost(true)`가 먼저 발화해 앞 글자만 전송되었고, 서버 `ChannelChat` 및 `RoomManager`가 바이트 기준 `:sub(1, N)` 절단을 사용해 멀티바이트 UTF-8 한글을 자를 위험이 있었으며, 입력창/로그의 클리핑·줄바꿈 속성이 명시되지 않았다.
+   - **수정**: `Fn.trackImeChatBox`로 모든 채팅 `TextBox`(`chatBox`, `waitingChatBox`)의 최신 입력을 추적하고 `Fn.sendChatMessage`에서 `task.defer` + `RunService.Heartbeat:Wait()` 대기 후 최종 조합 문자열을 선택·중복 전송 차단·초기화하도록 수정했다. `Localization.utf8Truncate`(`utf8.offset` 기반)를 서버·클라이언트 전역 문자열 절단에 적용하고, `UITheme.createTextBox`에 `ClipsDescendants = true`·`TextTruncate = Enum.TextTruncate.None`, 채팅 로그에 `TextWrapped = true`·우측 안전 여백을 적용했다.
+2. **항복 버튼 무반응 근본 원인 및 수정 (`Main.server.luau`, `Main.client.luau`, `Localization.luau`)**:
+   - **원인**: `Main.server.luau`의 `MatchAction.OnServerEvent`(`Surrender` 분기)가 52줄 아래 선언된 `local function endMatch`를 참조해 런타임에 전역 `nil` 호출 오류가 발생했고, FFA/Studio 로컬 모드에서 매치 루프 및 완료된 대기실 정리가 누락되어 있었다.
+   - **수정**: `local endMatch`/`evaluateMatchOutcome`/`recordMatchOutcome`을 전방 선언하고, Studio 로컬 스커미시 및 예약 전투 서버 모두에서 팀전/FFA 항복이 즉시 매치를 종료·통계와 함께 `MatchEnd`를 브로드캐스트하도록 수정했다. PC 우상단 `항복`·모바일 상단 `⚑`·인게임 `메뉴` 내 `항복`을 모두 `Fn.requestSurrender()`로 연결하고, `패배 - 항복함` 결과 모달 및 상태 완전 초기화 후 Battle.net 화면 A로 복귀하는 **`로비로 돌아가기`** 버튼을 구현했다.
+3. **우상단 인게임 자원/항복/메뉴 바 상향 배치 (`Main.client.luau`)**:
+   - `Enum.CoreGuiType.PlayerList`를 비활성화하고 PC 우상단 `Resources` 바 및 중앙 `PanBanner`를 `Y = 8px`로 상향(좌상단 `MatchInfoPill`만 Roblox 아이콘 안전 여백 유지)했으며, 모바일 `MobileTopRibbon`도 좌상단 로고 우측(`X = 96, Y = 6`)으로 압축 배치해 세로 전장 시야를 넓혔다.
+4. **정통 StarCraft 테란 인게임 콘솔, 풀링 VFX 및 테라 2D 에셋 1:1 정렬 (`UITheme.luau`, `EntityVisuals.luau`, `Main.client.luau`, `Main.server.luau`, `AssetCatalog.luau`, `2D_ASSET_REQUEST_LIST.md`)**:
+   - PC 하단 3분할 테란 콘솔(좌: `기지`/`핑` 버튼 포함 미니맵, 중: 초록/노랑/빨강 와이어프레임·CRT 초상화·계급/처치·스탯·진행 바 및 2×6 다중 선택 와이어프레임 그리드, 우: `AssetCatalog` 연동 3×3 명령/건설(`커맨드 센터`/`서플라이 디포`/`배럭`)/생산 카드), 60 FPS 풀링 지면 명령 비콘(`OrderBeacon_`)·색상별 선택 링(아군 초록/적군 빨강/중립 자원 노랑)·풀링 전투 예광탄/총구 섬광/폭발(`CombatTracer_`/`CombatFlash_`)·선택/피해 시 표시되는 분할형 체력바를 구현했다.
+   - `AssetCatalog.luau`와 `2D_ASSET_REQUEST_LIST.md`를 테라 연합(1차 진영) 기준 UI 6종, 테라 유닛 6종(`Worker`, `Marine`, `SiegeTank`, `Dropship`, `Valkyrie`, `Battlecruiser` × `Portrait`/`Icon`/`Wireframe`), 테라 건물 3종(`CommandCenter`, `SupplyDepot`, `Barracks` × `Icon`/`Wireframe`), 명령 카드 아이콘 8+1종으로 1:1 정렬(전원 `nil` 기본값, 오류 0건)했다.
+5. **정적 감사 · 회귀 검사 · 빌드 결과**:
+   - 전체 36개 `.luau` 파일 감사 통과: 모호 구문 0건, 괄호 오류 0건, 최대 동시 지역 변수 `Main.server.luau` 151개 / `Main.client.luau` 129개(한도 180/200 미만), `Localization.luau` `ko`/`en` 424개 키 100% 1:1 일치(참조 554건 누락 0건), 클라이언트 `UI.*`/`Fn.*` 미선언 0건.
+   - `.\build-place.ps1` 및 `.\tests\smoke_check.ps1`(신규 회귀 단언 30건 포함) 모두 종료 코드 0 통과. (Roblox Studio 실플레이·Android 실기기·멀티플레이 런타임 테스트는 실행하지 않았으므로 11단계는 계속 미검증 상태다.)
+
 ### 팝업 넘침 · 전체 화면 붉은색 · 마우스 지연/잔상 수정 및 StarCraft 대기실(3단 드롭다운) + AI 혼합 스커미시 구현(소스/빌드 검증 기준, Studio 런타임 재검증 대기)
 
 1. **팝업 화면 넘침 근본 원인 및 수정 (`UITheme.luau`, `Main.client.luau`)**:

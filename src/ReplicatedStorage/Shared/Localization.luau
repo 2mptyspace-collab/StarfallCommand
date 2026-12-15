@@ -468,6 +468,20 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["mobile.focusedBase"] = "아군 기지로 카메라 이동",
 		["mobile.selectedCount"] = "선택됨: {name} ({count})",
 		["bnet.studioLocalNotice"] = "[Studio 로컬 테스트 모드] 게시 전 로컬 환경에서 방 생성·대기실·솔로/AI 전투를 바로 테스트할 수 있습니다.",
+
+		-- StarCraft In-Game Console & Surrender Result
+		["hud.homeBase"] = "기지",
+		["hud.rankLabel"] = "계급: {rank}",
+		["hud.killsLabel"] = "처치: {kills}",
+		["hud.rankPrivate"] = "이병",
+		["hud.rankSergeant"] = "병장",
+		["hud.rankCaptain"] = "대위",
+		["hud.rankCommander"] = "사령관",
+		["cmd.buildDepotTip"] = "서플라이 디포 — 미네랄 100 · 보급 +8",
+		["match.defeatSurrendered"] = "패배 - 항복함",
+		["match.returnToLobby"] = "로비로 돌아가기",
+		["match.surrenderRequested"] = "항복 신호 전송 중...",
+		["match.endStats"] = "진행 시간: {elapsed}\n종료 사유: {reason}\n잔여 미네랄: {minerals} · 잔여 가스: {gas}",
 	},
 	en = {
 		-- Header & Brand
@@ -927,6 +941,20 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["mobile.focusedBase"] = "Camera focused on base",
 		["mobile.selectedCount"] = "Selected: {name} ({count})",
 		["bnet.studioLocalNotice"] = "[Studio Local Test Mode] Local unpublished environment active: room creation, waiting room, and solo/AI battle testing are ready.",
+
+		-- StarCraft In-Game Console & Surrender Result
+		["hud.homeBase"] = "BASE",
+		["hud.rankLabel"] = "RANK: {rank}",
+		["hud.killsLabel"] = "KILLS: {kills}",
+		["hud.rankPrivate"] = "PRIVATE",
+		["hud.rankSergeant"] = "SERGEANT",
+		["hud.rankCaptain"] = "CAPTAIN",
+		["hud.rankCommander"] = "COMMANDER",
+		["cmd.buildDepotTip"] = "SUPPLY DEPOT — 100 MIN · +8 SUP",
+		["match.defeatSurrendered"] = "DEFEAT - SURRENDERED",
+		["match.returnToLobby"] = "RETURN TO LOBBY",
+		["match.surrenderRequested"] = "TRANSMITTING SURRENDER...",
+		["match.endStats"] = "MISSION TIME: {elapsed}\nSTATUS: {reason}\nMINERALS LEFT: {minerals} · GAS LEFT: {gas}",
 	},
 }
 
@@ -968,6 +996,7 @@ local BUILDING_NAMES: {[string]: {ko: string, en: string}} = {
 
 local BUILDING_SHORTS: {[string]: {ko: string, en: string}} = {
 	["terra-command-center"] = {ko = "커맨드 300", en = "CC 300"},
+	["terra-supply-depot"] = {ko = "디포 100", en = "DEP 100"},
 	["terra-barracks"] = {ko = "배럭 100", en = "BAR 100"},
 }
 
@@ -1212,6 +1241,35 @@ function Localization.localizeServerReason(reason: any): string
 		end
 	end
 	return raw
+end
+
+function Localization.utf8Truncate(text: string, maxChars: number): string
+	if type(text) ~= "string" or maxChars <= 0 then
+		return ""
+	end
+	local okLen, charCount = pcall(utf8.len, text)
+	if okLen and type(charCount) == "number" then
+		if charCount <= maxChars then
+			return text
+		end
+		local okOffset, nextByte = pcall(utf8.offset, text, maxChars + 1)
+		if okOffset and type(nextByte) == "number" and nextByte > 1 then
+			return string.sub(text, 1, nextByte - 1)
+		end
+		return text
+	end
+	if #text <= maxChars then
+		return text
+	end
+	local cut = maxChars
+	while cut > 0 do
+		local b = string.byte(text, cut + 1)
+		if not b or b < 0x80 or b >= 0xC0 then
+			break
+		end
+		cut -= 1
+	end
+	return string.sub(text, 1, math.max(0, cut))
 end
 
 return table.freeze(Localization)
