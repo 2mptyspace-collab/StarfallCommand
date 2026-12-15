@@ -482,7 +482,26 @@ $checks = @(
     @{Source = $uiTheme; Needle = 'iconImg.ScaleType = Enum.ScaleType.Crop'; Name = "Full-bleed ScaleType.Crop on Command Card & Mobile Medallion slots"},
     @{Source = $uiTheme; Needle = 'name = "SlotCaption"'; Name = "Translucent bottom caption strip over full-bleed Command Card art"},
     @{Source = $uiTheme; Needle = 'scrim.BackgroundTransparency = 0.58'; Name = "Lightened LobbyBackdrop scrim transparency (0.58)"},
-    @{Source = $server; Needle = "local getRuntimeId:"; Name = "Server normal Luau runtime ID helper replacing Plugin-only GetDebugId"}
+    @{Source = $server; Needle = "local getRuntimeId:"; Name = "Server normal Luau runtime ID helper replacing Plugin-only GetDebugId"},
+    # Regression checks: All 8 Battle.net/Console/Rank 2D UI frame & button assets wired cleanly without SliceCenter
+    @{Source = $assetCatalog; Needle = "function AssetCatalog.getTitleLogo"; Name = "AssetCatalog.getTitleLogo getter"},
+    @{Source = $assetCatalog; Needle = "function AssetCatalog.getTopBannerFrame"; Name = "AssetCatalog.getTopBannerFrame getter"},
+    @{Source = $assetCatalog; Needle = "function AssetCatalog.getBattleNetFrame"; Name = "AssetCatalog.getBattleNetFrame getter"},
+    @{Source = $assetCatalog; Needle = "function AssetCatalog.getConsolePanelFrame"; Name = "AssetCatalog.getConsolePanelFrame getter"},
+    @{Source = $assetCatalog; Needle = "function AssetCatalog.getMetalButtonNormal"; Name = "AssetCatalog.getMetalButtonNormal getter"},
+    @{Source = $assetCatalog; Needle = "function AssetCatalog.getMetalButtonHover"; Name = "AssetCatalog.getMetalButtonHover getter"},
+    @{Source = $assetCatalog; Needle = "function AssetCatalog.getInGameConsoleFrame"; Name = "AssetCatalog.getInGameConsoleFrame getter"},
+    @{Source = $assetCatalog; Needle = "function AssetCatalog.getRankBadge"; Name = "AssetCatalog.getRankBadge getter"},
+    @{Source = $uiTheme; Needle = 'frameArt.Name = "ArmorFrameArt"'; Name = "UITheme.createArmorFrame sf_BattleNetFrame Stretch overlay"},
+    @{Source = $uiTheme; Needle = 'frameArt.Name = "ConsoleFrameArt"'; Name = "UITheme.createCrimsonConsole sf_ConsolePanelFrame Stretch overlay"},
+    @{Source = $uiTheme; Needle = 'img.Name = "BgImage"'; Name = "UITheme.createButton sf_MetalButtonNormal/Hover BgImage child"},
+    @{Source = $uiTheme; Needle = 'fgLabel.Name = "ButtonLabel"'; Name = "UITheme.createButton foreground ButtonLabel above BgImage"},
+    @{Source = $uiTheme; Needle = 'btn:GetPropertyChangedSignal("Text")'; Name = "UITheme.createButton automatic Text property sync for ButtonLabel"},
+    @{Source = $client; Needle = 'titleLogoImg.Name = "TitleLogo"'; Name = "Header sf_TitleLogo ImageLabel with ScaleType.Fit"},
+    @{Source = $client; Needle = 'topBannerArt.Name = "TopBannerArt"'; Name = "Header marquee sf_TopBannerFrame ImageLabel"},
+    @{Source = $client; Needle = 'consoleArt.Name = "InGameConsoleArt"'; Name = "PC BottomConsole sf_InGameConsoleFrame ImageLabel"},
+    @{Source = $client; Needle = 'rankBox.Name = "RankBadgeSlot"'; Name = "Battle.net Roster sf_RankBadge slot"},
+    @{Source = $client; Needle = 'profileRankHolder.Name = "ProfileRankBadgeHolder"'; Name = "Profile card sf_RankBadge slot"}
 )
 
 foreach ($check in $checks) {
@@ -491,9 +510,17 @@ foreach ($check in $checks) {
     }
 }
 
-# Verify all 22 owner-uploaded Terra Federation 2D PNG Asset IDs exist in BOTH AssetCatalog.luau and packaged StarfallCommand.rbxlx
-$terra22Assets = @(
+# Verify all 30 owner-uploaded 2D PNG Asset IDs (22 Terra + 8 Battle.net/Console/Rank UI assets) exist in BOTH AssetCatalog.luau and packaged StarfallCommand.rbxlx
+$all30Assets = @(
     @{Key = "UI.LobbyBackdrop"; Id = "rbxassetid://107726853143478"},
+    @{Key = "UI.TitleLogo"; Id = "rbxassetid://82694037221908"},
+    @{Key = "UI.TopBannerFrame"; Id = "rbxassetid://104933371624042"},
+    @{Key = "UI.BattleNetFrame"; Id = "rbxassetid://127348229696496"},
+    @{Key = "UI.ConsolePanelFrame"; Id = "rbxassetid://133703048535395"},
+    @{Key = "UI.MetalButtonNormal"; Id = "rbxassetid://123503625782611"},
+    @{Key = "UI.MetalButtonHover"; Id = "rbxassetid://103677035260359"},
+    @{Key = "UI.InGameConsoleFrame"; Id = "rbxassetid://82234032603881"},
+    @{Key = "UI.RankBadge"; Id = "rbxassetid://96638905945664"},
     @{Key = "UI.TerranEmblem"; Id = "rbxassetid://82364004753400"},
     @{Key = "UI.MineralsIcon"; Id = "rbxassetid://133620194739080"},
     @{Key = "UI.GasIcon"; Id = "rbxassetid://133691661987171"},
@@ -516,13 +543,16 @@ $terra22Assets = @(
     @{Key = "CommandIcons.Train"; Id = "rbxassetid://117503822100745"},
     @{Key = "CommandIcons.Cancel"; Id = "rbxassetid://83175694366593"}
 )
-foreach ($asset in $terra22Assets) {
+foreach ($asset in $all30Assets) {
     if (-not $assetCatalog.Contains($asset.Id)) {
         throw "AssetCatalog.luau is missing owner-provided asset ID for $($asset.Key): $($asset.Id)"
     }
     if (-not $text.Contains($asset.Id)) {
         throw "Packaged StarfallCommand.rbxlx is missing owner-provided asset ID for $($asset.Key): $($asset.Id)"
     }
+}
+if ($uiTheme.Contains("SliceCenter") -or $client.Contains("SliceCenter")) {
+    throw "Hardcoded SliceCenter is forbidden on Roblox-downscaled UI PNGs; use ScaleType.Stretch or ScaleType.Fit"
 }
 if ($client -notmatch '(?s)elseif gestureOwner == "pending" then\s+if not moveMode and not attackMode then\s+selectEntity\(hitEntity\(input\.Position\)\)') {
     throw "Touch tap must select units instead of falling through to position-only gesture handling"

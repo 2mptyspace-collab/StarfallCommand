@@ -17,10 +17,17 @@ local AssetCatalog = {}
 -- Fill in valid "rbxassetid://<numeric-id>" strings here once uploaded to Roblox Creator Hub.
 -- Leaving an entry as nil or "" keeps the procedural SF vector/wireframe fallback active with zero errors.
 AssetCatalog.Assets = {
-	-- 1. UI & HUD Frames (6 slots — 5 owner-uploaded Terra Federation PNGs wired; BattleNetFrame optional)
+	-- 1. UI & HUD Frames (13 slots — all 13 owner-uploaded Battle.net / HUD / RankBadge PNGs wired)
 	UI = {
 		LobbyBackdrop = "rbxassetid://107726853143478",
-		BattleNetFrame = nil,
+		TitleLogo = "rbxassetid://82694037221908",
+		TopBannerFrame = "rbxassetid://104933371624042",
+		BattleNetFrame = "rbxassetid://127348229696496",
+		ConsolePanelFrame = "rbxassetid://133703048535395",
+		MetalButtonNormal = "rbxassetid://123503625782611",
+		MetalButtonHover = "rbxassetid://103677035260359",
+		InGameConsoleFrame = "rbxassetid://82234032603881",
+		RankBadge = "rbxassetid://96638905945664",
 		TerranEmblem = "rbxassetid://82364004753400",
 		MineralsIcon = "rbxassetid://133620194739080",
 		GasIcon = "rbxassetid://133691661987171",
@@ -180,10 +187,59 @@ AssetCatalog.Entries = table.freeze({
 	}),
 	table.freeze({
 		Category = "UI",
+		Key = "TitleLogo",
+		Purpose = "Battle.net 좌상단 헤더 STARFALL COMMAND 메탈릭 3D 타이틀 로고 (sf_TitleLogo)",
+		RecommendedSize = "1024x256",
+		StyleNotes = "웨더링 스틸/브론즈 3D SF 타이틀 워드마크, 투명 배경 PNG (ScaleType.Fit)",
+	}),
+	table.freeze({
+		Category = "UI",
+		Key = "TopBannerFrame",
+		Purpose = "Battle.net 우상단 웰컴 마키 배너 프레임 (sf_TopBannerFrame)",
+		RecommendedSize = "1024x128",
+		StyleNotes = "어두운 스틸·리벳 상단 배너 프레임, 중앙 녹색 마키 텍스트 가독성 유지 (ScaleType.Stretch)",
+	}),
+	table.freeze({
+		Category = "UI",
 		Key = "BattleNetFrame",
-		Purpose = "배틀넷 아머 프레임 및 인게임 하단 테란 3분할 금속 콘솔 프레임 오버레이",
-		RecommendedSize = "1920x256",
-		StyleNotes = "브러시드 다크 건메탈 강철·브론즈 리벳·베벨 장갑 프레임, 중앙 투명 PNG",
+		Purpose = "Battle.net 화면 A~E 및 모달 외곽 웨더링 스틸 아머 프레임 (sf_BattleNetFrame)",
+		RecommendedSize = "1024x768",
+		StyleNotes = "브러시드 다크 건메탈 강철·브론즈 리벳·베벨 외곽 장갑 프레임, 중앙 투명 PNG (ScaleType.Stretch)",
+	}),
+	table.freeze({
+		Category = "UI",
+		Key = "ConsolePanelFrame",
+		Purpose = "채팅·로스터·방 목록·브리핑·생성 폼·대기실·모달 본문용 크림슨/메탈 콘솔 프레임 (sf_ConsolePanelFrame)",
+		RecommendedSize = "1024x768",
+		StyleNotes = "선명한 크림슨 테두리·메탈 코너 장식 콘솔 프레임, 중앙 투명 PNG (ScaleType.Stretch)",
+	}),
+	table.freeze({
+		Category = "UI",
+		Key = "MetalButtonNormal",
+		Purpose = "Battle.net 좌측 6버튼 및 확인/취소/참가/전송/모달 액션 버튼 기본 상태 (sf_MetalButtonNormal)",
+		RecommendedSize = "512x128",
+		StyleNotes = "중량감 있는 웨더링 스틸·베벨 금속 버튼 기본 상태 PNG (ScaleType.Stretch)",
+	}),
+	table.freeze({
+		Category = "UI",
+		Key = "MetalButtonHover",
+		Purpose = "Battle.net 및 모달 버튼 마우스 호버·클릭 강조 상태 (sf_MetalButtonHover)",
+		RecommendedSize = "512x128",
+		StyleNotes = "크림슨/앰버 발광 하이라이트가 적용된 금속 버튼 호버 상태 PNG (ScaleType.Stretch)",
+	}),
+	table.freeze({
+		Category = "UI",
+		Key = "InGameConsoleFrame",
+		Purpose = "PC 인게임 하단 3분할 테란 장갑 콘솔 프레임 (sf_InGameConsoleFrame)",
+		RecommendedSize = "1024x256",
+		StyleNotes = "미니맵·중앙 상태/초상화·우측 3x3 커맨드 카드용 풀와이드 테란 금속 콘솔 프레임 PNG (ScaleType.Stretch)",
+	}),
+	table.freeze({
+		Category = "UI",
+		Key = "RankBadge",
+		Purpose = "Battle.net 채널 접속자 로스터 및 프로필 카드 지휘관 계급 배지 (sf_RankBadge)",
+		RecommendedSize = "128x128",
+		StyleNotes = "테라 연합 금속 계급장 배지, 투명 배경 PNG (ScaleType.Fit)",
 	}),
 	table.freeze({
 		Category = "UI",
@@ -481,7 +537,11 @@ function AssetCatalog.getUI(key: string): string?
 	end
 	if key == "LobbyBackdrop" then
 		return AssetCatalog.get("Backdrop", "LobbyBackdrop")
+	elseif key == "TitleLogo" then
+		return AssetCatalog.get("Emblems", "StarfallWordmark")
 	elseif key == "BattleNetFrame" then
+		return AssetCatalog.get("Backdrop", "MatchConsoleTexture")
+	elseif key == "InGameConsoleFrame" then
 		return AssetCatalog.get("Backdrop", "MatchConsoleTexture")
 	elseif key == "TerranEmblem" then
 		return AssetCatalog.get("Emblems", "TerranFederationEmblem")
@@ -530,6 +590,38 @@ end
 
 function AssetCatalog.getBackdrop(): string?
 	return AssetCatalog.getUI("LobbyBackdrop")
+end
+
+function AssetCatalog.getTitleLogo(): string?
+	return AssetCatalog.getUI("TitleLogo")
+end
+
+function AssetCatalog.getTopBannerFrame(): string?
+	return AssetCatalog.getUI("TopBannerFrame")
+end
+
+function AssetCatalog.getBattleNetFrame(): string?
+	return AssetCatalog.getUI("BattleNetFrame")
+end
+
+function AssetCatalog.getConsolePanelFrame(): string?
+	return AssetCatalog.getUI("ConsolePanelFrame")
+end
+
+function AssetCatalog.getMetalButtonNormal(): string?
+	return AssetCatalog.getUI("MetalButtonNormal")
+end
+
+function AssetCatalog.getMetalButtonHover(): string?
+	return AssetCatalog.getUI("MetalButtonHover")
+end
+
+function AssetCatalog.getInGameConsoleFrame(): string?
+	return AssetCatalog.getUI("InGameConsoleFrame")
+end
+
+function AssetCatalog.getRankBadge(): string?
+	return AssetCatalog.getUI("RankBadge") or AssetCatalog.get("RankBadges", "Commander")
 end
 
 function AssetCatalog.getEmblem(faction: string?): string?
@@ -641,6 +733,8 @@ function AssetCatalog.applyOrFallback(
 		assetId = AssetCatalog.getUI("BattleNetFrame")
 	elseif category == "Emblems" and key == "TerranFederationEmblem" then
 		assetId = AssetCatalog.getUI("TerranEmblem")
+	elseif category == "RankBadges" then
+		assetId = AssetCatalog.get(category, key) or AssetCatalog.getRankBadge()
 	elseif category == "ResourceIcons" and key == "Minerals" then
 		assetId = AssetCatalog.getUI("MineralsIcon")
 	elseif category == "ResourceIcons" and key == "Gas" then
@@ -693,8 +787,17 @@ function AssetCatalog.getAllAssetIds(): {string}
 		end
 	end
 
-	-- Prioritize lobby-visible visuals first, then HUD resources, commands, buildings, units, and any remaining slots
+	-- Prioritize lobby-visible visuals first (LobbyBackdrop + all 8 Battle.net/Console/Rank UI assets),
+	-- then emblem, HUD resources, commands, buildings, units, and any remaining slots (30 total)
 	push(AssetCatalog.getBackdrop())
+	push(AssetCatalog.getTitleLogo())
+	push(AssetCatalog.getTopBannerFrame())
+	push(AssetCatalog.getBattleNetFrame())
+	push(AssetCatalog.getConsolePanelFrame())
+	push(AssetCatalog.getMetalButtonNormal())
+	push(AssetCatalog.getMetalButtonHover())
+	push(AssetCatalog.getInGameConsoleFrame())
+	push(AssetCatalog.getRankBadge())
 	push(AssetCatalog.getEmblem("Terra Federation"))
 	push(AssetCatalog.getResourceIcon("Minerals"))
 	push(AssetCatalog.getResourceIcon("Gas"))

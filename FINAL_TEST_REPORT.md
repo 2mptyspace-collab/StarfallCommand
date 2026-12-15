@@ -61,6 +61,19 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
 
+### Battle.net UI 프레임·버튼·인게임 콘솔 프레임·계급 배지 8종 연동 (총 30종 커스텀 2D 에셋, 소스/빌드 검증 기준, Studio 런타임 재검증 대기)
+
+소유자가 Roblox Creator Hub에 추가 업로드한 Battle.net UI 프레임·버튼·인게임 콘솔·계급 배지 2D PNG 8종을 `AssetCatalog.luau`, `UITheme.luau`, `Main.client.luau`에 연동해 총 30종의 커스텀 2D 아트워크 체계를 완성했다.
+
+1. **`AssetCatalog.luau` 8종 추가 등록 및 총 30종 우선순위 프리로드**:
+   - `TitleLogo` (`rbxassetid://82694037221908`), `TopBannerFrame` (`rbxassetid://104933371624042`), `BattleNetFrame` (`rbxassetid://127348229696496`), `ConsolePanelFrame` (`rbxassetid://133703048535395`), `MetalButtonNormal` (`rbxassetid://123503625782611`), `MetalButtonHover` (`rbxassetid://103677035260359`), `InGameConsoleFrame` (`rbxassetid://82234032603881`), `RankBadge` (`rbxassetid://96638905945664`)를 등록하고 전용 게터 8종을 추가했다.
+   - `AssetCatalog.getAllAssetIds()` 및 클라이언트 시작 `ContentProvider:PreloadAsync`가 `LobbyBackdrop` + Battle.net/콘솔/계급 배지 UI 에셋 8종을 최우선 적재한 뒤 전체 30종을 즉시 VRAM 캐시에 프리로드한다.
+2. **안전한 `ScaleType.Stretch`/`Fit` · `ZIndex` 계층 · 버튼 텍스트 시그널 동기화 (`UITheme.luau`, `Main.client.luau`)**:
+   - 하드코딩 `SliceCenter`를 일절 사용하지 않았으며, `TitleLogo`(좌상단 헤더 `Fit`, 중복 텍스트 숨김), `TopBannerFrame`(우상단 마키 `ZIndex = 1` + 녹색 텍스트 `ZIndex = 2`), `BattleNetFrame`(화면 A~E 및 모달 `createArmorFrame` + 반투명 다크 내부 `0.30~0.34`), `ConsolePanelFrame`(채팅·로스터·방 목록·브리핑·생성 폼·대기실·모달 본문 `createCrimsonConsole` `ZIndex = 1` + 내부 `ZIndex >= 2`), `MetalButtonNormal`/`MetalButtonHover`(`TextButton.TextTransparency = 1` + `BgImage` `ZIndex = 1` + `ButtonLabel` `ZIndex = 2` + `GetPropertyChangedSignal` 자동 동기화 + 호버/클릭 상태 전환), `InGameConsoleFrame`(PC `BottomConsole` `ZIndex = 1` + 미니맵/선택 패널/3×3 커맨드 카드 `ZIndex = 42`), `RankBadge`(채널 로스터·친구 모달·프로필 카드 `Fit`)를 모두 안전하게 연동했다.
+3. **문서 · 회귀 검사 · 정적 감사 · 빌드 결과**:
+   - `2D_ASSET_REQUEST_LIST.md`를 30종 등록 완료 상태로 갱신하고, `tests/smoke_check.ps1`에 30종 모든 정확한 `rbxassetid://` ID(`AssetCatalog.luau` & `StarfallCommand.rbxlx` 양쪽) 및 `SliceCenter` 금지 회귀 가드를 추가했다.
+   - 전체 36개 `.luau` 정적 감사(구분자/모호 구문 오류 0건, `:GetDebugId(` 0건, `Localization.luau` `ko`/`en` 424개 키 100% 일치·참조 554건 누락 0건, `UI.*`/`Fn.*` 미선언 0건), `.\build-place.ps1` 및 `.\tests\smoke_check.ps1` 종료 코드 0 통과를 확인했다. (Roblox Studio 실플레이·Android 실기기·멀티플레이 런타임 테스트는 미실행 상태이므로 11단계는 계속 미검증 상태다.)
+
 ### 교전 배너 겹침 · 풀블리드 2D 아트워크 확장 · `ContentProvider:PreloadAsync` 프리로드 · 서버 `GetDebugId` 오류 수정(소스/빌드 검증 기준, Studio 런타임 재검증 대기)
 
 소유자가 커밋 `9e491f2` Roblox Studio 플레이 테스트에서 보고한 UI/UX 개선 3건과 서버 Output 로그의 `Instance:GetDebugId()` Plugin 권한 오류를 모두 수정하고 영구 회귀 검사를 추가했다.

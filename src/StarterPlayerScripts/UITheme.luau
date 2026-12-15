@@ -285,14 +285,17 @@ end
 
 -- StarCraft Remastered Industrial Gunmetal Armor Outer Frame
 function UITheme.createArmorFrame(parent: Instance, opts: {[string]: any})
+	local battleNetFrameId = if opts.useFrameArt ~= false then AssetCatalog.getBattleNetFrame() else nil
+	local hasFrameArt = battleNetFrameId ~= nil
+
 	local frame = Instance.new("Frame")
 	frame.Name = opts.name or "ArmorFrame"
 	frame.AnchorPoint = opts.anchorPoint or Vector2.zero
 	frame.Position = opts.position or UDim2.new()
 	frame.Size = opts.size or UDim2.fromScale(1, 1)
-	-- Pure white base so Frame UIGradient renders exact gunmetal tones without double-darkening
-	frame.BackgroundColor3 = Color3.new(1, 1, 1)
-	frame.BackgroundTransparency = opts.backgroundTransparency or 0
+	-- Pure white base when using procedural UIGradient; sleek translucent dark interior when sf_BattleNetFrame is active
+	frame.BackgroundColor3 = if hasFrameArt then (opts.backgroundColor or Color3.fromRGB(9, 11, 15)) else Color3.new(1, 1, 1)
+	frame.BackgroundTransparency = if opts.backgroundTransparency ~= nil then opts.backgroundTransparency else (if hasFrameArt then 0.32 else 0)
 	frame.BorderSizePixel = 0
 	frame.Active = opts.active == true
 	frame.ClipsDescendants = opts.clipsDescendants == true
@@ -303,6 +306,21 @@ function UITheme.createArmorFrame(parent: Instance, opts: {[string]: any})
 		frame.Visible = opts.visible
 	end
 	frame.Parent = parent
+
+	if hasFrameArt then
+		local frameArt = Instance.new("ImageLabel")
+		frameArt.Name = "ArmorFrameArt"
+		frameArt.Position = UDim2.fromScale(0, 0)
+		frameArt.Size = UDim2.fromScale(1, 1)
+		frameArt.BackgroundTransparency = 1
+		frameArt.BorderSizePixel = 0
+		frameArt.Image = battleNetFrameId :: string
+		frameArt.ScaleType = Enum.ScaleType.Stretch
+		frameArt.Active = false
+		frameArt.ZIndex = 1
+		frameArt.Parent = frame
+		return frame
+	end
 
 	addCorner(frame, opts.cornerRadius or 2)
 	addStroke(frame, opts.strokeColor or UITheme.Colors.BronzeLight, opts.strokeThickness or 2, 0)
@@ -345,40 +363,58 @@ function UITheme.createArmorFrame(parent: Instance, opts: {[string]: any})
 	return frame
 end
 
--- Pitch-black recessed console viewport with razor-sharp 1px glowing crimson-red border
+-- Pitch-black recessed console viewport with crisp sf_ConsolePanelFrame metallic/crimson border
 function UITheme.createCrimsonConsole(parent: Instance, opts: {[string]: any})
+	local consoleFrameId = if opts.useFrameArt ~= false then AssetCatalog.getConsolePanelFrame() else nil
+	local hasFrameArt = consoleFrameId ~= nil
+
 	local console = Instance.new("Frame")
 	console.Name = opts.name or "CrimsonConsole"
 	console.AnchorPoint = opts.anchorPoint or Vector2.zero
 	console.Position = opts.position or UDim2.new()
 	console.Size = opts.size or UDim2.fromOffset(240, 160)
 	console.BackgroundColor3 = opts.backgroundColor or UITheme.Colors.Void
-	console.BackgroundTransparency = opts.backgroundTransparency or 0
+	console.BackgroundTransparency = if opts.backgroundTransparency ~= nil then opts.backgroundTransparency else (if hasFrameArt then 0.14 else 0)
 	console.BorderSizePixel = 0
 	console.Active = opts.active == true
 	console.ClipsDescendants = opts.clipsDescendants ~= false
-	if opts.zIndex then
-		console.ZIndex = opts.zIndex
-	end
+	console.ZIndex = opts.zIndex or 2
 	if opts.layoutOrder then
 		console.LayoutOrder = opts.layoutOrder
 	end
 	console.Parent = parent
 
-	addCorner(console, opts.cornerRadius or 2)
-	addStroke(console, opts.strokeColor or UITheme.Colors.CrimsonBorder, opts.strokeThickness or 1, 0)
+	if hasFrameArt then
+		addCorner(console, opts.cornerRadius or 2)
+		addStroke(console, opts.strokeColor or UITheme.Colors.CrimsonBorder, opts.strokeThickness or 1, 0.72)
 
-	if opts.topGlow then
-		local glow = Instance.new("Frame")
-		glow.Name = "CrimsonTopGlow"
-		glow.Position = UDim2.fromOffset(1, 0)
-		glow.Size = UDim2.new(1, -2, 0, 1)
-		glow.BackgroundColor3 = UITheme.Colors.CrimsonBright
-		glow.BackgroundTransparency = 0.35
-		glow.BorderSizePixel = 0
-		glow.Active = false
-		glow.ZIndex = 1
-		glow.Parent = console
+		local frameArt = Instance.new("ImageLabel")
+		frameArt.Name = "ConsoleFrameArt"
+		frameArt.Position = UDim2.fromScale(0, 0)
+		frameArt.Size = UDim2.fromScale(1, 1)
+		frameArt.BackgroundTransparency = 1
+		frameArt.BorderSizePixel = 0
+		frameArt.Image = consoleFrameId :: string
+		frameArt.ScaleType = Enum.ScaleType.Stretch
+		frameArt.Active = false
+		frameArt.ZIndex = 1
+		frameArt.Parent = console
+	else
+		addCorner(console, opts.cornerRadius or 2)
+		addStroke(console, opts.strokeColor or UITheme.Colors.CrimsonBorder, opts.strokeThickness or 1, 0)
+
+		if opts.topGlow then
+			local glow = Instance.new("Frame")
+			glow.Name = "CrimsonTopGlow"
+			glow.Position = UDim2.fromOffset(1, 0)
+			glow.Size = UDim2.new(1, -2, 0, 1)
+			glow.BackgroundColor3 = UITheme.Colors.CrimsonBright
+			glow.BackgroundTransparency = 0.35
+			glow.BorderSizePixel = 0
+			glow.Active = false
+			glow.ZIndex = 1
+			glow.Parent = console
+		end
 	end
 
 	return console
@@ -778,20 +814,50 @@ function UITheme.setBadgeTone(badge: TextLabel, text: string, accent: Color3)
 	end
 end
 
+local function metalTintForStyle(styleName: string): Color3
+	if styleName == "danger" or styleName == "primary" then
+		return Color3.fromRGB(255, 215, 215)
+	elseif styleName == "amber" then
+		return Color3.fromRGB(255, 240, 200)
+	elseif styleName == "success" then
+		return Color3.fromRGB(220, 255, 232)
+	elseif styleName == "ghost" then
+		return Color3.fromRGB(205, 210, 220)
+	end
+	return Color3.new(1, 1, 1)
+end
+
 function UITheme.styleButton(btn: TextButton, styleName: string?)
-	local spec = BUTTON_STYLES[styleName or "secondary"] or BUTTON_STYLES.secondary
-	btn:SetAttribute("ThemeStyle", styleName or "secondary")
-	btn.BackgroundColor3 = spec.bg
+	local resolvedStyle = styleName or "secondary"
+	local spec = BUTTON_STYLES[resolvedStyle] or BUTTON_STYLES.secondary
+	btn:SetAttribute("ThemeStyle", resolvedStyle)
 	local usesOverlayCaption = btn:GetAttribute("UseCaptionOverlay") == true
-	btn.TextTransparency = if usesOverlayCaption then 1 else 0
+	local usesMetalArt = btn:GetAttribute("UseMetalArt") == true
+	if usesMetalArt then
+		btn.BackgroundTransparency = 1
+		local bgImage = btn:FindFirstChild("BgImage")
+		if bgImage and bgImage:IsA("ImageLabel") then
+			bgImage.ImageColor3 = metalTintForStyle(resolvedStyle)
+		end
+	else
+		btn.BackgroundColor3 = spec.bg
+	end
+	btn.TextTransparency = if (usesOverlayCaption or usesMetalArt) then 1 else 0
 	btn.TextColor3 = spec.text
 	local caption = btn:FindFirstChild("SlotCaption")
 	if caption and caption:IsA("TextLabel") then
 		caption.TextColor3 = spec.text
 	end
+	local buttonLabel = btn:FindFirstChild("ButtonLabel")
+	if buttonLabel and buttonLabel:IsA("TextLabel") then
+		buttonLabel.TextColor3 = spec.text
+	end
 	local stroke = btn:FindFirstChildOfClass("UIStroke")
 	if stroke then
 		stroke.Color = spec.stroke
+		if usesMetalArt then
+			stroke.Transparency = 1
+		end
 	end
 end
 
@@ -799,7 +865,7 @@ function UITheme.setButtonActive(btn: TextButton, active: boolean, activeStyle: 
 	btn:SetAttribute("ThemeActive", active)
 	UITheme.styleButton(btn, active and (activeStyle or "primary") or (inactiveStyle or "secondary"))
 	local stroke = btn:FindFirstChildOfClass("UIStroke")
-	if stroke then
+	if stroke and btn:GetAttribute("UseMetalArt") ~= true then
 		stroke.Thickness = active and 1.8 or 1
 	end
 end
@@ -807,6 +873,9 @@ end
 function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButton
 	local styleName = opts.style or "secondary"
 	local spec = BUTTON_STYLES[styleName] or BUTTON_STYLES.secondary
+	local normalImg = if opts.useMetalArt ~= false then AssetCatalog.getMetalButtonNormal() else nil
+	local hoverImg = if opts.useMetalArt ~= false then AssetCatalog.getMetalButtonHover() else nil
+	local useMetalArt = normalImg ~= nil
 
 	local btn = Instance.new("TextButton")
 	btn.Name = opts.name or "Button"
@@ -814,10 +883,13 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 	btn.Position = opts.position or UDim2.new()
 	btn.Size = opts.size or UDim2.fromOffset(140, 40)
 	btn.BackgroundColor3 = spec.bg
+	btn.BackgroundTransparency = if useMetalArt then 1 else 0
 	btn.BorderSizePixel = 0
 	btn.AutoButtonColor = false
 	btn.Text = opts.text or "BUTTON"
-	btn.TextTransparency = 0
+	-- When sf_MetalButtonNormal is active, keep native TextButton text invisible and render synced ButtonLabel at ZIndex = 2
+	-- on top of BgImage (ZIndex = 1) so ZIndexBehavior.Sibling never occludes button text while preserving btn.Text = ... compatibility.
+	btn.TextTransparency = if useMetalArt then 1 else 0
 	btn.TextColor3 = opts.textColor or spec.text
 	btn.Font = opts.font or UITheme.Fonts.Heading
 	btn.TextSize = opts.textSize or 14
@@ -830,35 +902,95 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 		btn.LayoutOrder = opts.layoutOrder
 	end
 	btn:SetAttribute("ThemeStyle", styleName)
+	btn:SetAttribute("UseMetalArt", useMetalArt)
 	btn.Parent = parent
 
 	local radius = opts.cornerRadius ~= nil and opts.cornerRadius or 2
 	addCorner(btn, radius)
-	local stroke = addStroke(btn, opts.strokeColor or spec.stroke, opts.strokeThickness or 1, 0)
+	local stroke = addStroke(btn, opts.strokeColor or spec.stroke, opts.strokeThickness or 1, if useMetalArt then 1 else 0)
 	-- Never attach UIGradient directly to TextButton: in Roblox, UIGradient multiplies TextColor3 and darkens text!
 
-	-- Classic heavy bevel top sheen for metallic industrial feel without tinting button text
-	local sheen = Instance.new("Frame")
-	sheen.Name = "BevelTop"
-	sheen.Position = UDim2.fromOffset(1, 1)
-	sheen.Size = UDim2.new(1, -2, 0, 2)
-	sheen.BackgroundColor3 = styleName == "bnetNav" and Color3.fromHex("#9E886F") or Color3.new(1, 1, 1)
-	sheen.BackgroundTransparency = styleName == "bnetNav" and 0.45 or 0.86
-	sheen.BorderSizePixel = 0
-	sheen.Active = false
-	sheen.ZIndex = 1
-	sheen.Parent = btn
+	local bgImage: ImageLabel? = nil
+	if useMetalArt then
+		local img = Instance.new("ImageLabel")
+		img.Name = "BgImage"
+		img.Position = UDim2.fromScale(0, 0)
+		img.Size = UDim2.fromScale(1, 1)
+		img.BackgroundTransparency = 1
+		img.BorderSizePixel = 0
+		img.Image = normalImg :: string
+		img.ImageColor3 = metalTintForStyle(styleName)
+		img.ScaleType = Enum.ScaleType.Stretch
+		img.Active = false
+		img.ZIndex = 1
+		img.Parent = btn
+		bgImage = img
 
-	if styleName == "bnetNav" then
-		local leftGlow = Instance.new("Frame")
-		leftGlow.Name = "SideAccent"
-		leftGlow.Position = UDim2.fromOffset(0, 3)
-		leftGlow.Size = UDim2.new(0, 3, 1, -6)
-		leftGlow.BackgroundColor3 = UITheme.Colors.CrimsonBright
-		leftGlow.BorderSizePixel = 0
-		leftGlow.Active = false
-		leftGlow.ZIndex = 1
-		leftGlow.Parent = btn
+		local fgLabel = Instance.new("TextLabel")
+		fgLabel.Name = "ButtonLabel"
+		fgLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+		fgLabel.Position = UDim2.fromScale(0.5, 0.5)
+		fgLabel.Size = UDim2.new(1, -12, 1, -4)
+		fgLabel.BackgroundTransparency = 1
+		fgLabel.BorderSizePixel = 0
+		fgLabel.Active = false
+		fgLabel.Text = btn.Text
+		fgLabel.TextTransparency = 0
+		fgLabel.TextColor3 = btn.TextColor3
+		fgLabel.Font = btn.Font
+		fgLabel.TextSize = btn.TextSize
+		fgLabel.TextWrapped = btn.TextWrapped
+		fgLabel.TextXAlignment = btn.TextXAlignment
+		fgLabel.TextYAlignment = btn.TextYAlignment
+		fgLabel.TextTruncate = Enum.TextTruncate.AtEnd
+		fgLabel.ZIndex = 2
+		fgLabel.Parent = btn
+
+		btn:GetPropertyChangedSignal("Text"):Connect(function()
+			fgLabel.Text = btn.Text
+		end)
+		btn:GetPropertyChangedSignal("TextColor3"):Connect(function()
+			fgLabel.TextColor3 = btn.TextColor3
+		end)
+		btn:GetPropertyChangedSignal("TextSize"):Connect(function()
+			fgLabel.TextSize = btn.TextSize
+		end)
+		btn:GetPropertyChangedSignal("TextXAlignment"):Connect(function()
+			fgLabel.TextXAlignment = btn.TextXAlignment
+		end)
+		btn:GetPropertyChangedSignal("TextYAlignment"):Connect(function()
+			fgLabel.TextYAlignment = btn.TextYAlignment
+		end)
+		btn:GetPropertyChangedSignal("TextWrapped"):Connect(function()
+			fgLabel.TextWrapped = btn.TextWrapped
+		end)
+		btn:GetPropertyChangedSignal("Font"):Connect(function()
+			fgLabel.Font = btn.Font
+		end)
+	else
+		-- Classic heavy bevel top sheen for metallic industrial feel without tinting button text
+		local sheen = Instance.new("Frame")
+		sheen.Name = "BevelTop"
+		sheen.Position = UDim2.fromOffset(1, 1)
+		sheen.Size = UDim2.new(1, -2, 0, 2)
+		sheen.BackgroundColor3 = styleName == "bnetNav" and Color3.fromHex("#9E886F") or Color3.new(1, 1, 1)
+		sheen.BackgroundTransparency = styleName == "bnetNav" and 0.45 or 0.86
+		sheen.BorderSizePixel = 0
+		sheen.Active = false
+		sheen.ZIndex = 1
+		sheen.Parent = btn
+
+		if styleName == "bnetNav" then
+			local leftGlow = Instance.new("Frame")
+			leftGlow.Name = "SideAccent"
+			leftGlow.Position = UDim2.fromOffset(0, 3)
+			leftGlow.Size = UDim2.new(0, 3, 1, -6)
+			leftGlow.BackgroundColor3 = UITheme.Colors.CrimsonBright
+			leftGlow.BorderSizePixel = 0
+			leftGlow.Active = false
+			leftGlow.ZIndex = 1
+			leftGlow.Parent = btn
+		end
 	end
 
 	if opts.hotkey and opts.hotkey ~= "" then
@@ -876,40 +1008,63 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 		pill.Font = UITheme.Fonts.Mono
 		pill.TextSize = 11
 		pill.Active = false
-		pill.ZIndex = 2
+		pill.ZIndex = 3
 		pill.Parent = btn
 		addCorner(pill, 2)
 		addStroke(pill, UITheme.Colors.CrimsonBorder, 1, 0.25)
 	end
 
+	local function currentStyleKey(): string
+		return tostring(btn:GetAttribute("ThemeStyle") or styleName)
+	end
+
 	local function currentSpec()
-		local s = btn:GetAttribute("ThemeStyle")
-		return BUTTON_STYLES[tostring(s or styleName)] or spec
+		return BUTTON_STYLES[currentStyleKey()] or spec
 	end
 
 	btn.MouseEnter:Connect(function()
 		local s = currentSpec()
-		btn.BackgroundColor3 = s.bgHover
-		stroke.Color = s.strokeHover
+		if bgImage then
+			bgImage.Image = hoverImg or (normalImg :: string)
+			bgImage.ImageColor3 = metalTintForStyle(currentStyleKey())
+		else
+			btn.BackgroundColor3 = s.bgHover
+			stroke.Color = s.strokeHover
+		end
 		if s.textHover and not opts.textColor then
 			btn.TextColor3 = s.textHover
 		end
 	end)
 	btn.MouseLeave:Connect(function()
 		local s = currentSpec()
-		btn.BackgroundColor3 = s.bg
-		stroke.Color = opts.strokeColor or s.stroke
+		if bgImage then
+			bgImage.Image = normalImg :: string
+			bgImage.ImageColor3 = metalTintForStyle(currentStyleKey())
+		else
+			btn.BackgroundColor3 = s.bg
+			stroke.Color = opts.strokeColor or s.stroke
+		end
 		if not opts.textColor then
 			btn.TextColor3 = s.text
 		end
 	end)
 	btn.MouseButton1Down:Connect(function()
 		local s = currentSpec()
-		btn.BackgroundColor3 = s.bgDown
+		if bgImage then
+			bgImage.Image = hoverImg or (normalImg :: string)
+			bgImage.ImageColor3 = metalTintForStyle(currentStyleKey()):Lerp(Color3.new(0, 0, 0), 0.12)
+		else
+			btn.BackgroundColor3 = s.bgDown
+		end
 	end)
 	btn.MouseButton1Up:Connect(function()
 		local s = currentSpec()
-		btn.BackgroundColor3 = s.bgHover
+		if bgImage then
+			bgImage.Image = normalImg :: string
+			bgImage.ImageColor3 = metalTintForStyle(currentStyleKey())
+		else
+			btn.BackgroundColor3 = s.bgHover
+		end
 	end)
 
 	if opts.onClick then
@@ -1009,7 +1164,7 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 		anchorPoint = Vector2.new(0.5, 0.5),
 		position = UDim2.fromScale(0.5, 0.5),
 		size = scaleSize,
-		backgroundTransparency = opts.dialogTransparency or 0,
+		backgroundTransparency = if opts.dialogTransparency ~= nil then opts.dialogTransparency else 0.30,
 		strokeColor = opts.accentColor or UITheme.Colors.BronzeLight,
 		strokeThickness = 2,
 		clipsDescendants = true,
@@ -1029,8 +1184,8 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 
 	local header = Instance.new("Frame")
 	header.Name = "Header"
-	header.Position = UDim2.fromOffset(0, 8)
-	header.Size = UDim2.new(1, 0, 0, headerHeight - 6)
+	header.Position = UDim2.fromOffset(10, 10)
+	header.Size = UDim2.new(1, -20, 0, headerHeight - 6)
 	header.BackgroundColor3 = UITheme.Colors.SteelDark
 	header.BackgroundTransparency = 0.25
 	header.BorderSizePixel = 0
@@ -1092,8 +1247,8 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	if opts.scrollableBody == true then
 		local scrollBody = Instance.new("ScrollingFrame")
 		scrollBody.Name = "Body"
-		scrollBody.Position = UDim2.fromOffset(14, headerHeight + 8)
-		scrollBody.Size = UDim2.new(1, -28, 1, -(headerHeight + footerHeight + 16))
+		scrollBody.Position = UDim2.fromOffset(16, headerHeight + 10)
+		scrollBody.Size = UDim2.new(1, -32, 1, -(headerHeight + footerHeight + 24))
 		scrollBody.BackgroundTransparency = 1
 		scrollBody.BorderSizePixel = 0
 		scrollBody.ClipsDescendants = true
@@ -1107,8 +1262,8 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	else
 		local frameBody = Instance.new("Frame")
 		frameBody.Name = "Body"
-		frameBody.Position = UDim2.fromOffset(14, headerHeight + 8)
-		frameBody.Size = UDim2.new(1, -28, 1, -(headerHeight + footerHeight + 16))
+		frameBody.Position = UDim2.fromOffset(16, headerHeight + 10)
+		frameBody.Size = UDim2.new(1, -32, 1, -(headerHeight + footerHeight + 24))
 		frameBody.BackgroundTransparency = 1
 		frameBody.BorderSizePixel = 0
 		frameBody.ClipsDescendants = true
@@ -1121,10 +1276,10 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	local footer = Instance.new("Frame")
 	footer.Name = "Footer"
 	footer.AnchorPoint = Vector2.new(0, 1)
-	footer.Position = UDim2.new(0, 0, 1, 0)
-	footer.Size = UDim2.new(1, 0, 0, footerHeight)
+	footer.Position = UDim2.new(0, 10, 1, -8)
+	footer.Size = UDim2.new(1, -20, 0, footerHeight)
 	footer.BackgroundColor3 = UITheme.Colors.Void
-	footer.BackgroundTransparency = 0.2
+	footer.BackgroundTransparency = 0.22
 	footer.BorderSizePixel = 0
 	footer.Active = false
 	footer.ZIndex = 3
@@ -2002,6 +2157,7 @@ function UITheme.createCommandSlot(parent: Instance, opts: {[string]: any}): Tex
 		cornerRadius = cornerRadius,
 		textSize = if hasIcon then math.min(opts.textSize or 10, 10) else (opts.textSize or 11),
 		wrapped = true,
+		useMetalArt = not hasIcon,
 		zIndex = opts.zIndex or 44,
 		onClick = opts.onClick,
 	})
@@ -2071,7 +2227,7 @@ function UITheme.createCommandSlot(parent: Instance, opts: {[string]: any}): Tex
 			textSize = 13,
 			textColor = opts.glyphColor or UITheme.Colors.EmeraldBright,
 			xAlign = Enum.TextXAlignment.Center,
-			zIndex = 2,
+			zIndex = 3,
 		})
 		glyphLbl.Active = false
 	end
