@@ -17,76 +17,76 @@ local AssetCatalog = {}
 -- Fill in valid "rbxassetid://<numeric-id>" strings here once uploaded to Roblox Creator Hub.
 -- Leaving an entry as nil or "" keeps the procedural SF vector/wireframe fallback active with zero errors.
 AssetCatalog.Assets = {
-	-- 1. UI & HUD Frames (6 slots)
+	-- 1. UI & HUD Frames (6 slots — 5 owner-uploaded Terra Federation PNGs wired; BattleNetFrame optional)
 	UI = {
-		LobbyBackdrop = nil,
+		LobbyBackdrop = "rbxassetid://107726853143478",
 		BattleNetFrame = nil,
-		TerranEmblem = nil,
-		MineralsIcon = nil,
-		GasIcon = nil,
-		SupplyIcon = nil,
+		TerranEmblem = "rbxassetid://82364004753400",
+		MineralsIcon = "rbxassetid://133620194739080",
+		GasIcon = "rbxassetid://133691661987171",
+		SupplyIcon = "rbxassetid://125953228104883",
 	},
 
-	-- 2. Terra Federation Units (6 types x Portrait / Icon / Wireframe = 18 slots)
+	-- 2. Terra Federation Units (6 types — Portrait & Icon wired; Wireframe falls back to Icon tinted by HP)
 	TerraUnits = {
 		Worker = {
-			Portrait = nil,
-			Icon = nil,
+			Portrait = "rbxassetid://100443772720381",
+			Icon = "rbxassetid://100443772720381",
 			Wireframe = nil,
 		},
 		Marine = {
-			Portrait = nil,
-			Icon = nil,
+			Portrait = "rbxassetid://129754428415336",
+			Icon = "rbxassetid://129754428415336",
 			Wireframe = nil,
 		},
 		SiegeTank = {
-			Portrait = nil,
-			Icon = nil,
+			Portrait = "rbxassetid://129151526703182",
+			Icon = "rbxassetid://129151526703182",
 			Wireframe = nil,
 		},
 		Dropship = {
-			Portrait = nil,
-			Icon = nil,
+			Portrait = "rbxassetid://103544769903493",
+			Icon = "rbxassetid://103544769903493",
 			Wireframe = nil,
 		},
 		Valkyrie = {
-			Portrait = nil,
-			Icon = nil,
+			Portrait = "rbxassetid://83541492273138",
+			Icon = "rbxassetid://83541492273138",
 			Wireframe = nil,
 		},
 		Battlecruiser = {
-			Portrait = nil,
-			Icon = nil,
+			Portrait = "rbxassetid://70794491735295",
+			Icon = "rbxassetid://70794491735295",
 			Wireframe = nil,
 		},
 	},
 
-	-- 3. Terra Federation Buildings (3 types x Icon / Wireframe = 6 slots)
+	-- 3. Terra Federation Buildings (3 types — Icon wired; Portrait/Wireframe fall back to Icon)
 	TerraBuildings = {
 		CommandCenter = {
-			Icon = nil,
+			Icon = "rbxassetid://113132030478803",
 			Wireframe = nil,
 		},
 		SupplyDepot = {
-			Icon = nil,
+			Icon = "rbxassetid://91520928043705",
 			Wireframe = nil,
 		},
 		Barracks = {
-			Icon = nil,
+			Icon = "rbxassetid://109110057423366",
 			Wireframe = nil,
 		},
 	},
 
-	-- 4. Command Card Icons (8 core commands + Rally/Cancel aliases)
+	-- 4. Command Card Icons (8 core owner-uploaded commands + optional Rally alias)
 	CommandIcons = {
-		Move = nil,
-		Stop = nil,
-		Hold = nil,
-		Attack = nil,
-		Gather = nil,
-		Build = nil,
-		Train = nil,
-		Cancel = nil,
+		Move = "rbxassetid://88366658184048",
+		Stop = "rbxassetid://78463243057466",
+		Hold = "rbxassetid://81698073215984",
+		Attack = "rbxassetid://113896098607655",
+		Gather = "rbxassetid://81690926592400",
+		Build = "rbxassetid://94059025768975",
+		Train = "rbxassetid://117503822100745",
+		Cancel = "rbxassetid://83175694366593",
 		Rally = nil,
 	},
 
@@ -528,19 +528,47 @@ local function getNestedAsset(bucketName: string, entryKey: string?, fieldName: 
 	return nil
 end
 
+function AssetCatalog.getBackdrop(): string?
+	return AssetCatalog.getUI("LobbyBackdrop")
+end
+
+function AssetCatalog.getEmblem(faction: string?): string?
+	if faction == nil or faction == "" or faction == "Terra Federation" or faction == "Terran Federation" or faction == "TerranFederation" or faction == "Terran" or faction == "TerranEmblem" or faction == "TerranFederationEmblem" then
+		return AssetCatalog.getUI("TerranEmblem")
+	end
+	return AssetCatalog.get("Emblems", faction)
+end
+
+function AssetCatalog.getResourceIcon(resKey: string?): string?
+	if type(resKey) ~= "string" then
+		return nil
+	end
+	local lower = string.lower(resKey)
+	if lower == "minerals" or lower == "mineralsicon" or lower == "mineral" then
+		return AssetCatalog.getUI("MineralsIcon")
+	elseif lower == "gas" or lower == "gasicon" then
+		return AssetCatalog.getUI("GasIcon")
+	elseif lower == "supply" or lower == "supplyicon" then
+		return AssetCatalog.getUI("SupplyIcon")
+	end
+	return AssetCatalog.get("ResourceIcons", resKey)
+end
+
 function AssetCatalog.getUnitPortrait(unitIdOrKey: string?): string?
 	local key = AssetCatalog.resolveUnitKey(unitIdOrKey)
-	return getNestedAsset("TerraUnits", key, "Portrait")
+	return getNestedAsset("TerraUnits", key, "Portrait") or getNestedAsset("TerraUnits", key, "Icon")
 end
 
 function AssetCatalog.getUnitIcon(unitIdOrKey: string?): string?
 	local key = AssetCatalog.resolveUnitKey(unitIdOrKey)
-	return getNestedAsset("TerraUnits", key, "Icon")
+	return getNestedAsset("TerraUnits", key, "Icon") or getNestedAsset("TerraUnits", key, "Portrait")
 end
 
 function AssetCatalog.getUnitWireframe(unitIdOrKey: string?): string?
 	local key = AssetCatalog.resolveUnitKey(unitIdOrKey)
 	return getNestedAsset("TerraUnits", key, "Wireframe")
+		or getNestedAsset("TerraUnits", key, "Icon")
+		or getNestedAsset("TerraUnits", key, "Portrait")
 end
 
 function AssetCatalog.getBuildingIcon(buildingIdOrKey: string?): string?
@@ -551,6 +579,7 @@ end
 function AssetCatalog.getBuildingWireframe(buildingIdOrKey: string?): string?
 	local key = AssetCatalog.resolveBuildingKey(buildingIdOrKey)
 	return getNestedAsset("TerraBuildings", key, "Wireframe")
+		or getNestedAsset("TerraBuildings", key, "Icon")
 end
 
 function AssetCatalog.getCommandIcon(commandKey: string?): string?

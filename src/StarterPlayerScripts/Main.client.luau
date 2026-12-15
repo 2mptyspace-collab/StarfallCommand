@@ -281,6 +281,7 @@ do
 		name = "TopBar",
 		position = UDim2.fromScale(0, 0),
 		size = UDim2.new(1, 0, 0, 74),
+		backgroundTransparency = 0.14,
 		cornerRadius = 0,
 		strokeColor = Colors.BronzeLight,
 		strokeThickness = 1.5,
@@ -314,9 +315,10 @@ do
 	local emblemHolder = Instance.new("Frame")
 	emblemHolder.Name = "TerranEmblem"
 	emblemHolder.AnchorPoint = Vector2.new(0, 0.5)
-	emblemHolder.Position = UDim2.new(0, 10, 0.5, 0)
-	emblemHolder.Size = UDim2.fromOffset(36, 36)
+	emblemHolder.Position = UDim2.new(0, 8, 0.5, 0)
+	emblemHolder.Size = UDim2.fromOffset(38, 38)
 	emblemHolder.BackgroundTransparency = 1
+	emblemHolder.ZIndex = 3
 	emblemHolder.Parent = logoBadge
 	UITheme.createEmblem(emblemHolder, "TerranFederation", Colors.Amber)
 
@@ -406,6 +408,7 @@ do
 		name = "ChannelLobbyScreen",
 		position = UDim2.fromScale(0, 0),
 		size = UDim2.fromScale(1, 1),
+		backgroundTransparency = 0.34,
 		clipsDescendants = true,
 		hazardStripes = true,
 		rivets = true,
@@ -466,6 +469,7 @@ do
 		name = "LobbyChat",
 		position = UDim2.fromOffset(198, 18),
 		size = UDim2.new(1, -464, 1, -30),
+		backgroundTransparency = 0.16,
 		strokeColor = Colors.CrimsonBorder,
 		strokeThickness = 1.2,
 		topGlow = true,
@@ -487,6 +491,7 @@ do
 	chatLog.Position = UDim2.fromOffset(8, 34)
 	chatLog.Size = UDim2.new(1, -16, 1, -86)
 	chatLog.BackgroundColor3 = Colors.Void
+	chatLog.BackgroundTransparency = 0.25
 	chatLog.BorderSizePixel = 0
 	chatLog.ScrollBarThickness = 6
 	chatLog.ScrollBarImageColor3 = Colors.CrimsonBorder
@@ -623,6 +628,7 @@ do
 		anchorPoint = Vector2.new(1, 0),
 		position = UDim2.new(1, -12, 0, 18),
 		size = UDim2.new(0, 244, 1, -30),
+		backgroundTransparency = 0.16,
 		strokeColor = Colors.BronzeLight,
 		strokeThickness = 1.2,
 		zIndex = 4,
@@ -712,6 +718,7 @@ do
 		name = "ChannelSelectScreen",
 		position = UDim2.fromScale(0, 0),
 		size = UDim2.fromScale(1, 1),
+		backgroundTransparency = 0.34,
 		clipsDescendants = true,
 		hazardStripes = true,
 		rivets = true,
@@ -745,6 +752,7 @@ do
 		name = "ChannelListConsole",
 		position = UDim2.fromOffset(18, 48),
 		size = UDim2.new(0.46, -24, 1, -68),
+		backgroundTransparency = 0.16,
 		strokeColor = Colors.CrimsonBorder,
 		strokeThickness = 1.2,
 		topGlow = true,
@@ -768,6 +776,7 @@ do
 		position = UDim2.new(0.48, 8, 0, 48),
 		size = UDim2.new(0.52, -26, 1, -124),
 		backgroundColor = Color3.fromHex("#120F0D"),
+		backgroundTransparency = 0.16,
 		strokeColor = Colors.BronzeLight,
 		strokeThickness = 1.2,
 	})
@@ -877,6 +886,7 @@ do
 		name = "CustomGamesScreen",
 		position = UDim2.fromScale(0, 0),
 		size = UDim2.fromScale(1, 1),
+		backgroundTransparency = 0.34,
 		clipsDescendants = true,
 		hazardStripes = true,
 		rivets = true,
@@ -910,6 +920,7 @@ do
 		name = "GameRooms",
 		position = UDim2.fromOffset(16, 46),
 		size = UDim2.new(0.64, -22, 1, -62),
+		backgroundTransparency = 0.16,
 		strokeColor = Colors.CrimsonBorder,
 		strokeThickness = 1.2,
 		topGlow = true,
@@ -1091,6 +1102,7 @@ do
 		name = "SelectedRoom",
 		position = UDim2.new(0.64, 6, 0, 46),
 		size = UDim2.new(0.36, -22, 1, -118),
+		backgroundTransparency = 0.16,
 		strokeColor = Colors.CrimsonBorder,
 		strokeThickness = 1.2,
 		topGlow = true,
@@ -1231,6 +1243,7 @@ do
 		name = "CreateGameScreen",
 		position = UDim2.fromScale(0, 0),
 		size = UDim2.fromScale(1, 1),
+		backgroundTransparency = 0.34,
 		clipsDescendants = true,
 		hazardStripes = true,
 		rivets = true,
@@ -1263,6 +1276,7 @@ do
 		name = "CreateForm",
 		position = UDim2.fromOffset(16, 46),
 		size = UDim2.new(0.61, -22, 0.68, -46),
+		backgroundTransparency = 0.16,
 		strokeColor = Colors.CrimsonBorder,
 		strokeThickness = 1.2,
 		topGlow = true,
@@ -1450,6 +1464,7 @@ do
 		name = "CreateMapBriefing",
 		position = UDim2.new(0.61, 6, 0, 46),
 		size = UDim2.new(0.39, -22, 1, -118),
+		backgroundTransparency = 0.16,
 		strokeColor = Colors.CrimsonBorder,
 		strokeThickness = 1.2,
 		topGlow = true,
@@ -1525,6 +1540,7 @@ do
 		anchorPoint = Vector2.new(0, 1),
 		position = UDim2.new(0, 16, 1, -14),
 		size = UDim2.new(0.61, -22, 0.32, -20),
+		backgroundTransparency = 0.16,
 		strokeColor = Colors.CrimsonBorder,
 		strokeThickness = 1.2,
 		zIndex = 4,
@@ -2452,12 +2468,27 @@ do
 		size = UDim2.fromOffset(960, 620),
 		scaleSize = UDim2.fromScale(0.95, 0.92),
 		minSize = Vector2.new(320, 260),
+		dialogTransparency = 0.26,
 		accentColor = Colors.CrimsonBright,
 		headerHeight = 44,
 		footerHeight = 54,
 		zIndex = 30,
 	})
 	local waiting = waitingModal.backdrop
+
+	-- Terran Federation Emblem badge in Waiting Room header
+	local waitingEmblemHolder = Instance.new("Frame")
+	waitingEmblemHolder.Name = "WaitingTerranEmblem"
+	waitingEmblemHolder.AnchorPoint = Vector2.new(0, 0.5)
+	waitingEmblemHolder.Position = UDim2.new(0, 22, 0.5, 0)
+	waitingEmblemHolder.Size = UDim2.fromOffset(24, 24)
+	waitingEmblemHolder.BackgroundTransparency = 1
+	waitingEmblemHolder.Active = false
+	waitingEmblemHolder.ZIndex = 4
+	waitingEmblemHolder.Parent = waitingModal.header
+	UITheme.createEmblem(waitingEmblemHolder, "TerranFederation", Colors.Amber)
+	waitingModal.titleLabel.Position = UDim2.fromOffset(52, 0)
+	waitingModal.titleLabel.Size = UDim2.new(1, -110, 1, 0)
 
 	local waitingModeLabel = UITheme.createBadge(waitingModal.header, {
 		name = "WaitingMode",
@@ -2620,7 +2651,7 @@ do
 		})
 		kick.Visible = false
 
-		-- 2. Faction selector (~27%)
+		-- 2. Faction selector (~27%) with Terran Emblem badge
 		local factionBtn = UITheme.createButton(row, {
 			name = "SlotFactionBtn",
 			position = UDim2.new(0.48, 2, 0, 0),
@@ -2632,6 +2663,17 @@ do
 			xAlign = Enum.TextXAlignment.Left,
 			zIndex = 4,
 		})
+		local factionEmblem = Instance.new("Frame")
+		factionEmblem.Name = "FactionEmblem"
+		factionEmblem.AnchorPoint = Vector2.new(0, 0.5)
+		factionEmblem.Position = UDim2.new(0, 4, 0.5, 0)
+		factionEmblem.Size = UDim2.fromOffset(16, 16)
+		factionEmblem.BackgroundTransparency = 1
+		factionEmblem.Active = false
+		factionEmblem.Visible = false
+		factionEmblem.ZIndex = 5
+		factionEmblem.Parent = factionBtn
+		UITheme.createEmblem(factionEmblem, "TerranFederation", Colors.Amber)
 		local fPad = Instance.new("UIPadding")
 		fPad.PaddingLeft = UDim.new(0, 6)
 		fPad.PaddingRight = UDim.new(0, 4)
@@ -2669,6 +2711,8 @@ do
 			row = row,
 			playerBtn = playerBtn,
 			factionBtn = factionBtn,
+			factionEmblem = factionEmblem,
+			factionPad = fPad,
 			colorBtn = colorBtn,
 			swatch = swatch,
 			kick = kick,
@@ -3069,6 +3113,8 @@ do
 					local suffix = slot.ready and " ✓" or ""
 					info.playerBtn.Text = prefix .. tostring(slot.name or t("lobby.chatCommanderFallback")) .. suffix
 					info.playerBtn.TextColor3 = isSlotHost and Colors.Amber or Colors.EmeraldBright
+					info.factionEmblem.Visible = true
+					info.factionPad.PaddingLeft = UDim.new(0, 24)
 					info.factionBtn.Text = Localization.factionName(slot.race or "Terra Federation") .. " ▼"
 					info.factionBtn.TextColor3 = Colors.TextPrimary
 					info.swatch.Visible = true
@@ -3088,6 +3134,8 @@ do
 					readyCount += 1
 					info.playerBtn.Text = t("waiting.slotComputer") .. (isHost and "  ▼" or "")
 					info.playerBtn.TextColor3 = Colors.Cyan
+					info.factionEmblem.Visible = true
+					info.factionPad.PaddingLeft = UDim.new(0, 24)
 					info.factionBtn.Text = Localization.factionName(slot.race or "Terra Federation") .. (isHost and " ▼" or "")
 					info.factionBtn.TextColor3 = Colors.TextPrimary
 					info.swatch.Visible = true
@@ -3098,6 +3146,8 @@ do
 				elseif slotState == "closed" then
 					info.playerBtn.Text = t("waiting.slotClosed") .. (isHost and "  ▼" or "")
 					info.playerBtn.TextColor3 = Colors.TextDim
+					info.factionEmblem.Visible = false
+					info.factionPad.PaddingLeft = UDim.new(0, 6)
 					info.factionBtn.Text = "-"
 					info.factionBtn.TextColor3 = Colors.TextDim
 					info.swatch.Visible = false
@@ -3107,6 +3157,8 @@ do
 				else
 					info.playerBtn.Text = t("waiting.slotOpen") .. (isHost and "  ▼" or "")
 					info.playerBtn.TextColor3 = Colors.EmeraldBright
+					info.factionEmblem.Visible = false
+					info.factionPad.PaddingLeft = UDim.new(0, 6)
 					info.factionBtn.Text = "-"
 					info.factionBtn.TextColor3 = Colors.TextDim
 					info.swatch.Visible = false
@@ -3253,12 +3305,13 @@ do
 		local iconBox = Instance.new("Frame")
 		iconBox.AnchorPoint = Vector2.new(0, 0.5)
 		iconBox.Position = UDim2.new(0, 5, 0.5, 0)
-		iconBox.Size = UDim2.fromOffset(18, 18)
+		iconBox.Size = UDim2.fromOffset(22, 22)
 		iconBox.BackgroundTransparency = 1
+		iconBox.ZIndex = 3
 		iconBox.Parent = chip
 		UITheme.createEmblem(iconBox, emblemKind, color)
-		local cap = UITheme.createLabel(chip, {position = UDim2.fromOffset(26, 2), size = UDim2.new(1, -30, 0, 11), text = t(labelKey), font = Fonts.SemiBold, textSize = 9, textColor = Colors.TextMuted, xAlign = Enum.TextXAlignment.Right})
-		local val = UITheme.createLabel(chip, {position = UDim2.fromOffset(26, 13), size = UDim2.new(1, -30, 0, 17), text = initVal, font = Fonts.Mono, textSize = 13, textColor = color, xAlign = Enum.TextXAlignment.Right})
+		local cap = UITheme.createLabel(chip, {position = UDim2.fromOffset(30, 2), size = UDim2.new(1, -34, 0, 11), text = t(labelKey), font = Fonts.SemiBold, textSize = 9, textColor = Colors.TextMuted, xAlign = Enum.TextXAlignment.Right})
+		local val = UITheme.createLabel(chip, {position = UDim2.fromOffset(30, 13), size = UDim2.new(1, -34, 0, 17), text = initVal, font = Fonts.Mono, textSize = 13, textColor = color, xAlign = Enum.TextXAlignment.Right})
 		return val, st, cap
 	end
 
@@ -3455,15 +3508,17 @@ Fn.refreshSelectionPanel = function()
 	local count = #S.selectedEntities
 	if count == 0 then
 		local standbyBox = Instance.new("Frame")
+		standbyBox.Name = "StandbyTerranEmblem"
 		standbyBox.AnchorPoint = Vector2.new(0, 0.5)
-		standbyBox.Position = UDim2.new(0, 18, 0.5, 0)
-		standbyBox.Size = UDim2.fromOffset(64, 64)
+		standbyBox.Position = UDim2.new(0, 16, 0.5, 0)
+		standbyBox.Size = UDim2.fromOffset(72, 72)
 		standbyBox.BackgroundTransparency = 1
+		standbyBox.ZIndex = 3
 		standbyBox.Parent = UI.selectionPanel
 		UITheme.createEmblem(standbyBox, "TerranFederation", Colors.Amber)
 
-		UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(96, 34), size = UDim2.new(1, -110, 0, 22), text = t("hud.standbyTitle"), font = Fonts.Heading, textSize = 14, textColor = Colors.IceBlue})
-		UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(96, 62), size = UDim2.new(1, -110, 0, 74), text = S.deviceMode == "pc" and t("hud.standbyPc") or t("hud.standbyTouch"), font = Fonts.Body, textSize = 11, textColor = Colors.TextMuted, wrapped = true, yAlign = Enum.TextYAlignment.Top})
+		UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(100, 34), size = UDim2.new(1, -114, 0, 22), text = t("hud.standbyTitle"), font = Fonts.Heading, textSize = 14, textColor = Colors.IceBlue})
+		UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(100, 62), size = UDim2.new(1, -114, 0, 74), text = S.deviceMode == "pc" and t("hud.standbyPc") or t("hud.standbyTouch"), font = Fonts.Body, textSize = 11, textColor = Colors.TextMuted, wrapped = true, yAlign = Enum.TextYAlignment.Top})
 		return
 	end
 
@@ -3968,19 +4023,19 @@ do
 
 	local function makeMobResItem(emblemKind: string, initVal: string, color: Color3): TextLabel
 		local item = Instance.new("Frame")
-		item.Size = UDim2.fromOffset(68, 22)
+		item.Size = UDim2.fromOffset(70, 22)
 		item.BackgroundTransparency = 1
 		item.ZIndex = 45
 		item.Parent = mobResStrip
 		local ico = Instance.new("Frame")
 		ico.AnchorPoint = Vector2.new(0, 0.5)
 		ico.Position = UDim2.new(0, 0, 0.5, 0)
-		ico.Size = UDim2.fromOffset(16, 16)
+		ico.Size = UDim2.fromOffset(18, 18)
 		ico.BackgroundTransparency = 1
 		ico.ZIndex = 46
 		ico.Parent = item
 		UITheme.createEmblem(ico, emblemKind, color)
-		return UITheme.createLabel(item, {position = UDim2.fromOffset(20, 0), size = UDim2.new(1, -20, 1, 0), text = initVal, font = Fonts.Mono, textSize = 12, textColor = color, zIndex = 46})
+		return UITheme.createLabel(item, {position = UDim2.fromOffset(21, 0), size = UDim2.new(1, -21, 1, 0), text = initVal, font = Fonts.Mono, textSize = 12, textColor = color, zIndex = 46})
 	end
 
 	UI.mobMineralLabel = makeMobResItem("Minerals", "500", Colors.Cyan)
@@ -4049,7 +4104,7 @@ do
 	})
 
 	local _, mobArmyBtnCap = UITheme.createMobileMedallion(mobileLeftZone, {
-		name = "MobileQuickArmy", diameter = 58, ringColor = Colors.Cyan, glyph = "⚔", label = t("mobile.quickArmy"), zIndex = 46,
+		name = "MobileQuickArmy", diameter = 58, ringColor = Colors.Cyan, glyph = "⚔", label = t("mobile.quickArmy"), assetId = AssetCatalog.getUnitIcon("Marine"), zIndex = 46,
 		onClick = function()
 			local matchFolder = workspace:FindFirstChild("StarfallMatch")
 			local found: {BasePart} = {}
@@ -4073,7 +4128,7 @@ do
 	})
 
 	local _, mobClearBtnCap = UITheme.createMobileMedallion(mobileLeftZone, {
-		name = "MobileQuickClear", diameter = 54, ringColor = Colors.IceBlue, glyph = "✕", label = t("mobile.quickClear"), zIndex = 46,
+		name = "MobileQuickClear", diameter = 54, ringColor = Colors.IceBlue, glyph = "✕", label = t("mobile.quickClear"), assetId = AssetCatalog.getCommandIcon("Cancel"), zIndex = 46,
 		onClick = function()
 			table.clear(S.selectedEntities)
 			S.attackMode = false
@@ -4086,7 +4141,7 @@ do
 	local mobileSelectionPill = Instance.new("Frame")
 	mobileSelectionPill.Name = "MobileSelectionPill"
 	mobileSelectionPill.AnchorPoint = Vector2.new(1, 1)
-	mobileSelectionPill.Position = UDim2.new(1, -12, 1, -112)
+	mobileSelectionPill.Position = UDim2.new(1, -12, 1, -120)
 	mobileSelectionPill.Size = UDim2.fromOffset(220, 26)
 	mobileSelectionPill.BackgroundColor3 = Color3.fromHex("#09111C")
 	mobileSelectionPill.BackgroundTransparency = 0.18
@@ -4117,7 +4172,7 @@ do
 	mobileActionDock.Name = "MobileActionDock"
 	mobileActionDock.AnchorPoint = Vector2.new(1, 1)
 	mobileActionDock.Position = UDim2.new(1, -10, 1, -10)
-	mobileActionDock.Size = UDim2.fromOffset(424, 98)
+	mobileActionDock.Size = UDim2.fromOffset(424, 106)
 	mobileActionDock.BackgroundColor3 = Color3.fromHex("#0D1520")
 	mobileActionDock.BackgroundTransparency = 0.14
 	mobileActionDock.BorderSizePixel = 0
@@ -4146,40 +4201,61 @@ do
 	mobTabStrip.ZIndex = 46
 	mobTabStrip.Parent = mobileActionDock
 
-	local mobCmdRow = Instance.new("Frame")
+	local mobCmdRow = Instance.new("ScrollingFrame")
 	mobCmdRow.Name = "MobileCmdRow"
-	mobCmdRow.Position = UDim2.fromOffset(8, 32)
-	mobCmdRow.Size = UDim2.new(1, -16, 0, 62)
+	mobCmdRow.Position = UDim2.fromOffset(8, 28)
+	mobCmdRow.Size = UDim2.new(1, -16, 0, 74)
 	mobCmdRow.BackgroundTransparency = 1
+	mobCmdRow.BorderSizePixel = 0
+	mobCmdRow.ScrollBarThickness = 2
+	mobCmdRow.ScrollingDirection = Enum.ScrollingDirection.X
+	mobCmdRow.AutomaticCanvasSize = Enum.AutomaticSize.X
+	mobCmdRow.CanvasSize = UDim2.new(0, 0, 0, 0)
 	mobCmdRow.ZIndex = 46
 	mobCmdRow.Parent = mobileActionDock
 	local mobCmdLayout = Instance.new("UIListLayout", mobCmdRow)
 	mobCmdLayout.FillDirection = Enum.FillDirection.Horizontal
-	mobCmdLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	mobCmdLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 	mobCmdLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	mobCmdLayout.Padding = UDim.new(0, 8)
+	local mobCmdPad = Instance.new("UIPadding", mobCmdRow)
+	mobCmdPad.PaddingTop = UDim.new(0, 8)
+	mobCmdPad.PaddingBottom = UDim.new(0, 6)
+	mobCmdPad.PaddingLeft = UDim.new(0, 4)
+	mobCmdPad.PaddingRight = UDim.new(0, 4)
 
-	local mobBuildRow = Instance.new("Frame")
+	local mobBuildRow = Instance.new("ScrollingFrame")
 	mobBuildRow.Name = "MobileBuildRow"
-	mobBuildRow.Position = UDim2.fromOffset(8, 32)
-	mobBuildRow.Size = UDim2.new(1, -16, 0, 62)
+	mobBuildRow.Position = UDim2.fromOffset(8, 28)
+	mobBuildRow.Size = UDim2.new(1, -16, 0, 74)
 	mobBuildRow.BackgroundTransparency = 1
+	mobBuildRow.BorderSizePixel = 0
+	mobBuildRow.ScrollBarThickness = 2
+	mobBuildRow.ScrollingDirection = Enum.ScrollingDirection.X
+	mobBuildRow.AutomaticCanvasSize = Enum.AutomaticSize.X
+	mobBuildRow.CanvasSize = UDim2.new(0, 0, 0, 0)
 	mobBuildRow.Visible = false
 	mobBuildRow.ZIndex = 46
 	mobBuildRow.Parent = mobileActionDock
 	local mobBuildLayout = Instance.new("UIListLayout", mobBuildRow)
 	mobBuildLayout.FillDirection = Enum.FillDirection.Horizontal
-	mobBuildLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	mobBuildLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 	mobBuildLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	mobBuildLayout.Padding = UDim.new(0, 10)
+	local mobBuildPad = Instance.new("UIPadding", mobBuildRow)
+	mobBuildPad.PaddingTop = UDim.new(0, 8)
+	mobBuildPad.PaddingBottom = UDim.new(0, 6)
+	mobBuildPad.PaddingLeft = UDim.new(0, 4)
+	mobBuildPad.PaddingRight = UDim.new(0, 4)
 
 	local mobTrainRow = Instance.new("ScrollingFrame")
 	mobTrainRow.Name = "MobileTrainRow"
 	mobTrainRow.Position = UDim2.fromOffset(8, 28)
-	mobTrainRow.Size = UDim2.new(1, -16, 0, 68)
+	mobTrainRow.Size = UDim2.new(1, -16, 0, 74)
 	mobTrainRow.BackgroundTransparency = 1
 	mobTrainRow.BorderSizePixel = 0
 	mobTrainRow.ScrollBarThickness = 2
+	mobTrainRow.ScrollingDirection = Enum.ScrollingDirection.X
 	mobTrainRow.AutomaticCanvasSize = Enum.AutomaticSize.X
 	mobTrainRow.CanvasSize = UDim2.new(0, 0, 0, 0)
 	mobTrainRow.Visible = false
@@ -4192,7 +4268,9 @@ do
 	mobTrainLayout.Padding = UDim.new(0, 8)
 	local mobTrainPad = Instance.new("UIPadding", mobTrainRow)
 	mobTrainPad.PaddingTop = UDim.new(0, 8)
+	mobTrainPad.PaddingBottom = UDim.new(0, 6)
 	mobTrainPad.PaddingLeft = UDim.new(0, 4)
+	mobTrainPad.PaddingRight = UDim.new(0, 4)
 
 	local mobTabCmd = button(mobTabStrip, "MobTabCmd", t("cmd.tabCmd"), UDim2.fromScale(0, 0), UDim2.new(0.32, 0, 1, 0), function() Fn.setCommandTab("CMD") end, "crimsonGreen")
 	mobTabCmd.TextSize = 11; mobTabCmd.ZIndex = 47
@@ -4632,8 +4710,8 @@ do
 			UI.minimapCanvas.Size = UDim2.fromScale(1, 1)
 
 			local dockWidth = math.min(424, math.max(296, viewport.X - 96))
-			UI.mobileActionDock.Size = UDim2.fromOffset(dockWidth, 98)
-			UI.mobileSelectionPill.Position = UDim2.new(1, -12, 1, -112)
+			UI.mobileActionDock.Size = UDim2.fromOffset(dockWidth, 106)
+			UI.mobileSelectionPill.Position = UDim2.new(1, -12, 1, -120)
 
 			UI.panBanner.Position = UDim2.new(0.5, 0, 0, 44)
 			UI.panBanner.Size = UDim2.fromOffset(math.min(260, viewport.X - miniDim - 32), 26)

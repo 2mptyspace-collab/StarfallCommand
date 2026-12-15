@@ -480,14 +480,14 @@ function UITheme.createMobileMedallion(parent: Instance, opts: {[string]: any}):
 		local iconImg = Instance.new("ImageLabel")
 		iconImg.Name = "MedallionIcon"
 		iconImg.AnchorPoint = Vector2.new(0.5, 0.5)
-		iconImg.Position = UDim2.fromScale(0.5, captionText ~= "" and 0.42 or 0.5)
-		iconImg.Size = UDim2.fromScale(0.62, 0.62)
+		iconImg.Position = UDim2.fromScale(0.5, captionText ~= "" and 0.40 or 0.5)
+		iconImg.Size = UDim2.fromScale(0.56, 0.56)
 		iconImg.BackgroundTransparency = 1
 		iconImg.BorderSizePixel = 0
 		iconImg.Image = opts.assetId
 		iconImg.ScaleType = Enum.ScaleType.Fit
 		iconImg.Active = false
-		iconImg.ZIndex = (opts.zIndex or 45) + 2
+		iconImg.ZIndex = 2
 		iconImg.Parent = innerRing
 	end
 	local glyphLabel = UITheme.createLabel(innerRing, {
@@ -500,22 +500,29 @@ function UITheme.createMobileMedallion(parent: Instance, opts: {[string]: any}):
 		textColor = opts.textColor or ringColor:Lerp(Color3.new(1, 1, 1), 0.55),
 		xAlign = Enum.TextXAlignment.Center,
 		yAlign = Enum.TextYAlignment.Center,
-		zIndex = (opts.zIndex or 45) + 2,
+		zIndex = 2,
 	})
+	glyphLabel.Visible = not hasCustomIcon
 
 	local capLabel = UITheme.createLabel(innerRing, {
 		name = "Caption",
 		anchorPoint = Vector2.new(0.5, 1),
-		position = UDim2.new(0.5, 0, 1, -5),
-		size = UDim2.new(1, -4, 0, 14),
+		position = UDim2.new(0.5, 0, 1, hasCustomIcon and -2 or -5),
+		size = UDim2.new(hasCustomIcon and 0.92 or 1, hasCustomIcon and 0 or -4, 0, hasCustomIcon and 12 or 14),
+		backgroundColor = if hasCustomIcon then Color3.fromHex("#05080D") else nil,
+		backgroundTransparency = if hasCustomIcon then 0.28 else 1,
 		text = captionText,
 		font = UITheme.Fonts.Heading,
-		textSize = opts.labelSize or 9,
+		textSize = opts.labelSize or (hasCustomIcon and 8 or 9),
 		textColor = UITheme.Colors.TextPrimary,
 		xAlign = Enum.TextXAlignment.Center,
 		yAlign = Enum.TextYAlignment.Center,
-		zIndex = (opts.zIndex or 45) + 2,
+		zIndex = 3,
 	})
+	capLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	if hasCustomIcon then
+		addCorner(capLabel, 3)
+	end
 	capLabel.Visible = captionText ~= ""
 
 	-- Optional top cost badge (e.g. "50", "175")
@@ -979,6 +986,7 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 		anchorPoint = Vector2.new(0.5, 0.5),
 		position = UDim2.fromScale(0.5, 0.5),
 		size = scaleSize,
+		backgroundTransparency = opts.dialogTransparency or 0,
 		strokeColor = opts.accentColor or UITheme.Colors.BronzeLight,
 		strokeThickness = 2,
 		clipsDescendants = true,
@@ -1142,12 +1150,34 @@ function UITheme.createAtmosphericBackdrop(parent: Instance)
 	})
 	grad.Parent = bg
 
-	-- Optional custom 2D lobby backdrop image if provided by owner in AssetCatalog
-	AssetCatalog.applyOrFallback(bg, "Backdrop", "LobbyBackdrop", nil, {
-		ScaleType = Enum.ScaleType.Crop,
-		ImageTransparency = 0.45,
-		ZIndex = 0,
-	})
+	-- Full-bleed custom 2D space/planet lobby backdrop when provided in AssetCatalog,
+	-- topped with a clean semi-transparent dark scrim so artwork shines while crimson consoles stay razor-sharp.
+	local backdropId = AssetCatalog.getBackdrop()
+	if backdropId then
+		local bgImg = Instance.new("ImageLabel")
+		bgImg.Name = "Asset_LobbyBackdrop"
+		bgImg.Position = UDim2.fromScale(0, 0)
+		bgImg.Size = UDim2.fromScale(1, 1)
+		bgImg.BackgroundTransparency = 1
+		bgImg.BorderSizePixel = 0
+		bgImg.Active = false
+		bgImg.Image = backdropId
+		bgImg.ImageTransparency = 0
+		bgImg.ScaleType = Enum.ScaleType.Crop
+		bgImg.ZIndex = 0
+		bgImg.Parent = bg
+
+		local scrim = Instance.new("Frame")
+		scrim.Name = "BackdropScrim"
+		scrim.Position = UDim2.fromScale(0, 0)
+		scrim.Size = UDim2.fromScale(1, 1)
+		scrim.BackgroundColor3 = Color3.fromRGB(5, 7, 11)
+		scrim.BackgroundTransparency = 0.46
+		scrim.BorderSizePixel = 0
+		scrim.Active = false
+		scrim.ZIndex = 1
+		scrim.Parent = bg
+	end
 
 	-- Two lightweight horizontal bulkhead seams (replaces 11 full-screen alpha grid lines to prevent Studio cursor lag)
 	for i = 1, 2 do
@@ -1156,10 +1186,10 @@ function UITheme.createAtmosphericBackdrop(parent: Instance)
 		hLine.Position = UDim2.fromScale(0, i * 0.34)
 		hLine.Size = UDim2.new(1, 0, 0, 1)
 		hLine.BackgroundColor3 = UITheme.Colors.Bronze
-		hLine.BackgroundTransparency = 0.78
+		hLine.BackgroundTransparency = backdropId and 0.88 or 0.78
 		hLine.BorderSizePixel = 0
 		hLine.Active = false
-		hLine.ZIndex = 1
+		hLine.ZIndex = 2
 		hLine.Parent = bg
 	end
 
@@ -1172,7 +1202,7 @@ function UITheme.createAtmosphericBackdrop(parent: Instance)
 	horizon.BackgroundTransparency = 0.45
 	horizon.BorderSizePixel = 0
 	horizon.Active = false
-	horizon.ZIndex = 1
+	horizon.ZIndex = 2
 	horizon.Parent = bg
 
 	return bg
@@ -1186,6 +1216,7 @@ function UITheme.createEmblem(parent: Instance, kind: string, accentColor: Color
 	holder.BackgroundTransparency = 1
 	holder.BorderSizePixel = 0
 	holder.Active = false
+	holder.ZIndex = 2
 	holder.Parent = parent
 
 	local categoryMap = {
@@ -1194,16 +1225,25 @@ function UITheme.createEmblem(parent: Instance, kind: string, accentColor: Color
 		Gas = {"ResourceIcons", "Gas"},
 		Supply = {"ResourceIcons", "Supply"},
 		RankCommander = {"RankBadges", "Commander"},
+		["Worker"] = {"UnitPortraits", "Worker"},
 		["terra-worker"] = {"UnitPortraits", "terra-worker"},
+		["Marine"] = {"UnitPortraits", "Marine"},
 		["terra-assault-infantry"] = {"UnitPortraits", "terra-assault-infantry"},
 		["terra-heavy-infantry"] = {"UnitPortraits", "terra-heavy-infantry"},
+		["SiegeTank"] = {"UnitPortraits", "SiegeTank"},
 		["terra-recon-vehicle"] = {"UnitPortraits", "terra-recon-vehicle"},
 		["terra-tank"] = {"UnitPortraits", "terra-tank"},
+		["Valkyrie"] = {"UnitPortraits", "Valkyrie"},
 		["terra-fighter-aircraft"] = {"UnitPortraits", "terra-fighter-aircraft"},
 		["Dropship"] = {"UnitPortraits", "Dropship"},
+		["terra-dropship"] = {"UnitPortraits", "terra-dropship"},
 		["Battlecruiser"] = {"UnitPortraits", "Battlecruiser"},
+		["terra-battlecruiser"] = {"UnitPortraits", "terra-battlecruiser"},
+		["CommandCenter"] = {"BuildingIcons", "CommandCenter"},
 		["terra-command-center"] = {"BuildingIcons", "terra-command-center"},
+		["SupplyDepot"] = {"BuildingIcons", "SupplyDepot"},
 		["terra-supply-depot"] = {"BuildingIcons", "terra-supply-depot"},
+		["Barracks"] = {"BuildingIcons", "Barracks"},
 		["terra-barracks"] = {"BuildingIcons", "terra-barracks"},
 	}
 
@@ -1418,7 +1458,11 @@ function UITheme.createEmblem(parent: Instance, kind: string, accentColor: Color
 	end
 
 	if mapped then
-		AssetCatalog.applyOrFallback(holder, mapped[1], mapped[2], buildFallback)
+		AssetCatalog.applyOrFallback(holder, mapped[1], mapped[2], buildFallback, {
+			ScaleType = Enum.ScaleType.Fit,
+			BackgroundTransparency = 1,
+			ZIndex = 2,
+		})
 	else
 		buildFallback(holder)
 	end
@@ -1772,10 +1816,27 @@ function UITheme.createWireframe(parent: Instance, entityKey: string, tintColor:
 		return target
 	end
 
+	local inset = compact and 4 or 8
 	AssetCatalog.applyImageOrFallback(holder, wireAssetId, entityKey .. "_Wire", buildGeometricWireframe, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, -inset, 1, -inset),
+		BackgroundTransparency = 1,
 		ImageColor3 = tintColor,
 		ScaleType = Enum.ScaleType.Fit,
+		ZIndex = 2,
 	})
+	if wireAssetId and not compact then
+		local scan = Instance.new("Frame")
+		scan.Position = UDim2.fromScale(0, 0.5)
+		scan.Size = UDim2.new(1, 0, 0, 1)
+		scan.BackgroundColor3 = tintColor
+		scan.BackgroundTransparency = 0.86
+		scan.BorderSizePixel = 0
+		scan.Active = false
+		scan.ZIndex = 3
+		scan.Parent = holder
+	end
 	return holder
 end
 
@@ -1855,8 +1916,51 @@ function UITheme.createPortrait(parent: Instance, entityKey: string, accentColor
 	end
 
 	AssetCatalog.applyImageOrFallback(holder, portraitId, entityKey .. "_Portrait", buildFallbackPortrait, {
-		ScaleType = Enum.ScaleType.Crop,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.44),
+		Size = UDim2.new(1, -8, 1, -26),
+		BackgroundTransparency = 1,
+		ScaleType = Enum.ScaleType.Fit,
+		ZIndex = 2,
 	})
+	if portraitId then
+		local crtFooter = Instance.new("Frame")
+		crtFooter.Name = "PortraitCommsBar"
+		crtFooter.AnchorPoint = Vector2.new(0, 1)
+		crtFooter.Position = UDim2.fromScale(0, 1)
+		crtFooter.Size = UDim2.new(1, 0, 0, 18)
+		crtFooter.BackgroundColor3 = Color3.fromHex("#040906")
+		crtFooter.BackgroundTransparency = 0.15
+		crtFooter.BorderSizePixel = 0
+		crtFooter.Active = false
+		crtFooter.ZIndex = 3
+		crtFooter.Parent = holder
+
+		local led = Instance.new("Frame")
+		led.Name = "CommsLed"
+		led.AnchorPoint = Vector2.new(0, 0.5)
+		led.Position = UDim2.new(0, 5, 0.5, 0)
+		led.Size = UDim2.fromOffset(5, 5)
+		led.BackgroundColor3 = accentColor
+		led.BorderSizePixel = 0
+		led.Active = false
+		led.ZIndex = 4
+		led.Parent = crtFooter
+		addCorner(led, 3)
+
+		local tag = AssetCatalog.resolveUnitKey(entityKey) or AssetCatalog.resolveBuildingKey(entityKey) or "CMD"
+		UITheme.createLabel(crtFooter, {
+			name = "CommsTag",
+			position = UDim2.fromOffset(13, 0),
+			size = UDim2.new(1, -16, 1, 0),
+			text = string.upper(string.sub(tag, 1, 8)),
+			font = UITheme.Fonts.Mono,
+			textSize = 9,
+			textColor = UITheme.Colors.EmeraldBright,
+			xAlign = Enum.TextXAlignment.Center,
+			zIndex = 4,
+		})
+	end
 	return holder
 end
 
@@ -1870,27 +1974,42 @@ function UITheme.createCommandSlot(parent: Instance, opts: {[string]: any}): Tex
 		size = opts.size or UDim2.fromOffset(79, 39),
 		style = opts.style or "crimson",
 		hotkey = opts.hotkey,
-		textSize = opts.textSize or 11,
+		textSize = if hasIcon then math.min(opts.textSize or 10, 10) else (opts.textSize or 11),
 		wrapped = true,
 		zIndex = opts.zIndex or 44,
 		onClick = opts.onClick,
 	})
+	btn.ClipsDescendants = true
 	if hasIcon then
 		local iconImg = Instance.new("ImageLabel")
 		iconImg.Name = "CommandIcon"
 		iconImg.AnchorPoint = Vector2.new(0, 0.5)
 		iconImg.Position = UDim2.new(0, 4, 0.5, 0)
-		iconImg.Size = UDim2.fromOffset(24, 24)
+		iconImg.Size = UDim2.fromOffset(26, 26)
 		iconImg.BackgroundTransparency = 1
 		iconImg.BorderSizePixel = 0
 		iconImg.Image = opts.assetId
 		iconImg.ScaleType = Enum.ScaleType.Fit
 		iconImg.Active = false
-		iconImg.ZIndex = (opts.zIndex or 44) + 1
+		iconImg.ZIndex = 2
 		iconImg.Parent = btn
-		btn.TextXAlignment = Enum.TextXAlignment.Right
+
+		local hotkeyPill = btn:FindFirstChild("HotkeyPill")
+		if hotkeyPill and hotkeyPill:IsA("TextLabel") then
+			hotkeyPill.Position = UDim2.new(1, -2, 0, 2)
+			hotkeyPill.Size = UDim2.fromOffset(15, 13)
+			hotkeyPill.TextSize = 9
+			hotkeyPill.ZIndex = 4
+		end
+
+		btn.TextXAlignment = Enum.TextXAlignment.Left
+		btn.TextYAlignment = Enum.TextYAlignment.Bottom
+		btn.TextTruncate = Enum.TextTruncate.AtEnd
 		local pad = Instance.new("UIPadding")
-		pad.PaddingRight = UDim.new(0, 6)
+		pad.PaddingLeft = UDim.new(0, 32)
+		pad.PaddingRight = UDim.new(0, 3)
+		pad.PaddingTop = UDim.new(0, 13)
+		pad.PaddingBottom = UDim.new(0, 2)
 		pad.Parent = btn
 	elseif type(opts.glyph) == "string" and opts.glyph ~= "" then
 		local glyphLbl = UITheme.createLabel(btn, {
@@ -1903,7 +2022,7 @@ function UITheme.createCommandSlot(parent: Instance, opts: {[string]: any}): Tex
 			textSize = 13,
 			textColor = opts.glyphColor or UITheme.Colors.EmeraldBright,
 			xAlign = Enum.TextXAlignment.Center,
-			zIndex = (opts.zIndex or 44) + 1,
+			zIndex = 2,
 		})
 		glyphLbl.Active = false
 	end

@@ -464,12 +464,53 @@ $checks = @(
     @{Source = $assetCatalog; Needle = "function AssetCatalog.getUnitPortrait"; Name = "AssetCatalog unit portrait getter"},
     @{Source = $assetCatalog; Needle = "function AssetCatalog.getCommandIcon"; Name = "AssetCatalog command icon getter"},
     @{Source = $assetCatalog; Needle = "Battlecruiser = {"; Name = "AssetCatalog Terra Battlecruiser 2D slot"},
+    @{Source = $assetCatalog; Needle = "function AssetCatalog.getBackdrop"; Name = "AssetCatalog backdrop getter"},
+    @{Source = $assetCatalog; Needle = "function AssetCatalog.getEmblem"; Name = "AssetCatalog emblem getter"},
+    @{Source = $assetCatalog; Needle = "function AssetCatalog.getResourceIcon"; Name = "AssetCatalog resource icon getter"},
+    @{Source = $uiTheme; Needle = 'scrim.Name = "BackdropScrim"'; Name = "UITheme LobbyBackdrop dark scrim for Battle.net console readability"},
+    @{Source = $client; Needle = 'waitingEmblemHolder.Name = "WaitingTerranEmblem"'; Name = "Waiting Room header Terran Emblem"},
+    @{Source = $client; Needle = 'factionEmblem.Name = "FactionEmblem"'; Name = "Waiting Room slot row Terran Emblem"},
+    @{Source = $client; Needle = 'standbyBox.Name = "StandbyTerranEmblem"'; Name = "In-game empty-selection standby Terran Emblem"},
     @{Source = $assetRequestDoc; Needle = "TerraUnits.Battlecruiser.Wireframe"; Name = "2D asset request list aligned 1:1 with Terra AssetCatalog"}
 )
 
 foreach ($check in $checks) {
     if (-not $check.Source.Contains($check.Needle)) {
         throw "Missing $($check.Name)"
+    }
+}
+
+# Verify all 22 owner-uploaded Terra Federation 2D PNG Asset IDs exist in BOTH AssetCatalog.luau and packaged StarfallCommand.rbxlx
+$terra22Assets = @(
+    @{Key = "UI.LobbyBackdrop"; Id = "rbxassetid://107726853143478"},
+    @{Key = "UI.TerranEmblem"; Id = "rbxassetid://82364004753400"},
+    @{Key = "UI.MineralsIcon"; Id = "rbxassetid://133620194739080"},
+    @{Key = "UI.GasIcon"; Id = "rbxassetid://133691661987171"},
+    @{Key = "UI.SupplyIcon"; Id = "rbxassetid://125953228104883"},
+    @{Key = "TerraUnits.Worker"; Id = "rbxassetid://100443772720381"},
+    @{Key = "TerraUnits.Marine"; Id = "rbxassetid://129754428415336"},
+    @{Key = "TerraUnits.SiegeTank"; Id = "rbxassetid://129151526703182"},
+    @{Key = "TerraUnits.Dropship"; Id = "rbxassetid://103544769903493"},
+    @{Key = "TerraUnits.Valkyrie"; Id = "rbxassetid://83541492273138"},
+    @{Key = "TerraUnits.Battlecruiser"; Id = "rbxassetid://70794491735295"},
+    @{Key = "TerraBuildings.CommandCenter"; Id = "rbxassetid://113132030478803"},
+    @{Key = "TerraBuildings.SupplyDepot"; Id = "rbxassetid://91520928043705"},
+    @{Key = "TerraBuildings.Barracks"; Id = "rbxassetid://109110057423366"},
+    @{Key = "CommandIcons.Move"; Id = "rbxassetid://88366658184048"},
+    @{Key = "CommandIcons.Stop"; Id = "rbxassetid://78463243057466"},
+    @{Key = "CommandIcons.Hold"; Id = "rbxassetid://81698073215984"},
+    @{Key = "CommandIcons.Attack"; Id = "rbxassetid://113896098607655"},
+    @{Key = "CommandIcons.Gather"; Id = "rbxassetid://81690926592400"},
+    @{Key = "CommandIcons.Build"; Id = "rbxassetid://94059025768975"},
+    @{Key = "CommandIcons.Train"; Id = "rbxassetid://117503822100745"},
+    @{Key = "CommandIcons.Cancel"; Id = "rbxassetid://83175694366593"}
+)
+foreach ($asset in $terra22Assets) {
+    if (-not $assetCatalog.Contains($asset.Id)) {
+        throw "AssetCatalog.luau is missing owner-provided asset ID for $($asset.Key): $($asset.Id)"
+    }
+    if (-not $text.Contains($asset.Id)) {
+        throw "Packaged StarfallCommand.rbxlx is missing owner-provided asset ID for $($asset.Key): $($asset.Id)"
     }
 }
 if ($client -notmatch '(?s)elseif gestureOwner == "pending" then\s+if not moveMode and not attackMode then\s+selectEntity\(hitEntity\(input\.Position\)\)') {

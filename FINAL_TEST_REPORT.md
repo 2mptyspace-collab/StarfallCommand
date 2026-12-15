@@ -61,6 +61,19 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
 
+### 테라 연합 2D PNG 에셋 22종 연동 및 PC/모바일 UI 렌더링 검증(소스/빌드 검증 기준, Studio 런타임 재검증 대기)
+
+1. **`AssetCatalog.luau` 22종 Asset ID 1:1 등록 및 게터 완비**:
+   - 소유자가 Roblox Creator Hub에 업로드한 핵심 UI/배경/엠블럼/자원 5종(`LobbyBackdrop`, `TerranEmblem`, `MineralsIcon`, `GasIcon`, `SupplyIcon`), 테라 유닛 6종(`Worker`, `Marine`, `SiegeTank`, `Dropship`, `Valkyrie`, `Battlecruiser`), 테라 건물 3종(`CommandCenter`, `SupplyDepot`, `Barracks`), 커맨드 카드 명령 아이콘 8종(`Move`, `Stop`, `Hold`, `Attack`, `Gather`, `Build`, `Train`, `Cancel`)의 정확한 `rbxassetid://...` ID 22종을 모두 연동했다.
+   - `getBackdrop()`, `getEmblem(faction)`, `getResourceIcon(resKey)` 게터를 추가했고, `getUnitWireframe` 및 `getBuildingWireframe`가 별도 선화 슬롯이 `nil`일 때 등록된 유닛/건물 `Icon`으로 폴백해 체력 비율 색조(초록→노랑→빨강) 틴트를 적용하도록 보강했다.
+2. **PC 및 모바일 UI 슬롯 잘림·가림·비율 왜곡 방지 (`UITheme.luau`, `Main.client.luau`)**:
+   - **배경 (`LobbyBackdrop`)**: `ScaleType = Enum.ScaleType.Crop` 풀블리드 배경 위에 `BackdropScrim`(`RGB(5, 7, 11)`, `BackgroundTransparency = 0.46`)을 배치하고 화면 A~E 외곽 아머 프레임(`0.34`/`0.26`) 및 내부 크림슨 콘솔(`0.16`)의 불투명 차단 문제를 해소해 우주/행성 배경과 크림슨 콘솔 가독성을 동시에 확보했다.
+   - **엠블럼 & 자원 아이콘**: `TerranEmblem`을 배틀넷 좌상단 로고 배지, 출격 대기실 헤더·진영 슬롯(`WaitingTerranEmblem`/`FactionEmblem`), 인게임 미선택 스탠바이 콘솔(`StandbyTerranEmblem`)에 `ScaleType.Fit` + `BackgroundTransparency = 1`로 표시하고, `MineralsIcon`/`GasIcon`/`SupplyIcon`을 PC 우상단 자원 바와 모바일 `MobileTopRibbon` 모두에 선명히 연결했다.
+   - **초상화·와이어프레임·커맨드 카드·모바일 메달리온**: 세로 CRT 초상화 창의 `ScaleType`을 `Crop`에서 `Fit`으로 교정해 정사각형 유닛/건물 아트의 좌우 잘림을 방지했고, 3×3 커맨드 슬롯의 아이콘(`26×26`)·단축키 배지(`15×13`, `ZIndex = 4`)·텍스트(`UIPadding` 분리) 겹침을 제거했으며, 모바일 `MobileActionDock` 3개 탭 행(`CMD`/`BUILD`/`TRAIN`)을 모두 가로 `ScrollingFrame`(독 높이 `106px`)으로 통일하고 좌하단 엄지 존 메달리온 3종(`기지`/`병력`/`해제`)에도 실제 2D 아이콘을 연결했다.
+3. **문서·정적 감사·회귀 검사·빌드 검증**:
+   - `2D_ASSET_REQUEST_LIST.md`를 22종 전원 등록 완료 상태로 갱신했고, `tests/smoke_check.ps1`에 22종 모든 Asset ID의 `AssetCatalog.luau` 및 `StarfallCommand.rbxlx` 포함 여부 영구 검증 단언을 추가했다.
+   - 전체 36개 `.luau` 정적 감사(구분자/블록/모호 구문 오류 각 0건, 최대 동시 지역 변수 `Main.server.luau` 132 / `Main.client.luau` 131, `Localization.luau` `ko`/`en` 424개 키 100% 일치·참조 554건 누락 0건), `.\build-place.ps1` 및 `.\tests\smoke_check.ps1` 종료 코드 0 통과를 확인했다. (Roblox Studio 실플레이·Android 실기기·멀티플레이 런타임 테스트는 미실행 상태이므로 11단계는 계속 미검증 상태다.)
+
 ### 한글 채팅 IME 잘림 · 항복 무반응 · 우상단 HUD 위치 수정 및 StarCraft 인게임 콘솔/VFX + 테라 2D 에셋 1:1 정렬(소스/빌드 검증 기준, Studio 런타임 재검증 대기)
 
 1. **한글 채팅 끝 글자 잘림 근본 원인 및 수정 (`Localization.luau`, `Main.client.luau`, `Main.server.luau`, `RoomManager.luau`, `UITheme.luau`)**:
