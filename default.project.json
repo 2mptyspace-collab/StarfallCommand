@@ -15,6 +15,12 @@
         "$path": "src/ServerScriptService"
       }
     },
+    "Players": {
+      "$className": "Players",
+      "$properties": {
+        "CharacterAutoLoads": false
+      }
+    },
     "StarterPlayer": {
       "$className": "StarterPlayer",
       "StarterPlayerScripts": {
@@ -28,14 +34,14 @@
       "$properties": {
         "Ambient": [0.12, 0.16, 0.22],
         "Brightness": 2,
-        "ClockTime": 17,
+        "ClockTime": 14.4,
         "GlobalShadows": true
       }
     },
     "Workspace": {
       "$className": "Workspace",
       "$properties": {
-        "StreamingEnabled": true
+        "StreamingEnabled": false
       }
     }
   }

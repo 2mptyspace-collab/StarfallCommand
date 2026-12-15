@@ -48,7 +48,10 @@ local function addSubPart(
 	return sub
 end
 
-local function teamAccent(team: number?, ai: boolean?, fallbackColor: Color3): Color3
+local function teamAccent(team: number?, ai: boolean?, fallbackColor: Color3, customColor: Color3?): Color3
+	if typeof(customColor) == "Color3" then
+		return customColor
+	end
 	if team == 1 then
 		return TEAM1_ACCENT
 	elseif team == 2 then
@@ -59,13 +62,13 @@ local function teamAccent(team: number?, ai: boolean?, fallbackColor: Color3): C
 	return fallbackColor
 end
 
-function EntityVisuals.decorateEntity(root: BasePart, kind: string, team: number?, ai: boolean?, fallbackColor: Color3?)
+function EntityVisuals.decorateEntity(root: BasePart, kind: string, team: number?, ai: boolean?, fallbackColor: Color3?, customColor: Color3?)
 	local existing = root:FindFirstChild("Visuals")
 	if existing then
 		existing:Destroy()
 	end
 
-	local accent = teamAccent(team, ai, fallbackColor or TEAM1_ACCENT)
+	local accent = teamAccent(team, ai, fallbackColor or TEAM1_ACCENT, customColor)
 	local folder = Instance.new("Folder")
 	folder.Name = "Visuals"
 	folder.Parent = root
@@ -110,6 +113,15 @@ function EntityVisuals.decorateEntity(root: BasePart, kind: string, team: number
 		-- Roof beacon spire
 		addSubPart(root, folder, "Spire", Vector3.new(0.6, 2.4, 0.6), CFrame.new(-2.2, 3.6, 1.6), STEEL_LIGHT, Enum.Material.Metal)
 		addSubPart(root, folder, "Beacon", Vector3.new(0.85, 0.85, 0.85), CFrame.new(-2.2, 5.0, 1.6), accent, Enum.Material.Neon, Enum.PartType.Ball)
+	elseif kind == "Supply Depot" then
+		-- Compact armored Terran supply bunker with glowing energy conduits
+		addSubPart(root, folder, "BasePad", Vector3.new(8.0, 0.9, 8.0), CFrame.new(0, -1.5, 0), STEEL_DARK, Enum.Material.DiamondPlate)
+		addSubPart(root, folder, "CoreBody", Vector3.new(6.8, 2.2, 6.8), CFrame.new(0, 0.0, 0), STEEL_MID, Enum.Material.Metal)
+		addSubPart(root, folder, "RoofCap", Vector3.new(5.4, 0.8, 5.4), CFrame.new(0, 1.4, 0), STEEL_LIGHT, Enum.Material.Metal)
+		addSubPart(root, folder, "SupplyCell", Vector3.new(2.8, 0.6, 2.8), CFrame.new(0, 1.9, 0), accent, Enum.Material.Neon)
+		for _, sx in {-1, 1} do
+			addSubPart(root, folder, "Trim", Vector3.new(0.8, 1.8, 5.6), CFrame.new(sx * 3.4, 0.1, 0), accent, Enum.Material.Metal)
+		end
 	elseif kind == "ConstructionSite" then
 		local s = root.Size
 		addSubPart(root, folder, "Pad", Vector3.new(s.X, 0.6, s.Z), CFrame.new(0, -s.Y * 0.5 + 0.3, 0), STEEL_DARK, Enum.Material.DiamondPlate)
@@ -186,13 +198,13 @@ function EntityVisuals.decorateEntity(root: BasePart, kind: string, team: number
 	return folder
 end
 
-function EntityVisuals.attachHealthBar(root: BasePart, isBuilding: boolean, team: number?, ai: boolean?, fallbackColor: Color3?)
+function EntityVisuals.attachHealthBar(root: BasePart, isBuilding: boolean, team: number?, ai: boolean?, fallbackColor: Color3?, customColor: Color3?)
 	local existing = root:FindFirstChild("HealthBar")
 	if existing then
 		existing:Destroy()
 	end
 
-	local accent = teamAccent(team, ai, fallbackColor or EMERALD_GLOW)
+	local accent = teamAccent(team, ai, fallbackColor or EMERALD_GLOW, customColor)
 	local bill = Instance.new("BillboardGui")
 	bill.Name = "HealthBar"
 	bill.AlwaysOnTop = true
@@ -222,7 +234,7 @@ function EntityVisuals.attachHealthBar(root: BasePart, isBuilding: boolean, team
 	local fill = Instance.new("Frame")
 	fill.Name = "Fill"
 	fill.Size = UDim2.fromScale(1, 1)
-	fill.BackgroundColor3 = if ai then Color3.fromRGB(239, 68, 68) else accent
+	fill.BackgroundColor3 = if typeof(customColor) == "Color3" then customColor elseif ai then Color3.fromRGB(239, 68, 68) else accent
 	fill.BorderSizePixel = 0
 	fill.Parent = frame
 

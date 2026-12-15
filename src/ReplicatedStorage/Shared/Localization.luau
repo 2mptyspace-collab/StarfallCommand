@@ -178,7 +178,7 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["waiting.leave"] = "방 나가기",
 		["waiting.ready"] = "준비",
 		["waiting.readyDone"] = "준비 완료 ✓",
-		["waiting.startMatch"] = "경기 시작",
+		["waiting.startMatch"] = "게임 시작",
 		["waiting.launching"] = "출격 중...",
 		["waiting.matchStarting"] = "경기 시작 중",
 		["waiting.kicked"] = "방에서 추방되었습니다",
@@ -193,6 +193,34 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["waiting.badgeStandby"] = "대기",
 		["waiting.badgeEmpty"] = "빈 슬롯",
 		["waiting.kick"] = "추방",
+		["waiting.homeTeam"] = "홈 팀 (팀 1)",
+		["waiting.awayTeam"] = "어웨이 팀 (팀 2)",
+		["waiting.playersHeader"] = "플레이어",
+		["waiting.slotOpen"] = "열림",
+		["waiting.slotComputer"] = "컴퓨터 (AI)",
+		["waiting.slotClosed"] = "닫힘",
+		["waiting.briefGameName"] = "게임 이름",
+		["waiting.briefPassword"] = "비밀번호",
+		["waiting.briefMapName"] = "지도 이름",
+		["waiting.briefGameType"] = "게임 유형",
+		["waiting.briefTeams"] = "팀",
+		["waiting.briefMapSize"] = "맵 크기",
+		["waiting.briefGameSpeed"] = "게임 속도",
+		["waiting.briefNone"] = "없음",
+		["waiting.recordLine"] = "{name}의 전적: 일반 게임 {wins}승-{losses}패",
+		["waiting.slotChangedNotice"] = "슬롯 {slot}: {state}",
+		["waiting.lockedFactionHint"] = "아르카 문명/네크라 군단은 추후 업데이트 예정입니다. 현재는 테라 연합만 선택할 수 있습니다.",
+		["waiting.switchTeam"] = "팀 전환",
+		["waiting.leaveShort"] = "나가기",
+		["waiting.startGame"] = "게임 시작",
+		["color.blue"] = "파랑",
+		["color.red"] = "빨강",
+		["color.yellow"] = "노랑",
+		["color.green"] = "초록",
+		["color.purple"] = "보라",
+		["color.cyan"] = "시안",
+		["color.orange"] = "주황",
+		["color.white"] = "흰색",
 
 		-- Map Preview
 		["mapPreview.standby"] = "맵 미리보기 대기 중",
@@ -624,6 +652,34 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["waiting.badgeStandby"] = "STANDBY",
 		["waiting.badgeEmpty"] = "OPEN",
 		["waiting.kick"] = "KICK",
+		["waiting.homeTeam"] = "Home Team (Team 1)",
+		["waiting.awayTeam"] = "Away Team (Team 2)",
+		["waiting.playersHeader"] = "Players",
+		["waiting.slotOpen"] = "Open",
+		["waiting.slotComputer"] = "Computer (AI)",
+		["waiting.slotClosed"] = "Closed",
+		["waiting.briefGameName"] = "Game Name",
+		["waiting.briefPassword"] = "Game Password",
+		["waiting.briefMapName"] = "Map Name",
+		["waiting.briefGameType"] = "Game Type",
+		["waiting.briefTeams"] = "Teams",
+		["waiting.briefMapSize"] = "Map Size",
+		["waiting.briefGameSpeed"] = "Game Speed",
+		["waiting.briefNone"] = "None",
+		["waiting.recordLine"] = "{name}'s record: Normal games {wins}-{losses}",
+		["waiting.slotChangedNotice"] = "Slot {slot}: {state}",
+		["waiting.lockedFactionHint"] = "Arca Civilization and Nekra Legion are locked for future updates. Only Terra Federation is selectable.",
+		["waiting.switchTeam"] = "Switch Team",
+		["waiting.leaveShort"] = "Leave",
+		["waiting.startGame"] = "Start Game",
+		["color.blue"] = "Blue",
+		["color.red"] = "Red",
+		["color.yellow"] = "Yellow",
+		["color.green"] = "Green",
+		["color.purple"] = "Purple",
+		["color.cyan"] = "Cyan",
+		["color.orange"] = "Orange",
+		["color.white"] = "White",
 
 		-- Map Preview
 		["mapPreview.standby"] = "TACTICAL MAP DATA STANDBY",
@@ -1016,6 +1072,15 @@ local SERVER_REASON_KO: {[string]: string} = {
 	["TeamDefeat"] = "팀 전멸",
 	["Departed"] = "이탈",
 	["HostDeparted"] = "방장 이탈로 경기 취소",
+	["Invalid slot index"] = "올바르지 않은 슬롯 번호입니다.",
+	["Slot is outside mode capacity"] = "현재 게임 모드의 슬롯 범위를 벗어났습니다.",
+	["Cannot overwrite occupied human slot"] = "플레이어가 입장한 슬롯은 직접 변경할 수 없습니다. 먼저 추방해 주세요.",
+	["Invalid slot state"] = "올바르지 않은 슬롯 상태입니다.",
+	["Slot is not active"] = "활성화되지 않은 슬롯입니다.",
+	["Invalid color"] = "올바르지 않은 색상입니다.",
+	["Too many active slots for selected mode"] = "선택한 모드의 최대 인원보다 활성 슬롯이 많습니다.",
+	["Only the host can change waiting room slots"] = "방장만 슬롯 상태를 변경할 수 있습니다.",
+	["Cannot modify another player's slot"] = "다른 플레이어의 슬롯 설정은 변경할 수 없습니다.",
 }
 
 local function lookup(map: {[string]: {ko: string, en: string}}, key: any, fallback: string): string
@@ -1118,6 +1183,21 @@ end
 function Localization.armorClassName(armorClass: any): string
 	local raw = tostring(armorClass or "")
 	return lookup(ARMOR_CLASSES, raw, raw)
+end
+
+function Localization.colorName(colorKey: any): string
+	local key = "color." .. tostring(colorKey or "blue"):lower()
+	return Localization.t(key)
+end
+
+function Localization.speedName(speedKey: any): string
+	local raw = tostring(speedKey or "Fastest")
+	if raw == "Normal" then
+		return Localization.t("create.speedNormal")
+	elseif raw == "Fast" then
+		return Localization.t("create.speedFast")
+	end
+	return Localization.t("create.speedFastest")
 end
 
 function Localization.localizeServerReason(reason: any): string

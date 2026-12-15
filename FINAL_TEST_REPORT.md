@@ -1,6 +1,6 @@
 # Starfall Command 최종 테스트 보고서
 
-작성일: 2026-12-14
+작성일: 2026-12-15
 
 ## 1. 완료된 구현 기능(소스/빌드 검증 기준, 실제 플레이 검증은 아님)
 
@@ -60,6 +60,24 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\ServerScriptService\Main.server.luau`: `sendRoomError`를 추가해 `RoomAction`(`Create`, `Join`, `UpdateSettings`, `Start`, `SetTeam`, `SetRace`, `SetReady`, `Kick`, `ChangeMap`, `ChangeMode`) 및 `LobbyRefresh` 실패 시 `{type = "RoomError", action = ..., error = ...}` 페이로드를 클라이언트로 일관되게 전송하도록 했다.
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
+
+### 팝업 넘침 · 전체 화면 붉은색 · 마우스 지연/잔상 수정 및 StarCraft 대기실(3단 드롭다운) + AI 혼합 스커미시 구현(소스/빌드 검증 기준, Studio 런타임 재검증 대기)
+
+1. **팝업 화면 넘침 근본 원인 및 수정 (`UITheme.luau`, `Main.client.luau`)**:
+   - **원인**: `UITheme.createModal`이 고정 픽셀 크기(`UDim2.fromOffset`)를 사용하고 상단바 안전 여백 및 본문 스크롤이 없었으며 `applyResponsiveLayout()`이 최대 620px 높이로 덮어써 ~1000×580 임베디드 Studio 뷰포트와 모바일 화면에서 상단 헤더 및 하단 확인/닫기 버튼이 화면 밖으로 밀려났다.
+   - **수정**: 모든 모달에 `ModalSafePadding`(`UIPadding`, 상단 안전 여백 동적 갱신), 반응형 Scale + `ModalSizeConstraint`(`UISizeConstraint`), `ClipsDescendants = true`, 긴 폼용 `scrollableBody`(`ScrollingFrame`)를 적용하고 고정 픽셀 덮어쓰기를 제거했다.
+2. **전체 화면 붉은색 점멸 근본 원인 및 수정 (`default.project.json`, `Main.server.luau`, `Main.client.luau`, `MapRenderer.luau`)**:
+   - **원인**: 로비에 3D 지면이 없는 상태에서 `Players.CharacterAutoLoads = true` 기본값으로 아바타가 공허에 반복 추락·사망하면서 Roblox CoreGui `Health`/`HurtOverlay`가 전체 화면을 붉게 점멸시켰고, `default.project.json`의 `Lighting.ClockTime = 17`이 노을 붉은 톤을 유발했다.
+   - **수정**: `default.project.json` 및 `Main.server.luau`에서 `Players.CharacterAutoLoads = false`, `Lighting.ClockTime = 14.4`로 고정하고, 클라이언트에서 `StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)`를 설정했으며 UI/조명 전체에 붉은 풀스크린 오버레이나 틴트가 없음을 검증했다.
+3. **마우스 지연 및 잔상 근본 원인 및 수정 (`default.project.json`, `UITheme.luau`, `MapRenderer.luau`, `Main.server.luau`, `Main.client.luau`)**:
+   - **원인**: 아바타 공허 추락 + `StreamingEnabled = true` + 로비 대기 중 서버 `RunService.Heartbeat` 5Hz 스냅샷 실행, `UITheme`의 과다 전체 화면 그리드·회전 클리핑 해저드 스트라이프(아머당 14개)·리벳별 `UIStroke`·미캐시 `renderMapPreview`, 클라이언트 `RenderStepped`의 매 프레임 무조건 갱신 및 0.18초마다 미니맵 블립 `Instance.new` 재생성, `InputEnded` 로비 게이트 누락이 복합적으로 프레임 드롭과 커서 잔상을 유발했다.
+   - **수정**: `StreamingEnabled = false`, 서버 `Heartbeat` 및 클라이언트 `RenderStepped`/`InputBegan`/`InputChanged`/`InputEnded` 로비 완전 게이트, 경량 장식 UI(`Active = false`, 비회전 3블록 해저드 바), `renderMapPreview` 캐싱, 미니맵 블립 풀링(`minimapBlipPool`), 선택 패널/방 목록 시그니처 변경 감지를 적용했다.
+4. **정통 StarCraft 대기실(3단 드롭다운 행) 및 솔로/혼합 AI 스커미시(`WaitingRoom.luau`, `RoomManager.luau`, `AICommander.luau`, `TerraEconomy.luau`, `EntityVisuals.luau`, `Main.server.luau`, `Main.client.luau`, `Localization.luau`)**:
+   - 좌상단 팀 그룹 헤더(`홈 팀 (팀 1)`/`어웨이 팀 (팀 2)` 또는 `플레이어`) + 3단 크림슨 드롭다운 행(슬롯 상태 `열림`/`컴퓨터 (AI)`/`닫힘` 순환·플레이어 클릭 시 전적 채팅 출력·방장 추방 / 진영 선택 / 8색 색상 스와치 선택 및 인게임 3D/미니맵 색상 반영), 좌하단 대기실 채팅, 우측 정사각형 2D 맵 미리보기·브리핑·하단 `게임 시작`/`준비` + `나가기`를 구현했다.
+   - `WaitingRoom.canStart` 및 `RoomManager:start`를 개선해 인간+AI 합산 2명 이상이 대립 팀(또는 FFA 2명 이상)을 구성하면 솔로/혼합 AI 스커미시를 즉시 시작할 수 있게 했으며, `src\ServerScriptService\AICommander.luau`(1.2초 스로틀 틱)가 AI 일꾼 채집, `서플라이 디포`/`배럭` 건설, 일꾼·마린·시즈 탱크 생산, 기지 방어 및 분대 공격 이동, `MatchOutcomes` 승패 판정까지 서버 권한으로 수행한다.
+5. **정적 감사 · 회귀 검사 · 빌드 결과**:
+   - 전체 36개 `.luau` 파일 감사 통과: 모호 구문 0건, 괄호/블록 균형 오류 0건, 최대 동시 지역 변수 111개(`Main.client.luau`, `Main.server.luau` 109개), `Localization.luau` `ko`/`en` 412개 키 100% 1:1 일치(누락 0건, 참조 541건 누락 0건), 클라이언트 `UI.*`/`Fn.*` 미선언 참조 0건.
+   - `.\build-place.ps1` 및 `.\tests\smoke_check.ps1` 종료 코드 0 통과. (Roblox Studio 실플레이·Android 실기기·멀티플레이 런타임 테스트는 아직 미실행 상태이므로 11단계는 계속 미검증 상태다.)
 
 ### Studio 런타임 차단 3건 긴급 수정 — `MapRenderer.luau:63` 구문 오류, 텍스트 전면 미표시, 채널 채팅 및 Studio 로컬 플레이 폴백(소스/빌드 검증 기준, Studio 런타임 재검증 대기)
 

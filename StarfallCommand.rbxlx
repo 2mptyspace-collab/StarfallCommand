@@ -8,19 +8,25 @@
         <B>0.22</B>
       </Color3>
       <float name="Brightness">2</float>
-      <float name="ClockTime">17</float>
+      <float name="ClockTime">14.4</float>
       <bool name="GlobalShadows">true</bool>
     </Properties>
   </Item>
-  <Item class="ReplicatedStorage" referent="1">
+  <Item class="Players" referent="1">
+    <Properties>
+      <string name="Name">Players</string>
+      <bool name="CharacterAutoLoads">false</bool>
+    </Properties>
+  </Item>
+  <Item class="ReplicatedStorage" referent="2">
     <Properties>
       <string name="Name">ReplicatedStorage</string>
     </Properties>
-    <Item class="Folder" referent="2">
+    <Item class="Folder" referent="3">
       <Properties>
         <string name="Name">Shared</string>
       </Properties>
-      <Item class="ModuleScript" referent="3">
+      <Item class="ModuleScript" referent="4">
         <Properties>
           <string name="Name">AssetCatalog</string>
           <string name="Source"><![CDATA[-- Centralized optional 2D custom image catalog for Starfall Command.
@@ -490,7 +496,7 @@ return table.freeze(AssetCatalog)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="4">
+      <Item class="ModuleScript" referent="5">
         <Properties>
           <string name="Name">AssetRegistry</string>
           <string name="Source"><![CDATA[-- Central placeholder registry. Missing or zero assets fall back to generated Parts/UI.
@@ -520,7 +526,7 @@ return table.freeze(AssetRegistry)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="5">
+      <Item class="ModuleScript" referent="6">
         <Properties>
           <string name="Name">Combat</string>
           <string name="Source"><![CDATA[local Combat = {}
@@ -631,7 +637,7 @@ return table.freeze(Combat)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="6">
+      <Item class="ModuleScript" referent="7">
         <Properties>
           <string name="Name">CommandSystem</string>
           <string name="Source"><![CDATA[local CommandSystem = {}
@@ -759,7 +765,7 @@ return table.freeze(CommandSystem)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="7">
+      <Item class="ModuleScript" referent="8">
         <Properties>
           <string name="Name">EntityVisuals</string>
           <string name="Source"><![CDATA[-- Multi-part 3D SF Silhouette Visual Builder for Starfall Command Units & Buildings.
@@ -812,7 +818,10 @@ local function addSubPart(
 	return sub
 end
 
-local function teamAccent(team: number?, ai: boolean?, fallbackColor: Color3): Color3
+local function teamAccent(team: number?, ai: boolean?, fallbackColor: Color3, customColor: Color3?): Color3
+	if typeof(customColor) == "Color3" then
+		return customColor
+	end
 	if team == 1 then
 		return TEAM1_ACCENT
 	elseif team == 2 then
@@ -823,13 +832,13 @@ local function teamAccent(team: number?, ai: boolean?, fallbackColor: Color3): C
 	return fallbackColor
 end
 
-function EntityVisuals.decorateEntity(root: BasePart, kind: string, team: number?, ai: boolean?, fallbackColor: Color3?)
+function EntityVisuals.decorateEntity(root: BasePart, kind: string, team: number?, ai: boolean?, fallbackColor: Color3?, customColor: Color3?)
 	local existing = root:FindFirstChild("Visuals")
 	if existing then
 		existing:Destroy()
 	end
 
-	local accent = teamAccent(team, ai, fallbackColor or TEAM1_ACCENT)
+	local accent = teamAccent(team, ai, fallbackColor or TEAM1_ACCENT, customColor)
 	local folder = Instance.new("Folder")
 	folder.Name = "Visuals"
 	folder.Parent = root
@@ -874,6 +883,15 @@ function EntityVisuals.decorateEntity(root: BasePart, kind: string, team: number
 		-- Roof beacon spire
 		addSubPart(root, folder, "Spire", Vector3.new(0.6, 2.4, 0.6), CFrame.new(-2.2, 3.6, 1.6), STEEL_LIGHT, Enum.Material.Metal)
 		addSubPart(root, folder, "Beacon", Vector3.new(0.85, 0.85, 0.85), CFrame.new(-2.2, 5.0, 1.6), accent, Enum.Material.Neon, Enum.PartType.Ball)
+	elseif kind == "Supply Depot" then
+		-- Compact armored Terran supply bunker with glowing energy conduits
+		addSubPart(root, folder, "BasePad", Vector3.new(8.0, 0.9, 8.0), CFrame.new(0, -1.5, 0), STEEL_DARK, Enum.Material.DiamondPlate)
+		addSubPart(root, folder, "CoreBody", Vector3.new(6.8, 2.2, 6.8), CFrame.new(0, 0.0, 0), STEEL_MID, Enum.Material.Metal)
+		addSubPart(root, folder, "RoofCap", Vector3.new(5.4, 0.8, 5.4), CFrame.new(0, 1.4, 0), STEEL_LIGHT, Enum.Material.Metal)
+		addSubPart(root, folder, "SupplyCell", Vector3.new(2.8, 0.6, 2.8), CFrame.new(0, 1.9, 0), accent, Enum.Material.Neon)
+		for _, sx in {-1, 1} do
+			addSubPart(root, folder, "Trim", Vector3.new(0.8, 1.8, 5.6), CFrame.new(sx * 3.4, 0.1, 0), accent, Enum.Material.Metal)
+		end
 	elseif kind == "ConstructionSite" then
 		local s = root.Size
 		addSubPart(root, folder, "Pad", Vector3.new(s.X, 0.6, s.Z), CFrame.new(0, -s.Y * 0.5 + 0.3, 0), STEEL_DARK, Enum.Material.DiamondPlate)
@@ -950,13 +968,13 @@ function EntityVisuals.decorateEntity(root: BasePart, kind: string, team: number
 	return folder
 end
 
-function EntityVisuals.attachHealthBar(root: BasePart, isBuilding: boolean, team: number?, ai: boolean?, fallbackColor: Color3?)
+function EntityVisuals.attachHealthBar(root: BasePart, isBuilding: boolean, team: number?, ai: boolean?, fallbackColor: Color3?, customColor: Color3?)
 	local existing = root:FindFirstChild("HealthBar")
 	if existing then
 		existing:Destroy()
 	end
 
-	local accent = teamAccent(team, ai, fallbackColor or EMERALD_GLOW)
+	local accent = teamAccent(team, ai, fallbackColor or EMERALD_GLOW, customColor)
 	local bill = Instance.new("BillboardGui")
 	bill.Name = "HealthBar"
 	bill.AlwaysOnTop = true
@@ -986,7 +1004,7 @@ function EntityVisuals.attachHealthBar(root: BasePart, isBuilding: boolean, team
 	local fill = Instance.new("Frame")
 	fill.Name = "Fill"
 	fill.Size = UDim2.fromScale(1, 1)
-	fill.BackgroundColor3 = if ai then Color3.fromRGB(239, 68, 68) else accent
+	fill.BackgroundColor3 = if typeof(customColor) == "Color3" then customColor elseif ai then Color3.fromRGB(239, 68, 68) else accent
 	fill.BorderSizePixel = 0
 	fill.Parent = frame
 
@@ -1001,7 +1019,7 @@ return table.freeze(EntityVisuals)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="8">
+      <Item class="ModuleScript" referent="9">
         <Properties>
           <string name="Name">FactionRegistry</string>
           <string name="Source"><![CDATA[local Factions = {}
@@ -1045,12 +1063,12 @@ return table.freeze(Factions)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="9">
+      <Item class="Folder" referent="10">
         <Properties>
           <string name="Name">Factions</string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="10">
+      <Item class="ModuleScript" referent="11">
         <Properties>
           <string name="Name">GameRules</string>
           <string name="Source"><![CDATA[local GameRules = {}
@@ -1079,7 +1097,7 @@ return table.freeze(GameRules)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="11">
+      <Item class="ModuleScript" referent="12">
         <Properties>
           <string name="Name">Localization</string>
           <string name="Source"><![CDATA[-- Centralized Localization Module (Default: Korean "ko", Extensible for English "en" / Mixed Mode)
@@ -1262,7 +1280,7 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["waiting.leave"] = "방 나가기",
 		["waiting.ready"] = "준비",
 		["waiting.readyDone"] = "준비 완료 ✓",
-		["waiting.startMatch"] = "경기 시작",
+		["waiting.startMatch"] = "게임 시작",
 		["waiting.launching"] = "출격 중...",
 		["waiting.matchStarting"] = "경기 시작 중",
 		["waiting.kicked"] = "방에서 추방되었습니다",
@@ -1277,6 +1295,34 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["waiting.badgeStandby"] = "대기",
 		["waiting.badgeEmpty"] = "빈 슬롯",
 		["waiting.kick"] = "추방",
+		["waiting.homeTeam"] = "홈 팀 (팀 1)",
+		["waiting.awayTeam"] = "어웨이 팀 (팀 2)",
+		["waiting.playersHeader"] = "플레이어",
+		["waiting.slotOpen"] = "열림",
+		["waiting.slotComputer"] = "컴퓨터 (AI)",
+		["waiting.slotClosed"] = "닫힘",
+		["waiting.briefGameName"] = "게임 이름",
+		["waiting.briefPassword"] = "비밀번호",
+		["waiting.briefMapName"] = "지도 이름",
+		["waiting.briefGameType"] = "게임 유형",
+		["waiting.briefTeams"] = "팀",
+		["waiting.briefMapSize"] = "맵 크기",
+		["waiting.briefGameSpeed"] = "게임 속도",
+		["waiting.briefNone"] = "없음",
+		["waiting.recordLine"] = "{name}의 전적: 일반 게임 {wins}승-{losses}패",
+		["waiting.slotChangedNotice"] = "슬롯 {slot}: {state}",
+		["waiting.lockedFactionHint"] = "아르카 문명/네크라 군단은 추후 업데이트 예정입니다. 현재는 테라 연합만 선택할 수 있습니다.",
+		["waiting.switchTeam"] = "팀 전환",
+		["waiting.leaveShort"] = "나가기",
+		["waiting.startGame"] = "게임 시작",
+		["color.blue"] = "파랑",
+		["color.red"] = "빨강",
+		["color.yellow"] = "노랑",
+		["color.green"] = "초록",
+		["color.purple"] = "보라",
+		["color.cyan"] = "시안",
+		["color.orange"] = "주황",
+		["color.white"] = "흰색",
 
 		-- Map Preview
 		["mapPreview.standby"] = "맵 미리보기 대기 중",
@@ -1708,6 +1754,34 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["waiting.badgeStandby"] = "STANDBY",
 		["waiting.badgeEmpty"] = "OPEN",
 		["waiting.kick"] = "KICK",
+		["waiting.homeTeam"] = "Home Team (Team 1)",
+		["waiting.awayTeam"] = "Away Team (Team 2)",
+		["waiting.playersHeader"] = "Players",
+		["waiting.slotOpen"] = "Open",
+		["waiting.slotComputer"] = "Computer (AI)",
+		["waiting.slotClosed"] = "Closed",
+		["waiting.briefGameName"] = "Game Name",
+		["waiting.briefPassword"] = "Game Password",
+		["waiting.briefMapName"] = "Map Name",
+		["waiting.briefGameType"] = "Game Type",
+		["waiting.briefTeams"] = "Teams",
+		["waiting.briefMapSize"] = "Map Size",
+		["waiting.briefGameSpeed"] = "Game Speed",
+		["waiting.briefNone"] = "None",
+		["waiting.recordLine"] = "{name}'s record: Normal games {wins}-{losses}",
+		["waiting.slotChangedNotice"] = "Slot {slot}: {state}",
+		["waiting.lockedFactionHint"] = "Arca Civilization and Nekra Legion are locked for future updates. Only Terra Federation is selectable.",
+		["waiting.switchTeam"] = "Switch Team",
+		["waiting.leaveShort"] = "Leave",
+		["waiting.startGame"] = "Start Game",
+		["color.blue"] = "Blue",
+		["color.red"] = "Red",
+		["color.yellow"] = "Yellow",
+		["color.green"] = "Green",
+		["color.purple"] = "Purple",
+		["color.cyan"] = "Cyan",
+		["color.orange"] = "Orange",
+		["color.white"] = "White",
 
 		-- Map Preview
 		["mapPreview.standby"] = "TACTICAL MAP DATA STANDBY",
@@ -2100,6 +2174,15 @@ local SERVER_REASON_KO: {[string]: string} = {
 	["TeamDefeat"] = "팀 전멸",
 	["Departed"] = "이탈",
 	["HostDeparted"] = "방장 이탈로 경기 취소",
+	["Invalid slot index"] = "올바르지 않은 슬롯 번호입니다.",
+	["Slot is outside mode capacity"] = "현재 게임 모드의 슬롯 범위를 벗어났습니다.",
+	["Cannot overwrite occupied human slot"] = "플레이어가 입장한 슬롯은 직접 변경할 수 없습니다. 먼저 추방해 주세요.",
+	["Invalid slot state"] = "올바르지 않은 슬롯 상태입니다.",
+	["Slot is not active"] = "활성화되지 않은 슬롯입니다.",
+	["Invalid color"] = "올바르지 않은 색상입니다.",
+	["Too many active slots for selected mode"] = "선택한 모드의 최대 인원보다 활성 슬롯이 많습니다.",
+	["Only the host can change waiting room slots"] = "방장만 슬롯 상태를 변경할 수 있습니다.",
+	["Cannot modify another player's slot"] = "다른 플레이어의 슬롯 설정은 변경할 수 없습니다.",
 }
 
 local function lookup(map: {[string]: {ko: string, en: string}}, key: any, fallback: string): string
@@ -2204,6 +2287,21 @@ function Localization.armorClassName(armorClass: any): string
 	return lookup(ARMOR_CLASSES, raw, raw)
 end
 
+function Localization.colorName(colorKey: any): string
+	local key = "color." .. tostring(colorKey or "blue"):lower()
+	return Localization.t(key)
+end
+
+function Localization.speedName(speedKey: any): string
+	local raw = tostring(speedKey or "Fastest")
+	if raw == "Normal" then
+		return Localization.t("create.speedNormal")
+	elseif raw == "Fast" then
+		return Localization.t("create.speedFast")
+	end
+	return Localization.t("create.speedFastest")
+end
+
 function Localization.localizeServerReason(reason: any): string
 	local raw = tostring(reason or "")
 	if raw == "" then
@@ -2222,7 +2320,7 @@ return table.freeze(Localization)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="12">
+      <Item class="ModuleScript" referent="13">
         <Properties>
           <string name="Name">MapRegistry</string>
           <string name="Source"><![CDATA[local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -2658,7 +2756,7 @@ return table.freeze(MapRegistry)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">MapRenderer</string>
           <string name="Source"><![CDATA[local Lighting = game:GetService("Lighting")
@@ -2693,6 +2791,7 @@ local function makeDecorPart(parent, name, size, cframe, color, material, shape,
 	part.CanCollide = false
 	part.CanQuery = false
 	part.CanTouch = false
+	part.CastShadow = false
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
 	part.Parent = parent
@@ -2794,7 +2893,7 @@ local function decorateGasVent(gas: Part)
 	emitter.Name = "GasPlume"
 	emitter.Color = ColorSequence.new(Color3.fromRGB(16, 185, 129), Color3.fromRGB(110, 231, 183))
 	emitter.Lifetime = NumberRange.new(1.2, 2.0)
-	emitter.Rate = 8
+	emitter.Rate = 4
 	emitter.Speed = NumberRange.new(2.5, 4.5)
 	emitter.SpreadAngle = Vector2.new(18, 18)
 	emitter.Size = NumberSequence.new({
@@ -2974,11 +3073,11 @@ return table.freeze(MapRenderer)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="14">
+      <Item class="Folder" referent="15">
         <Properties>
           <string name="Name">Maps</string>
         </Properties>
-        <Item class="ModuleScript" referent="15">
+        <Item class="ModuleScript" referent="16">
           <Properties>
             <string name="Name">FastInfinite</string>
             <string name="Source"><![CDATA[return table.freeze({
@@ -3029,7 +3128,7 @@ return table.freeze(MapRenderer)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="16">
+        <Item class="ModuleScript" referent="17">
           <Properties>
             <string name="Name">LostCanyon</string>
             <string name="Source"><![CDATA[return table.freeze({
@@ -3080,7 +3179,7 @@ return table.freeze(MapRenderer)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="17">
+        <Item class="ModuleScript" referent="18">
           <Properties>
             <string name="Name">Plains2v2</string>
             <string name="Source"><![CDATA[return table.freeze({
@@ -3144,7 +3243,7 @@ return table.freeze(MapRenderer)
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="18">
+      <Item class="ModuleScript" referent="19">
         <Properties>
           <string name="Name">MatchOutcomes</string>
           <string name="Source"><![CDATA[local MatchOutcomes = {}
@@ -3206,7 +3305,7 @@ return table.freeze(MatchOutcomes)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="19">
+      <Item class="ModuleScript" referent="20">
         <Properties>
           <string name="Name">Synchronization</string>
           <string name="Source"><![CDATA[local Synchronization = {}
@@ -3339,7 +3438,7 @@ return table.freeze(Synchronization)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="20">
+      <Item class="ModuleScript" referent="21">
         <Properties>
           <string name="Name">TerraEconomy</string>
           <string name="Source"><![CDATA[local TerraEconomy = {}
@@ -3390,6 +3489,14 @@ TerraEconomy.Buildings = table.freeze({
 		Supply = 0,
 		Size = table.freeze({X = 10, Y = 5, Z = 10}),
 	}),
+	["terra-supply-depot"] = table.freeze({
+		BuildingId = "terra-supply-depot",
+		Name = "Supply Depot",
+		Cost = 100,
+		BuildTime = 5,
+		Supply = 8,
+		Size = table.freeze({X = 8, Y = 4, Z = 8}),
+	}),
 })
 
 -- Stage 7 Barracks production hooks.
@@ -3432,7 +3539,7 @@ return table.freeze(TerraEconomy)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="21">
+      <Item class="ModuleScript" referent="22">
         <Properties>
           <string name="Name">TerraUnits</string>
           <string name="Source"><![CDATA[local TerraEconomy = require(script.Parent:WaitForChild("TerraEconomy"))
@@ -3597,7 +3704,7 @@ return table.freeze(TerraUnits)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="22">
+      <Item class="ModuleScript" referent="23">
         <Properties>
           <string name="Name">UnitPathSystem</string>
           <string name="Source"><![CDATA[local UnitPathSystem = {}
@@ -3698,7 +3805,7 @@ return table.freeze(UnitPathSystem)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="23">
+      <Item class="ModuleScript" referent="24">
         <Properties>
           <string name="Name">WaitingRoom</string>
           <string name="Source"><![CDATA[local WaitingRoom = {}
@@ -3709,6 +3816,28 @@ WaitingRoom.RACES = table.freeze({
 	["Nekra Legion"] = false,
 })
 
+WaitingRoom.COLOR_ORDER = table.freeze({
+	"blue",
+	"red",
+	"yellow",
+	"green",
+	"purple",
+	"cyan",
+	"orange",
+	"white",
+})
+
+WaitingRoom.COLORS = table.freeze({
+	blue = table.freeze({key = "blue", hex = "#3B82F6", r = 59, g = 130, b = 246}),
+	red = table.freeze({key = "red", hex = "#EF4444", r = 239, g = 68, b = 68}),
+	yellow = table.freeze({key = "yellow", hex = "#FACC15", r = 250, g = 204, b = 21}),
+	green = table.freeze({key = "green", hex = "#22C55E", r = 34, g = 197, b = 94}),
+	purple = table.freeze({key = "purple", hex = "#A855F7", r = 168, g = 85, b = 247}),
+	cyan = table.freeze({key = "cyan", hex = "#06B6D4", r = 6, g = 182, b = 212}),
+	orange = table.freeze({key = "orange", hex = "#F97316", r = 249, g = 115, b = 22}),
+	white = table.freeze({key = "white", hex = "#F3F4F6", r = 243, g = 244, b = 246}),
+})
+
 local MODE_MINIMUM = {
 	["1:1"] = 2,
 	["2:2"] = 4,
@@ -3716,6 +3845,58 @@ local MODE_MINIMUM = {
 	["4:4"] = 8,
 	FFA = 2,
 }
+
+local MODE_MAX_SLOTS = {
+	["1:1"] = 2,
+	["2:2"] = 4,
+	["3:3"] = 6,
+	["4:4"] = 8,
+	FFA = 8,
+}
+
+local function isActiveState(slotState)
+	return slotState == "human" or slotState == "ai"
+end
+
+function WaitingRoom.defaultColorForSlot(index)
+	local idx = ((math.max(1, tonumber(index) or 1) - 1) % #WaitingRoom.COLOR_ORDER) + 1
+	return WaitingRoom.COLOR_ORDER[idx]
+end
+
+function WaitingRoom.isValidColor(colorKey)
+	return type(colorKey) == "string" and WaitingRoom.COLORS[colorKey] ~= nil
+end
+
+function WaitingRoom.getColor3(colorKey)
+	local spec = WaitingRoom.COLORS[tostring(colorKey or "blue")] or WaitingRoom.COLORS.blue
+	return Color3.fromRGB(spec.r, spec.g, spec.b)
+end
+
+function WaitingRoom.nextColor(currentColor)
+	for i, key in WaitingRoom.COLOR_ORDER do
+		if key == currentColor then
+			return WaitingRoom.COLOR_ORDER[i + 1] or WaitingRoom.COLOR_ORDER[1]
+		end
+	end
+	return WaitingRoom.COLOR_ORDER[1]
+end
+
+function WaitingRoom.modeMaxSlots(mode)
+	return MODE_MAX_SLOTS[tostring(mode or "4:4")] or 8
+end
+
+function WaitingRoom.slotTeamForIndex(mode, index)
+	local m = tostring(mode or "4:4")
+	if m == "FFA" then
+		return math.clamp(tonumber(index) or 1, 1, 8)
+	end
+	local maxSlots = MODE_MAX_SLOTS[m] or 8
+	local teamSize = math.floor(maxSlots / 2)
+	if (tonumber(index) or 1) <= teamSize then
+		return 1
+	end
+	return 2
+end
 
 local function copySlot(slot)
 	return {
@@ -3726,6 +3907,7 @@ local function copySlot(slot)
 		connection = slot.connection,
 		race = slot.race,
 		team = slot.team,
+		color = slot.color or WaitingRoom.defaultColorForSlot(slot.index),
 		ready = slot.ready == true,
 	}
 end
@@ -3735,15 +3917,19 @@ function WaitingRoom.normalizedMode(mode)
 	return nil
 end
 
-function WaitingRoom.create(roomId, hostUserId, hostName, mapId, mode)
+function WaitingRoom.create(roomId, hostUserId, hostName, mapId, mode, meta)
+	local normalized = WaitingRoom.normalizedMode(mode) or "4:4"
+	local maxSlots = WaitingRoom.modeMaxSlots(normalized)
 	local slots = {}
 	for index = 1, 8 do
+		local isOpenForMode = index <= maxSlots
 		slots[index] = {
 			index = index,
-			state = "empty",
+			state = isOpenForMode and "empty" or "closed",
 			connection = "Disconnected",
 			race = "None",
-			team = nil,
+			team = WaitingRoom.slotTeamForIndex(normalized, index),
+			color = WaitingRoom.defaultColorForSlot(index),
 			ready = false,
 		}
 	end
@@ -3755,13 +3941,19 @@ function WaitingRoom.create(roomId, hostUserId, hostName, mapId, mode)
 		connection = "Connected",
 		race = "Terra Federation",
 		team = 1,
+		color = WaitingRoom.defaultColorForSlot(1),
 		ready = false,
 	}
+	local metaTable = typeof(meta) == "table" and meta or {}
 	return {
 		roomId = roomId,
+		roomName = metaTable.roomName or roomId,
+		gameType = metaTable.gameType or "Standard",
+		gameSpeed = metaTable.gameSpeed or "Fastest",
+		hasPassword = metaTable.hasPassword == true,
 		hostUserId = hostUserId,
 		map = mapId,
-		mode = WaitingRoom.normalizedMode(mode) or "4:4",
+		mode = normalized,
 		status = "waiting",
 		slots = slots,
 		updatedAt = os.time(),
@@ -3770,14 +3962,21 @@ end
 
 function WaitingRoom.findSlot(state, userId)
 	for _, slot in state.slots do
-		if slot.state ~= "empty" and slot.userId == userId then
+		if isActiveState(slot.state) and slot.userId == userId then
 			return slot
 		end
 	end
 	return nil
 end
 
-function WaitingRoom.findEmptySlot(state)
+function WaitingRoom.findEmptySlot(state, preferredTeam)
+	if preferredTeam ~= nil then
+		for _, slot in state.slots do
+			if slot.state == "empty" and slot.team == preferredTeam then
+				return slot
+			end
+		end
+	end
 	for _, slot in state.slots do
 		if slot.state == "empty" then return slot end
 	end
@@ -3785,15 +3984,22 @@ function WaitingRoom.findEmptySlot(state)
 end
 
 function WaitingRoom.addMember(state, userId, displayName)
-	if not WaitingRoom.findEmptySlot(state) then return false, "Room is full" end
 	if WaitingRoom.findSlot(state, userId) then return false, "Player is already in a slot" end
-	local slot = WaitingRoom.findEmptySlot(state)
+	local preferredTeam = nil
+	if state.mode ~= "FFA" then
+		local t1 = WaitingRoom.teamCount(state, 1)
+		local t2 = WaitingRoom.teamCount(state, 2)
+		preferredTeam = if t1 <= t2 then 1 else 2
+	end
+	local slot = WaitingRoom.findEmptySlot(state, preferredTeam)
+	if not slot then return false, "Room is full" end
 	slot.state = "human"
 	slot.userId = userId
 	slot.name = displayName
 	slot.connection = "Connected"
 	slot.race = "Terra Federation"
-	slot.team = 1
+	slot.team = slot.team or WaitingRoom.slotTeamForIndex(state.mode, slot.index)
+	slot.color = slot.color or WaitingRoom.defaultColorForSlot(slot.index)
 	slot.ready = false
 	state.updatedAt = os.time()
 	return true, nil
@@ -3807,8 +4013,127 @@ function WaitingRoom.removeMember(state, userId)
 	slot.name = nil
 	slot.connection = "Disconnected"
 	slot.race = "None"
-	slot.team = nil
+	slot.team = WaitingRoom.slotTeamForIndex(state.mode, slot.index)
 	slot.ready = false
+	state.updatedAt = os.time()
+	return true, nil
+end
+
+function WaitingRoom.setSlotState(state, slotIndex, newState, aiLabel)
+	local idx = tonumber(slotIndex)
+	if not idx or idx < 1 or idx > 8 or idx % 1 ~= 0 then
+		return false, "Invalid slot index"
+	end
+	local maxSlots = WaitingRoom.modeMaxSlots(state.mode)
+	if idx > maxSlots then
+		return false, "Slot is outside mode capacity"
+	end
+	local slot = state.slots[idx]
+	if not slot then return false, "Invalid slot index" end
+	if slot.state == "human" then
+		return false, "Cannot overwrite occupied human slot"
+	end
+	if newState ~= "empty" and newState ~= "ai" and newState ~= "closed" then
+		return false, "Invalid slot state"
+	end
+	local assignedTeam = WaitingRoom.slotTeamForIndex(state.mode, idx)
+	if newState == "ai" then
+		local baseLabel = (type(aiLabel) == "string" and aiLabel ~= "") and aiLabel or "AI Commander"
+		slot.state = "ai"
+		slot.userId = -idx
+		slot.name = baseLabel .. " " .. tostring(idx)
+		slot.connection = "Connected"
+		slot.race = "Terra Federation"
+		slot.team = assignedTeam
+		slot.color = slot.color or WaitingRoom.defaultColorForSlot(idx)
+		slot.ready = true
+	else
+		slot.state = newState
+		slot.userId = nil
+		slot.name = nil
+		slot.connection = "Disconnected"
+		slot.race = "None"
+		slot.team = assignedTeam
+		slot.ready = false
+	end
+	state.updatedAt = os.time()
+	return true, nil
+end
+
+function WaitingRoom.setSlotRace(state, slotIndex, race)
+	local idx = tonumber(slotIndex)
+	local slot = idx and state.slots[idx] or nil
+	if not slot or not isActiveState(slot.state) then
+		return false, "Slot is not active"
+	end
+	if WaitingRoom.RACES[race] ~= true then
+		return false, WaitingRoom.RACES[race] == false and "Race is locked" or "Invalid race"
+	end
+	slot.race = race
+	if slot.state == "human" then
+		slot.ready = false
+	end
+	state.updatedAt = os.time()
+	return true, nil
+end
+
+function WaitingRoom.setSlotColor(state, slotIndex, colorKey)
+	local idx = tonumber(slotIndex)
+	local slot = idx and state.slots[idx] or nil
+	if not slot or not isActiveState(slot.state) then
+		return false, "Slot is not active"
+	end
+	if not WaitingRoom.isValidColor(colorKey) then
+		return false, "Invalid color"
+	end
+	slot.color = colorKey
+	state.updatedAt = os.time()
+	return true, nil
+end
+
+function WaitingRoom.applyModeLayout(state, mode, mapMaxPlayers)
+	local normalized = WaitingRoom.normalizedMode(mode)
+	if not normalized then return false, "Invalid mode" end
+	local maxSlots = math.min(WaitingRoom.modeMaxSlots(normalized), tonumber(mapMaxPlayers) or 8)
+	local occupants = {}
+	for _, slot in state.slots do
+		if isActiveState(slot.state) then
+			table.insert(occupants, copySlot(slot))
+		end
+	end
+	if #occupants > maxSlots then
+		return false, "Too many active slots for selected mode"
+	end
+	state.mode = normalized
+	for index = 1, 8 do
+		state.slots[index] = {
+			index = index,
+			state = index <= maxSlots and "empty" or "closed",
+			connection = "Disconnected",
+			race = "None",
+			team = WaitingRoom.slotTeamForIndex(normalized, index),
+			color = WaitingRoom.defaultColorForSlot(index),
+			ready = false,
+		}
+	end
+	for _, occ in occupants do
+		local placed = nil
+		if normalized ~= "FFA" then
+			placed = WaitingRoom.findEmptySlot(state, occ.team == 2 and 2 or 1)
+		end
+		if not placed then
+			placed = WaitingRoom.findEmptySlot(state, nil)
+		end
+		if placed then
+			placed.state = occ.state
+			placed.userId = occ.state == "ai" and -placed.index or occ.userId
+			placed.name = occ.name
+			placed.connection = occ.connection
+			placed.race = occ.race
+			placed.color = occ.color or WaitingRoom.defaultColorForSlot(placed.index)
+			placed.ready = occ.state == "ai" or occ.ready == true
+		end
+	end
 	state.updatedAt = os.time()
 	return true, nil
 end
@@ -3818,22 +4143,41 @@ function WaitingRoom.setTeam(state, userId, team)
 	if not slot then return false, "Player is not in this room" end
 	if state.mode ~= "FFA" then
 		if team ~= 1 and team ~= 2 then return false, "Invalid team" end
-		local minimum = MODE_MINIMUM[state.mode]
-		if minimum then
-			local occupied = WaitingRoom.occupiedCount(state)
-			local teamSize = minimum / 2
-			local targetCount = WaitingRoom.teamCount(state, team)
-			if targetCount >= teamSize and slot.team ~= team then
-				return false, "Team is at capacity"
-			end
+		if slot.team == team then return true, nil end
+		local maxSlots = WaitingRoom.modeMaxSlots(state.mode)
+		local teamSize = math.floor(maxSlots / 2)
+		local targetCount = WaitingRoom.teamCount(state, team)
+		if targetCount >= teamSize then
+			return false, "Team is at capacity"
+		end
+		local targetSlot = WaitingRoom.findEmptySlot(state, team)
+		if targetSlot then
+			local moved = copySlot(slot)
+			slot.state = "empty"
+			slot.userId = nil
+			slot.name = nil
+			slot.connection = "Disconnected"
+			slot.race = "None"
+			slot.ready = false
+			targetSlot.state = moved.state
+			targetSlot.userId = moved.userId
+			targetSlot.name = moved.name
+			targetSlot.connection = moved.connection
+			targetSlot.race = moved.race
+			targetSlot.team = team
+			targetSlot.color = moved.color
+			targetSlot.ready = false
+		else
+			slot.team = team
+			slot.ready = false
 		end
 	else
 		if typeof(team) ~= "number" or team < 1 or team > 8 or team % 1 ~= 0 then
 			return false, "Invalid team"
 		end
+		slot.team = team
+		slot.ready = false
 	end
-	slot.team = team
-	slot.ready = false
 	state.updatedAt = os.time()
 	return true, nil
 end
@@ -3861,7 +4205,15 @@ end
 function WaitingRoom.occupiedCount(state)
 	local count = 0
 	for _, slot in state.slots do
-		if slot.state ~= "empty" then count += 1 end
+		if isActiveState(slot.state) then count += 1 end
+	end
+	return count
+end
+
+function WaitingRoom.humanCount(state)
+	local count = 0
+	for _, slot in state.slots do
+		if slot.state == "human" then count += 1 end
 	end
 	return count
 end
@@ -3869,27 +4221,32 @@ end
 function WaitingRoom.teamCount(state, team)
 	local count = 0
 	for _, slot in state.slots do
-		if slot.state ~= "empty" and slot.team == team then count += 1 end
+		if isActiveState(slot.state) and slot.team == team then count += 1 end
 	end
 	return count
 end
 
 function WaitingRoom.validateTeamAssignment(state)
 	if state.mode == "FFA" then
+		local active = 0
 		for _, slot in state.slots do
-			if slot.state ~= "empty" and slot.team ~= nil then
-				-- Free-for-all intentionally uses independent team/player assignments.
-				if slot.team < 1 or slot.team > 8 then return false end
+			if isActiveState(slot.state) then
+				active += 1
+				if slot.team ~= nil and (slot.team < 1 or slot.team > 8) then return false end
 			end
 		end
-		return true
+		return active >= 2
 	end
-	local minimum = MODE_MINIMUM[state.mode]
-	if not minimum then return false end
-	local teamSize = minimum / 2
-	return WaitingRoom.teamCount(state, 1) <= teamSize
-		and WaitingRoom.teamCount(state, 2) <= teamSize
-		and WaitingRoom.teamCount(state, 1) + WaitingRoom.teamCount(state, 2) <= minimum
+	local maxSlots = MODE_MAX_SLOTS[state.mode]
+	if not maxSlots then return false end
+	local teamSize = math.floor(maxSlots / 2)
+	local t1 = WaitingRoom.teamCount(state, 1)
+	local t2 = WaitingRoom.teamCount(state, 2)
+	return t1 >= 1
+		and t2 >= 1
+		and t1 <= teamSize
+		and t2 <= teamSize
+		and t1 + t2 <= maxSlots
 end
 
 function WaitingRoom.validateMapCapacity(state, mapModule)
@@ -3905,9 +4262,6 @@ function WaitingRoom.validateMapCapacity(state, mapModule)
 	if not minimum or not maximum then
 		return false, "Map capacity contract is incomplete"
 	end
-	if count < minimum or count > maximum then
-		return false, "Map capacity does not match the room"
-	end
 	if typeof(mapModule.GameModes) == "table" then
 		local allowed = false
 		for _, mode in mapModule.GameModes do
@@ -3915,8 +4269,15 @@ function WaitingRoom.validateMapCapacity(state, mapModule)
 		end
 		if not allowed then return false, "Map does not support this mode" end
 	end
-	local modeMinimum = MODE_MINIMUM[state.mode]
-	if not modeMinimum or count < modeMinimum then
+	local modeMax = MODE_MAX_SLOTS[state.mode]
+	if not modeMax then
+		return false, "Invalid mode"
+	end
+	local effectiveMax = math.min(maximum, modeMax)
+	if count > effectiveMax then
+		return false, "Map capacity does not match the room"
+	end
+	if count < 2 then
 		return false, "Minimum player count is not met"
 	end
 	return true, nil
@@ -3930,8 +4291,10 @@ function WaitingRoom.canStart(state, mapModule)
 		return false, "Invalid team assignment"
 	end
 	for _, slot in state.slots do
-		if slot.state ~= "empty" then
-			if slot.ready ~= true then return false, "All players must be ready" end
+		if isActiveState(slot.state) then
+			if slot.state == "human" and slot.ready ~= true then
+				return false, "All players must be ready"
+			end
 			if WaitingRoom.RACES[slot.race] ~= true then
 				return false, "Every player must select an unlocked race"
 			end
@@ -3951,12 +4314,16 @@ end
 function WaitingRoom.snapshot(state)
 	local snapshot = {
 		roomId = state.roomId,
+		roomName = state.roomName,
+		gameType = state.gameType,
+		gameSpeed = state.gameSpeed,
+		hasPassword = state.hasPassword == true,
 		hostUserId = state.hostUserId,
 		map = state.map,
 		mode = state.mode,
 		status = state.status,
-		slots = {},
 		updatedAt = state.updatedAt,
+		slots = {},
 	}
 	for index, slot in state.slots do
 		snapshot.slots[index] = copySlot(slot)
@@ -3970,15 +4337,331 @@ return table.freeze(WaitingRoom)
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="24">
+  <Item class="ServerScriptService" referent="25">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="25">
+    <Item class="Folder" referent="26">
       <Properties>
         <string name="Name">StarfallServer</string>
       </Properties>
-      <Item class="ModuleScript" referent="26">
+      <Item class="ModuleScript" referent="27">
+        <Properties>
+          <string name="Name">AICommander</string>
+          <string name="Source"><![CDATA[-- Server-Authoritative AI Commander for Solo & Mixed Human+AI Skirmish Matches.
+-- Runs a lightweight throttled decision tick (~1.2s) using the exact same TerraEconomy,
+-- TerraUnits, UnitPathSystem, and Combat rules as human players.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local TerraEconomy = require(Shared:WaitForChild("TerraEconomy"))
+local TerraUnits = require(Shared:WaitForChild("TerraUnits"))
+local UnitPathSystem = require(Shared:WaitForChild("UnitPathSystem"))
+local GameRules = require(Shared:WaitForChild("GameRules"))
+
+local AICommander = {}
+AICommander.DECISION_INTERVAL = 1.2
+AICommander.MAX_WORKERS = 6
+AICommander.MAX_COMBAT_UNITS = 10
+AICommander.SQUAD_ATTACK_MIN = 3
+AICommander.DEFENSE_RADIUS = 48
+
+local PLACEMENT_OFFSETS = {
+	Vector3.new(18, 0, 0),
+	Vector3.new(-18, 0, 0),
+	Vector3.new(0, 0, 18),
+	Vector3.new(0, 0, -18),
+	Vector3.new(16, 0, 16),
+	Vector3.new(-16, 0, 16),
+	Vector3.new(16, 0, -16),
+	Vector3.new(-16, 0, -16),
+	Vector3.new(26, 0, 8),
+	Vector3.new(-26, 0, -8),
+	Vector3.new(8, 0, 26),
+	Vector3.new(-8, 0, -26),
+}
+
+local function findPlacementNear(ctx, mapId: string, anchorPos: Vector3, size: Vector3): Vector3?
+	for _, offset in PLACEMENT_OFFSETS do
+		local candidate = Vector3.new(anchorPos.X + offset.X, 3, anchorPos.Z + offset.Z)
+		local clamped = ctx.clampMapPosition(mapId, candidate)
+		local finalPos = Vector3.new(clamped.X, 3, clamped.Z)
+		local ok = ctx.canPlaceBuilding(mapId, finalPos, size)
+		if ok then
+			return finalPos
+		end
+	end
+	return nil
+end
+
+local function computeAiSupply(entities: {[BasePart]: any}, ownerId: number, reservedSupply: number): (number, number)
+	local used = reservedSupply
+	local cap = 0
+	for part, data in entities do
+		if part.Parent and data.ownerId == ownerId then
+			if data.kind == "Command Center" then
+				cap += 10
+			elseif data.kind == "Supply Depot" then
+				cap += 8
+			elseif part:GetAttribute("Building") == false then
+				used += (tonumber(data.supply) or 0)
+			end
+		end
+	end
+	cap = math.clamp(cap, 10, GameRules.MAX_SUPPLY)
+	return used, cap
+end
+
+local function isEnemyOf(myTeam: number, myOwnerId: number, otherData: any, isFfa: boolean): boolean
+	if otherData.ownerId == myOwnerId then
+		return false
+	end
+	if isFfa then
+		return otherData.ownerId ~= nil and otherData.ownerId ~= myOwnerId
+	end
+	return otherData.team ~= nil and otherData.team ~= myTeam
+end
+
+local function issueAttackMove(ctx, mapId: string, unitPart: BasePart, unitData: any, destination: Vector3, targetInst: BasePart?)
+	local movementType = unitData.movementType or "Ground"
+	local clamped = ctx.clampMapPosition(mapId, destination)
+	local path, found = UnitPathSystem.findPath(ctx.mapRegistry, mapId, unitPart.Position, clamped, movementType)
+	unitData.commandState = "attack-move"
+	unitData.attackMoveTarget = clamped
+	unitData.target = targetInst
+	unitData.path = path
+	unitData.pathIndex = 1
+	unitData.repathCooldown = 0.6
+	unitPart:SetAttribute("CommandState", found and "attack-move" or "blocked")
+end
+
+function AICommander.step(ctx, aiOwnerId: number, slot: any)
+	local entities = ctx.entities
+	local mapId = ctx.mapId
+	local isFfa = ctx.isFfa == true
+	local team = tonumber(slot.team) or 2
+	local faction = tostring(slot.faction or "Terra Federation")
+	local colorKey = tostring(slot.color or "red")
+
+	local resources = ctx.getResources(aiOwnerId)
+	if not resources then
+		return
+	end
+
+	local commandCenters: {BasePart} = {}
+	local barracksList: {BasePart} = {}
+	local buildings: {BasePart} = {}
+	local workers: {BasePart} = {}
+	local combatUnits: {BasePart} = {}
+
+	for part, data in entities do
+		if part.Parent and data.ownerId == aiOwnerId then
+			if part:GetAttribute("Building") == true then
+				table.insert(buildings, part)
+				if data.kind == "Command Center" then
+					table.insert(commandCenters, part)
+				elseif data.kind == "Barracks" then
+					table.insert(barracksList, part)
+				end
+			elseif data.kind == "Worker" then
+				table.insert(workers, part)
+			else
+				table.insert(combatUnits, part)
+			end
+		end
+	end
+
+	-- Eliminated AI has nothing left to command
+	if #buildings == 0 and #workers == 0 and #combatUnits == 0 then
+		return
+	end
+
+	local primaryBase = commandCenters[1] or buildings[1]
+
+	-- 1. Send idle AI workers to gather from the nearest available mineral patch
+	if primaryBase and ctx.matchFolder then
+		for _, worker in workers do
+			local workerData = entities[worker]
+			if workerData and not ctx.isWorkerBusy(worker) then
+				local bestNode: BasePart? = nil
+				local bestDist = math.huge
+				for _, child in ctx.matchFolder:GetChildren() do
+					if child:IsA("BasePart") and child:GetAttribute("NodeId") ~= nil then
+						local stock = tonumber(child:GetAttribute("Stock")) or 0
+						if stock >= TerraEconomy.GatherPayout then
+							local dist = (child.Position - primaryBase.Position).Magnitude
+							if dist < bestDist then
+								bestDist = dist
+								bestNode = child
+							end
+						end
+					end
+				end
+				if bestNode then
+					ctx.startAiGather(aiOwnerId, team, worker, bestNode, primaryBase)
+				end
+			end
+		end
+	end
+
+	-- 2. Base construction: Supply Depot (when near supply cap) and Barracks
+	local usedSupply, supplyCap = computeAiSupply(entities, aiOwnerId, tonumber(resources.reservedSupply) or 0)
+	if primaryBase and #workers > 0 then
+		local builderWorker: BasePart? = nil
+		for _, w in workers do
+			if not ctx.isWorkerConstructing(w) then
+				builderWorker = w
+				break
+			end
+		end
+
+		if builderWorker then
+			local depotSpec = TerraEconomy.getBuilding("terra-supply-depot")
+			local barracksSpec = TerraEconomy.getBuilding("terra-barracks")
+			local buildingDepot = ctx.hasActiveConstruction(aiOwnerId, "terra-supply-depot")
+			local buildingBarracks = ctx.hasActiveConstruction(aiOwnerId, "terra-barracks")
+
+			if depotSpec and (usedSupply + 3 >= supplyCap) and supplyCap < GameRules.MAX_SUPPLY
+				and not buildingDepot and TerraEconomy.canAfford(resources.minerals, depotSpec.Cost)
+			then
+				local size = Vector3.new(depotSpec.Size.X, depotSpec.Size.Y, depotSpec.Size.Z)
+				local pos = findPlacementNear(ctx, mapId, primaryBase.Position, size)
+				if pos then
+					ctx.startAiConstruction(aiOwnerId, team, faction, colorKey, builderWorker, depotSpec, pos)
+				end
+			elseif barracksSpec and #barracksList == 0 and not buildingBarracks
+				and TerraEconomy.canAfford(resources.minerals, barracksSpec.Cost)
+			then
+				local size = Vector3.new(barracksSpec.Size.X, barracksSpec.Size.Y, barracksSpec.Size.Z)
+				local pos = findPlacementNear(ctx, mapId, primaryBase.Position, size)
+				if pos then
+					ctx.startAiConstruction(aiOwnerId, team, faction, colorKey, builderWorker, barracksSpec, pos)
+				end
+			end
+		end
+	end
+
+	-- 3. Unit training: Workers (up to 6) + Terran Marine / Siege Tank mix
+	usedSupply, supplyCap = computeAiSupply(entities, aiOwnerId, tonumber(resources.reservedSupply) or 0)
+
+	if #workers < AICommander.MAX_WORKERS and #commandCenters > 0 then
+		local workerSpec = TerraEconomy.getWorker("terra-worker")
+		if workerSpec and TerraEconomy.canAfford(resources.minerals, workerSpec.Cost)
+			and TerraEconomy.canSupply(usedSupply, workerSpec.Supply, supplyCap)
+		then
+			for _, cc in commandCenters do
+				if cc:GetAttribute("ProductionActive") ~= true then
+					ctx.startAiProduction(aiOwnerId, team, faction, colorKey, cc, "terra-worker")
+					usedSupply += workerSpec.Supply
+					break
+				end
+			end
+		end
+	end
+
+	if #combatUnits < AICommander.MAX_COMBAT_UNITS and #barracksList > 0 then
+		for _, rax in barracksList do
+			local queueSize = tonumber(rax:GetAttribute("ProductionQueueSize")) or 0
+			if queueSize < 2 then
+				-- Mix Marines and Siege Tanks once a baseline infantry squad exists
+				local desiredUnitId = "terra-assault-infantry"
+				local tankSpec = TerraUnits.get("terra-tank")
+				if #combatUnits >= 3 and tankSpec and TerraEconomy.canAfford(resources.minerals, tankSpec.MineralCost)
+					and TerraEconomy.canSupply(usedSupply, tankSpec.SupplyCost, supplyCap)
+					and (#combatUnits % 3 == 0)
+				then
+					desiredUnitId = "terra-tank"
+				end
+				local unitSpec = TerraUnits.get(desiredUnitId)
+				if unitSpec and TerraEconomy.canAfford(resources.minerals, unitSpec.MineralCost)
+					and TerraEconomy.canSupply(usedSupply, unitSpec.SupplyCost, supplyCap)
+				then
+					ctx.startAiProduction(aiOwnerId, team, faction, colorKey, rax, desiredUnitId)
+					usedSupply += unitSpec.SupplyCost
+				end
+			end
+		end
+	end
+
+	-- 4. Base Defense & Squad Attack-Move
+	if #combatUnits == 0 then
+		return
+	end
+
+	-- Check for threats attacking our base first
+	local baseThreat: BasePart? = nil
+	local threatDist = AICommander.DEFENSE_RADIUS
+	for _, bld in buildings do
+		for enemyPart, enemyData in entities do
+			if enemyPart.Parent and isEnemyOf(team, aiOwnerId, enemyData, isFfa) then
+				local d = (enemyPart.Position - bld.Position).Magnitude
+				if d < threatDist then
+					threatDist = d
+					baseThreat = enemyPart
+				end
+			end
+		end
+	end
+
+	if baseThreat then
+		for _, unit in combatUnits do
+			local uData = entities[unit]
+			if uData and (not uData.target or not uData.target.Parent) then
+				issueAttackMove(ctx, mapId, unit, uData, baseThreat.Position, baseThreat)
+			end
+		end
+		return
+	end
+
+	-- Assemble a squad of idle/stopped combat units and launch an Attack-Move assault
+	local readySquad: {BasePart} = {}
+	for _, unit in combatUnits do
+		local uData = entities[unit]
+		if uData then
+			local hasTarget = uData.target ~= nil and uData.target.Parent ~= nil
+			local hasPath = uData.path ~= nil and uData.path[uData.pathIndex] ~= nil
+			if not hasTarget and not hasPath then
+				table.insert(readySquad, unit)
+			end
+		end
+	end
+
+	if #readySquad >= AICommander.SQUAD_ATTACK_MIN then
+		local anchorPos = primaryBase and primaryBase.Position or readySquad[1].Position
+		local targetEnemy: BasePart? = nil
+		local targetScore = math.huge
+		for enemyPart, enemyData in entities do
+			if enemyPart.Parent and isEnemyOf(team, aiOwnerId, enemyData, isFfa) then
+				local dist = (enemyPart.Position - anchorPos).Magnitude
+				-- Prefer enemy combat units or Command Centers slightly over peripheral buildings
+				local weight = if enemyData.kind == "Command Center" then 0.85
+					elseif enemyPart:GetAttribute("Building") == false then 0.9
+					else 1.0
+				local score = dist * weight
+				if score < targetScore then
+					targetScore = score
+					targetEnemy = enemyPart
+				end
+			end
+		end
+		if targetEnemy then
+			local squadCount = #readySquad
+			for idx, unit in readySquad do
+				local uData = entities[unit]
+				if uData then
+					local formationOffset = UnitPathSystem.formationOffsets(squadCount, idx)
+					issueAttackMove(ctx, mapId, unit, uData, targetEnemy.Position + formationOffset, nil)
+				end
+			end
+		end
+	end
+end
+
+return table.freeze(AICommander)
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="28">
         <Properties>
           <string name="Name">AdminAllowlist</string>
           <string name="Source"><![CDATA[-- Server-only administrator allowlist. Numeric Roblox UserIds only.
@@ -3989,11 +4672,13 @@ return table.freeze({
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="27">
+      <Item class="Script" referent="29">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
           <string name="Source"><![CDATA[local Players = game:GetService("Players")
+-- RTS game: never auto-spawn player avatars into an empty void (prevents endless void deaths & full-screen red CoreGui HurtOverlay flashes)
+Players.CharacterAutoLoads = false
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TeleportService = game:GetService("TeleportService")
 local RunService = game:GetService("RunService")
@@ -4053,6 +4738,7 @@ local UnitPathSystem = require(Shared:WaitForChild("UnitPathSystem"))
 local MatchOutcomes = require(Shared:WaitForChild("MatchOutcomes"))
 local Synchronization = require(Shared:WaitForChild("Synchronization"))
 local MapAdminService = require(script.Parent:WaitForChild("MapAdminService"))
+local AICommander = require(script.Parent:WaitForChild("AICommander"))
 
 local serverRole, serverRoleError = ServerRole.detect()
 if serverRole == "invalid" then
@@ -4133,6 +4819,8 @@ local commandWindows: {[number]: any} = {}
 local commandSequences: {[number]: number} = {}
 local disconnectedPlayers: {[number]: {deadline: number, team: number, graceToken: string}} = {}
 local matchTerminalReason: string? = nil
+local playerRecords: {[number]: {wins: number, losses: number}} = {}
+local aiDecisionAccumulator = 0
 
 local function diagnostic(level: string, player: Player?, event: string, context: any?)
 	local correlation = Synchronization.correlation(room.id, matchId, player and player.UserId)
@@ -4149,19 +4837,38 @@ local function playerNameList()
 	if room.waitingRoom and typeof(room.waitingRoom.slots) == "table" then
 		for i = 1, 8 do
 			local waitingSlot = room.waitingRoom.slots[i]
-			if waitingSlot and waitingSlot.state ~= "empty" then
+			if waitingSlot and (waitingSlot.state == "human" or waitingSlot.state == "ai") then
 				local slotType = if waitingSlot.state == "ai" then "ai" else "human"
 				room.slots[i] = {
 					type = slotType,
 					name = waitingSlot.name or "",
-					userId = waitingSlot.userId,
+					userId = waitingSlot.userId or (slotType == "ai" and -i or nil),
 					faction = waitingSlot.race == "Terra Federation" and "Terra Federation" or "Terra Federation",
 					team = waitingSlot.team or 1,
+					color = waitingSlot.color or WaitingRoom.defaultColorForSlot(i),
 					ready = waitingSlot.ready == true,
 					connection = waitingSlot.connection or "Connected",
 				}
+			elseif waitingSlot and waitingSlot.state == "closed" then
+				room.slots[i] = {
+					type = "closed",
+					name = "",
+					faction = "Terra Federation",
+					team = waitingSlot.team or (if i <= 4 then 1 else 2),
+					color = waitingSlot.color or WaitingRoom.defaultColorForSlot(i),
+					ready = false,
+					connection = "Disconnected",
+				}
 			else
-				room.slots[i] = {type = "empty", name = "", faction = "Terra Federation", team = if i <= 4 then 1 else 2, ready = false, connection = "Disconnected"}
+				room.slots[i] = {
+					type = "empty",
+					name = "",
+					faction = "Terra Federation",
+					team = (waitingSlot and waitingSlot.team) or (if i <= 4 then 1 else 2),
+					color = (waitingSlot and waitingSlot.color) or WaitingRoom.defaultColorForSlot(i),
+					ready = false,
+					connection = "Disconnected",
+				}
 			end
 		end
 	else
@@ -4170,7 +4877,7 @@ local function playerNameList()
 			room.players[player.UserId] = player
 			for i = 1, 8 do
 				if room.slots[i].type == "empty" then
-					room.slots[i] = {type = "human", name = player.DisplayName, userId = player.UserId, faction = "Terra Federation", team = if i <= 4 then 1 else 2, ready = false, connection = "Connected"}
+					room.slots[i] = {type = "human", name = player.DisplayName, userId = player.UserId, faction = "Terra Federation", team = if i <= 4 then 1 else 2, color = WaitingRoom.defaultColorForSlot(i), ready = false, connection = "Connected"}
 					break
 				end
 			end
@@ -4180,7 +4887,7 @@ local function playerNameList()
 	for i = 1, 8 do
 		if room.slots[i].type == "human" then
 			local player = Players:GetPlayerByUserId(room.slots[i].userId)
-			if not player then room.slots[i] = {type = "empty", name = "", faction = "Terra Federation", team = if i <= 4 then 1 else 2, ready = false, connection = "Disconnected"} end
+			if not player then room.slots[i] = {type = "empty", name = "", faction = "Terra Federation", team = if i <= 4 then 1 else 2, color = WaitingRoom.defaultColorForSlot(i), ready = false, connection = "Disconnected"} end
 		end
 	end
 	end
@@ -4226,16 +4933,22 @@ local function publishRoom(query: string?, emptyOnly: boolean?)
 	if ServerRole.assertLobby(serverRole) and not roomManager then
 		roomError = roomServiceError()
 	end
+	local recordsCopy: {[string]: {wins: number, losses: number}} = {}
+	for uid, rec in playerRecords do
+		recordsCopy[tostring(uid)] = {wins = rec.wins or 0, losses = rec.losses or 0}
+	end
 	RoomUpdate:FireAllClients({
 		id = room.id,
 		name = room.name,
 		map = room.map,
+		speed = room.speed or "Fastest",
 		started = room.started,
 		hostUserId = room.hostUserId,
 		mode = room.mode,
 		slots = slots,
 		waitingRoom = room.waitingRoom,
 		rooms = roomList,
+		records = recordsCopy,
 		error = roomError,
 	})
 end
@@ -4360,25 +5073,31 @@ local function moveEntityPart(part: BasePart, nextPosition: Vector3, faceDirecti
 	part.CFrame = CFrame.new(nextPosition) * part.CFrame.Rotation
 end
 
-local function createEntity(owner: Player?, ai: boolean, factionName: string, kind: string, position: Vector3, isBuilding: boolean?, team: number?)
+local function createEntity(owner: Player?, ai: boolean, factionName: string, kind: string, position: Vector3, isBuilding: boolean?, team: number?, slotColorKey: string?, explicitOwnerId: number?)
 	local faction = Factions[factionName]
 	if not faction then faction = Factions["Terra Federation"] end
 	local unitSpec = TerraUnits.getByName(kind)
 	if kind == "Worker" then unitSpec = TerraUnits.get("terra-worker") end
-	local spec = isBuilding and {health = 500} or (unitSpec and {
+	local spec = isBuilding and {health = kind == "Supply Depot" and 280 or 500} or (unitSpec and {
 		health = unitSpec.Health,
 		supply = unitSpec.SupplyCost,
 		speed = unitSpec.MoveSpeed,
 		damage = unitSpec.Attack,
 	} or (kind == "Worker" and faction.workers or faction.units[kind]))
 	if not spec then spec = faction.workers end
-	local size = if isBuilding then Vector3.new(10, 5, 10) else (unitSpec and unitSpec.UnitType == "Aircraft" and Vector3.new(5, 2.5, 5) or Vector3.new(3.2, 4.5, 3.2))
-	local part = makePart(matchFolder, kind, size, position, faction.color)
+	local size = if isBuilding
+		then (kind == "Supply Depot" and Vector3.new(8, 4, 8) or Vector3.new(10, 5, 10))
+		else (unitSpec and unitSpec.UnitType == "Aircraft" and Vector3.new(5, 2.5, 5) or Vector3.new(3.2, 4.5, 3.2))
+	local ownerId = if owner then owner.UserId else (tonumber(explicitOwnerId) or -1)
+	local colorKey = if type(slotColorKey) == "string" and WaitingRoom.isValidColor(slotColorKey) then slotColorKey else nil
+	local customColor = if colorKey then WaitingRoom.getColor3(colorKey) else nil
+	local part = makePart(matchFolder, kind, size, position, customColor or faction.color)
 	part:SetAttribute("Faction", factionName)
 	part:SetAttribute("Kind", kind)
-	part:SetAttribute("UnitId", unitSpec and unitSpec.UnitId or (kind == "Command Center" and "terra-command-center" or (kind == "Barracks" and "terra-barracks" or nil)))
-	part:SetAttribute("Owner", if owner then owner.UserId else -1)
+	part:SetAttribute("UnitId", unitSpec and unitSpec.UnitId or (kind == "Command Center" and "terra-command-center" or (kind == "Barracks" and "terra-barracks" or (kind == "Supply Depot" and "terra-supply-depot" or nil))))
+	part:SetAttribute("Owner", ownerId)
 	part:SetAttribute("AI", ai)
+	part:SetAttribute("SlotColor", colorKey or "blue")
 	part:SetAttribute("Health", spec.health)
 	part:SetAttribute("MaxHealth", spec.health)
 	part:SetAttribute("Building", isBuilding or false)
@@ -4386,13 +5105,15 @@ local function createEntity(owner: Player?, ai: boolean, factionName: string, ki
 	part:SetAttribute("Team", team or 1)
 	part:SetAttribute("CommandState", "stop")
 
-	EntityVisuals.decorateEntity(part, kind, team, ai, faction.color)
-	EntityVisuals.attachHealthBar(part, isBuilding == true, team, ai, faction.color)
+	EntityVisuals.decorateEntity(part, kind, team, ai, faction.color, customColor)
+	EntityVisuals.attachHealthBar(part, isBuilding == true, team, ai, faction.color, customColor)
 
 	entities[part] = {
 		owner = owner,
+		ownerId = ownerId,
 		ai = ai,
 		faction = factionName,
+		colorKey = colorKey,
 		kind = kind,
 		unitId = unitSpec and unitSpec.UnitId or nil,
 		movementType = unitSpec and unitSpec.UnitType or "Ground",
@@ -4417,13 +5138,13 @@ local function createEntity(owner: Player?, ai: boolean, factionName: string, ki
 	return part
 end
 
-local function playerTeam(player: Player): (number, string)
+local function playerTeam(player: Player): (number, string, string?)
 	for _, slot in room.slots do
 		if slot.type == "human" and slot.userId == player.UserId then
-			return slot.team, slot.faction
+			return slot.team, slot.faction, slot.color
 		end
 	end
-	return 1, "Vanguard"
+	return 1, "Terra Federation", "blue"
 end
 
 playerSupply = function(player: Player): number
@@ -4502,7 +5223,7 @@ local function canPlaceBuilding(mapId: string, position: Vector3, size: Vector3)
 		return false, "Overlapping resource node"
 	end
 	for part, data in entities do
-		if part.Parent and data.owner then
+		if part.Parent and (data.owner or data.ai) then
 			local occupiedSize = Vector3.new(12, 5, 12)
 			if (part.Position - position).Magnitude <= occupiedSize.Magnitude * 0.5 + size.Magnitude * 0.5 then
 				return false, "Overlapping existing building or unit"
@@ -4515,6 +5236,11 @@ end
 local function buildWorld(mapId: string)
 	if matchFolder then matchFolder:Destroy() end
 	table.clear(entities)
+	table.clear(gatherTrips)
+	table.clear(constructionJobs)
+	table.clear(productionJobs)
+	table.clear(barracksQueues)
+	aiDecisionAccumulator = 0
 	matchId = "match-" .. tostring(HttpService:GenerateGUID(false):gsub("-", ""):sub(1, 16))
 	matchTerminalReason = nil
 	matchFolder = Instance.new("Folder")
@@ -4526,31 +5252,42 @@ local function buildWorld(mapId: string)
 
 	activeTeams[1] = false
 	activeTeams[2] = false
+	local activeOrder = 0
 	for i, slot in room.slots do
-		if slot.type ~= "empty" then
+		if slot.type == "human" or slot.type == "ai" then
+			activeOrder += 1
 			activeTeams[slot.team] = true
-			local slotIndex = 1
 			local teamCount = 0
 			for previousIndex = 1, i do
 				local previous = room.slots[previousIndex]
-				if previous and previous.type ~= "empty" and previous.team == slot.team then
+				if previous and (previous.type == "human" or previous.type == "ai") and previous.team == slot.team then
 					teamCount += 1
 				end
 			end
-			slotIndex = teamCount
 			local startLocation = nil
-			for _, location in mapModule.StartLocations do
-				if location.Team == slot.team and location.Slot == slotIndex then
-					startLocation = location
-					break
+			if not MatchOutcomes.isFFA(room.mode) then
+				for _, location in mapModule.StartLocations do
+					if location.Team == slot.team and location.Slot == teamCount then
+						startLocation = location
+						break
+					end
 				end
+			end
+			if not startLocation and mapModule.StartLocations then
+				startLocation = mapModule.StartLocations[activeOrder]
 			end
 			local position = startLocation and startLocation.Position or table.freeze({X = slot.team == 1 and -70 or 70, Y = 4, Z = slot.team == 1 and -70 or 70})
 			local x = position.X
 			local z = position.Z
-			local owner = if slot.type == "human" then Players:GetPlayerByUserId(slot.userId) else nil
-			createEntity(owner, slot.type == "ai", slot.faction, "Worker", Vector3.new(x, 4, z), false, slot.team)
-			createEntity(owner, slot.type == "ai", slot.faction, "Command Center", Vector3.new(x + 7, 3, z), true, slot.team)
+			local isAiSlot = slot.type == "ai"
+			local owner = if not isAiSlot then Players:GetPlayerByUserId(slot.userId) else nil
+			local ownerId = if owner then owner.UserId else (tonumber(slot.userId) or -i)
+			local slotColor = slot.color or WaitingRoom.defaultColorForSlot(i)
+			playerResources[ownerId] = {minerals = 500, gas = 150, reservedSupply = 0}
+			createEntity(owner, isAiSlot, slot.faction, "Command Center", Vector3.new(x + 7, 3, z), true, slot.team, slotColor, ownerId)
+			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, 4, z - 4), false, slot.team, slotColor, ownerId)
+			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, 4, z), false, slot.team, slotColor, ownerId)
+			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, 4, z + 4), false, slot.team, slotColor, ownerId)
 		end
 	end
 
@@ -4616,6 +5353,7 @@ RoomAction.OnServerEvent:Connect(function(player, action)
 		roomSequence += 1
 		room = makeRoom(result.room.id, result.room.name)
 		room.map = result.room.map
+		room.speed = result.room.speed or "Fastest"
 		room.mode = result.room.waitingRoom and result.room.waitingRoom.mode or "4:4"
 		room.hostUserId = result.room.hostUserId
 		room.waitingRoom = result.room.waitingRoom
@@ -4634,6 +5372,7 @@ RoomAction.OnServerEvent:Connect(function(player, action)
 		releaseCurrentPlayers()
 		room = makeRoom(result.room.id, result.room.name)
 		room.map = result.room.map
+		room.speed = result.room.speed or "Fastest"
 		room.mode = result.room.waitingRoom and result.room.waitingRoom.mode or "4:4"
 		room.hostUserId = result.room.hostUserId
 		room.waitingRoom = result.room.waitingRoom
@@ -4661,7 +5400,7 @@ RoomAction.OnServerEvent:Connect(function(player, action)
 			return
 		end
 		RoomUpdate:FireAllClients({type = "MatchStarting", roomId = result.room.id, waitingRoom = result.room.waitingRoom})
-		if RunService:IsStudio() and roomManager and roomManager.studioLocalMode == true then
+		if RunService:IsStudio() and ServerRole.assertLobby(serverRole) then
 			room.map = result.room.map or room.map
 			room.mode = result.room.waitingRoom and result.room.waitingRoom.mode or room.mode
 			room.hostUserId = result.room.hostUserId
@@ -4674,6 +5413,35 @@ RoomAction.OnServerEvent:Connect(function(player, action)
 			buildWorld(room.map)
 			return
 		end
+	elseif action.type == "SetSlotState" then
+		if not roomManager then
+			sendRoomError(player, "SetSlotState", roomServiceError())
+			return
+		end
+		local result = roomManager:setSlotState(player, action.id or room.id, action.slotIndex, action.state)
+		if not result.ok then sendRoomError(player, "SetSlotState", result.error or Localization.t("error.unknownServer")); return end
+		local stateLabel = if action.state == "ai" then Localization.t("waiting.slotComputer")
+			elseif action.state == "closed" then Localization.t("waiting.slotClosed")
+			else Localization.t("waiting.slotOpen")
+		ChannelChat:FireAllClients({
+			type = "System",
+			text = Localization.t("waiting.slotChangedNotice", {slot = tostring(action.slotIndex), state = stateLabel}),
+			color = "#A5B8D9",
+		})
+	elseif action.type == "SetSlotRace" then
+		if not roomManager then
+			sendRoomError(player, "SetSlotRace", roomServiceError())
+			return
+		end
+		local result = roomManager:setSlotRace(player, action.id or room.id, action.slotIndex, action.race)
+		if not result.ok then sendRoomError(player, "SetSlotRace", result.error or Localization.t("error.unknownServer")); return end
+	elseif action.type == "SetSlotColor" then
+		if not roomManager then
+			sendRoomError(player, "SetSlotColor", roomServiceError())
+			return
+		end
+		local result = roomManager:setSlotColor(player, action.id or room.id, action.slotIndex, action.color)
+		if not result.ok then sendRoomError(player, "SetSlotColor", result.error or Localization.t("error.unknownServer")); return end
 	elseif action.type == "SetTeam" then
 		if not roomManager then
 			sendRoomError(player, "SetTeam", roomServiceError())
@@ -5043,7 +5811,7 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 			MatchUpdate:FireClient(player, {type = "Rejected", reason = "No owned Command Center"})
 			return
 		end
-		local team, slotFaction = playerTeam(player)
+		local team, slotFaction, slotColor = playerTeam(player)
 		local resources = playerResources[player.UserId]
 		if producer:GetAttribute("Kind") == "Barracks" or entities[producer].kind == "Barracks" then
 			local unitSpec = TerraUnits.get(unitId)
@@ -5077,8 +5845,11 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 				duration = unitSpec.ProductionTime,
 				producer = producer,
 				player = player,
+				ownerId = player.UserId,
+				ai = false,
 				team = team,
 				faction = slotFaction,
+				colorKey = slotColor,
 				unitId = unitSpec.UnitId,
 				unitName = unitSpec.UnitName,
 				cost = unitSpec.MineralCost,
@@ -5124,8 +5895,11 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 				duration = workerSpec.BuildTime,
 				producer = producer,
 				player = player,
+				ownerId = player.UserId,
+				ai = false,
 				team = team,
 				faction = slotFaction,
+				colorKey = slotColor,
 				unitId = workerSpec.UnitId,
 				unitName = workerSpec.UnitName,
 				cost = workerSpec.Cost,
@@ -5174,7 +5948,7 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 		MatchUpdate:FireClient(player, {type = "ProductionCancelled", unit = job.unitId, queueId = job.queueId})
 	elseif action.type == "Build" then
 		if typeof(action.position) ~= "Vector3" then return end
-		local team, slotFaction = playerTeam(player)
+		local team, slotFaction, slotColor = playerTeam(player)
 		local buildingId = typeof(action.building) == "string" and action.building or "terra-command-center"
 		local buildingSpec = TerraEconomy.getBuilding(buildingId)
 		if not buildingSpec then
@@ -5217,12 +5991,15 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 		site:SetAttribute("Team", team)
 		site:SetAttribute("Health", 100)
 		site:SetAttribute("MaxHealth", 100)
-		EntityVisuals.decorateEntity(site, "ConstructionSite", team, false)
-		EntityVisuals.attachHealthBar(site, true, team, false)
+		local customSiteColor = slotColor and WaitingRoom.getColor3(slotColor) or nil
+		EntityVisuals.decorateEntity(site, "ConstructionSite", team, false, nil, customSiteColor)
+		EntityVisuals.attachHealthBar(site, true, team, false, nil, customSiteColor)
 		entities[site] = {
 			owner = player,
+			ownerId = player.UserId,
 			ai = false,
 			faction = slotFaction,
+			colorKey = slotColor,
 			kind = "ConstructionSite",
 			health = 100,
 			maxHealth = 100,
@@ -5235,8 +6012,11 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 			site = site,
 			worker = worker,
 			player = player,
+			ownerId = player.UserId,
+			ai = false,
 			team = team,
 			faction = slotFaction,
+			colorKey = slotColor,
 			buildingId = buildingSpec.BuildingId,
 			buildingName = buildingSpec.Name,
 			cost = buildingSpec.Cost,
@@ -5313,22 +6093,48 @@ local function removeEntity(part: BasePart, reason: string)
 	})
 end
 
+local function isHostileEntities(dataA: any, dataB: any): boolean
+	if not dataA or not dataB then return false end
+	if MatchOutcomes.isFFA(room.mode) then
+		return dataA.ownerId ~= nil and dataB.ownerId ~= nil and dataA.ownerId ~= dataB.ownerId
+	end
+	return dataA.team ~= dataB.team
+end
+
+local function recordMatchOutcome(userId: number, won: boolean)
+	if typeof(userId) ~= "number" or userId <= 0 then return end
+	local rec = playerRecords[userId]
+	if not rec then
+		rec = {wins = 0, losses = 0}
+		playerRecords[userId] = rec
+	end
+	if won then
+		rec.wins += 1
+	else
+		rec.losses += 1
+	end
+end
+
 local function endMatch(winnerTeam: number?, reason: string)
 	if matchEnded or not room.started then return end
 	matchEnded = true
 	room.started = false
+	studioLocalBattleActive = false
 	matchTerminalReason = reason
 	local elapsed = MatchOutcomes.elapsed(matchStartTime, os.clock())
 	for _, player in Players:GetPlayers() do
 		local playerTeamNumber, _ = playerTeam(player)
+		local won = winnerTeam == playerTeamNumber
+		recordMatchOutcome(player.UserId, won)
 		MatchUpdate:FireClient(player, {
 			type = "MatchEnd",
-			outcome = if winnerTeam == playerTeamNumber then "Victory" else "Loss",
+			outcome = if won then "Victory" else "Loss",
 			winnerTeam = winnerTeam,
 			reason = reason,
 			elapsed = elapsed,
 		})
 	end
+	publishRoom()
 end
 
 local function evaluateMatchOutcome()
@@ -5336,32 +6142,33 @@ local function evaluateMatchOutcome()
 	if MatchOutcomes.isFFA(room.mode) then
 		local activePlayers = {}
 		for index, slot in room.slots do
-			if slot.type == "human" then
+			if slot.type == "human" and slot.userId then
 				activePlayers[slot.userId] = not surrenderedPlayers[slot.userId]
 			elseif slot.type == "ai" then
-				activePlayers[-index] = true
+				local aiId = tonumber(slot.userId) or -index
+				activePlayers[aiId] = true
 			end
 		end
 		for userId, active in activePlayers do
 			if active then
-				local hasEntity = false
-				for _, data in entities do
-					if userId > 0 then
-						if data.owner and data.owner.UserId == userId then hasEntity = true; break end
-					elseif data.ai and data.owner == nil then
-						hasEntity = true
+				local hasBaseOrUnit = false
+				for part, data in entities do
+					if part.Parent and data.ownerId == userId then
+						hasBaseOrUnit = true
 						break
 					end
 				end
-				if not hasEntity then activePlayers[userId] = false end
+				if not hasBaseOrUnit then activePlayers[userId] = false end
 			end
 		end
 		local winnerUserId = MatchOutcomes.ffaWinner(surrenderedPlayers, activePlayers)
 		if winnerUserId then
 			for _, player in Players:GetPlayers() do
+				local won = player.UserId == winnerUserId
+				recordMatchOutcome(player.UserId, won)
 				MatchUpdate:FireClient(player, {
 					type = "MatchEnd",
-					outcome = if player.UserId == winnerUserId then "Victory" else "Loss",
+					outcome = if won then "Victory" else "Loss",
 					winnerPlayer = winnerUserId,
 					reason = MatchOutcomes.END_STATES.TeamDefeat,
 					elapsed = MatchOutcomes.elapsed(matchStartTime, os.clock()),
@@ -5369,13 +6176,15 @@ local function evaluateMatchOutcome()
 			end
 			matchEnded = true
 			room.started = false
+			studioLocalBattleActive = false
 			matchTerminalReason = MatchOutcomes.END_STATES.TeamDefeat
+			publishRoom()
 		end
 	else
 		local teamCounts = {[1] = 0, [2] = 0}
 		local objectiveCounts = {[1] = 0, [2] = 0}
-		for _, data in entities do
-			if data.team == 1 or data.team == 2 then
+		for part, data in entities do
+			if part.Parent and (data.team == 1 or data.team == 2) then
 				teamCounts[data.team] += 1
 				if data.kind == "Command Center" then objectiveCounts[data.team] += 1 end
 			end
@@ -5389,22 +6198,219 @@ local function evaluateMatchOutcome()
 	end
 end
 
+local function buildAiContext()
+	return {
+		entities = entities,
+		mapId = room.map,
+		isFfa = MatchOutcomes.isFFA(room.mode),
+		matchFolder = matchFolder,
+		mapRegistry = MapRegistry,
+		clampMapPosition = clampMapPosition,
+		canPlaceBuilding = canPlaceBuilding,
+		getResources = function(ownerId: number)
+			return playerResources[ownerId]
+		end,
+		isWorkerBusy = function(worker: BasePart): boolean
+			if gatherTrips[worker] ~= nil then return true end
+			for _, job in constructionJobs do
+				if job.worker == worker then return true end
+			end
+			return false
+		end,
+		isWorkerConstructing = function(worker: BasePart): boolean
+			for _, job in constructionJobs do
+				if job.worker == worker then return true end
+			end
+			return false
+		end,
+		hasActiveConstruction = function(ownerId: number, buildingId: string): boolean
+			for _, job in constructionJobs do
+				if job.ownerId == ownerId and job.buildingId == buildingId then
+					return true
+				end
+			end
+			return false
+		end,
+		startAiGather = function(ownerId: number, team: number, worker: BasePart, resourceNode: BasePart, base: BasePart)
+			local stock = tonumber(resourceNode:GetAttribute("Stock")) or 0
+			if stock < TerraEconomy.GatherPayout then return end
+			resourceNode:SetAttribute("Stock", stock - TerraEconomy.GatherPayout)
+			local tripToken = "ai-" .. tostring(ownerId) .. "-" .. tostring(os.clock()) .. "-" .. tostring(random:NextInteger(1, 1000000))
+			moveEntityPart(worker, Vector3.new(resourceNode.Position.X, resourceNode.Position.Y + 3, resourceNode.Position.Z), resourceNode.Position - worker.Position)
+			gatherTrips[worker] = {ownerId = ownerId, base = base, node = resourceNode, token = tripToken, phase = "return", reserved = true}
+			worker:SetAttribute("Gathering", true)
+			task.delay(2.2, function()
+				local trip = gatherTrips[worker]
+				if trip and trip.token == tripToken and worker.Parent and room.started and not matchEnded then
+					local returnBase = trip.base
+					if not returnBase or not returnBase.Parent or entities[returnBase] == nil or entities[returnBase].ownerId ~= ownerId then
+						cancelGather(worker, true)
+						return
+					end
+					if completedGatherTokens[tripToken] then
+						cancelGather(worker, false)
+						return
+					end
+					completedGatherTokens[tripToken] = true
+					moveEntityPart(worker, returnBase.Position + Vector3.new(0, 3, 0), returnBase.Position - worker.Position)
+					gatherTrips[worker] = nil
+					worker:SetAttribute("Gathering", false)
+					local res = playerResources[ownerId]
+					if res then
+						res.minerals += TerraEconomy.GatherPayout
+					end
+				else
+					cancelGather(worker, true)
+				end
+			end)
+		end,
+		startAiConstruction = function(ownerId: number, team: number, faction: string, colorKey: string, worker: BasePart, buildingSpec: any, position: Vector3)
+			local res = playerResources[ownerId]
+			if not res or not TerraEconomy.canAfford(res.minerals, buildingSpec.Cost) then return end
+			if gatherTrips[worker] then cancelGather(worker, true) end
+			res.minerals -= buildingSpec.Cost
+			moveEntityPart(worker, position + Vector3.new(buildingSpec.Size.X * 0.5 + 2, 1, 0), position - worker.Position)
+			constructionSequence += 1
+			local constructionId = "construction-" .. tostring(constructionSequence)
+			local size = Vector3.new(buildingSpec.Size.X, buildingSpec.Size.Y, buildingSpec.Size.Z)
+			local site = makePart(matchFolder, "ConstructionSite", size, position, Color3.fromRGB(120, 126, 132))
+			site:SetAttribute("Building", true)
+			site:SetAttribute("Owner", ownerId)
+			site:SetAttribute("AI", true)
+			site:SetAttribute("Kind", "ConstructionSite")
+			site:SetAttribute("ConstructionId", constructionId)
+			site:SetAttribute("Team", team)
+			site:SetAttribute("Health", 100)
+			site:SetAttribute("MaxHealth", 100)
+			local customSiteColor = WaitingRoom.getColor3(colorKey)
+			EntityVisuals.decorateEntity(site, "ConstructionSite", team, true, nil, customSiteColor)
+			EntityVisuals.attachHealthBar(site, true, team, true, nil, customSiteColor)
+			entities[site] = {
+				owner = nil,
+				ownerId = ownerId,
+				ai = true,
+				faction = faction,
+				colorKey = colorKey,
+				kind = "ConstructionSite",
+				health = 100,
+				maxHealth = 100,
+				supply = 0,
+				team = team,
+			}
+			constructionJobs[constructionId] = {
+				elapsed = 0,
+				duration = buildingSpec.BuildTime,
+				site = site,
+				worker = worker,
+				player = nil,
+				ownerId = ownerId,
+				ai = true,
+				team = team,
+				faction = faction,
+				colorKey = colorKey,
+				buildingId = buildingSpec.BuildingId,
+				buildingName = buildingSpec.Name,
+				cost = buildingSpec.Cost,
+				position = position,
+			}
+		end,
+		startAiProduction = function(ownerId: number, team: number, faction: string, colorKey: string, producer: BasePart, unitId: string)
+			local res = playerResources[ownerId]
+			if not res then return end
+			local isBarracks = producer:GetAttribute("Kind") == "Barracks" or (entities[producer] and entities[producer].kind == "Barracks")
+			if isBarracks then
+				local unitSpec = TerraUnits.get(unitId)
+				if not unitSpec or not TerraEconomy.canAfford(res.minerals, unitSpec.MineralCost) then return end
+				local queue = barracksQueues[producer]
+				if not queue then
+					queue = {}
+					barracksQueues[producer] = queue
+				end
+				if #queue >= TerraUnits.MAX_QUEUE_SIZE then return end
+				res.minerals -= unitSpec.MineralCost
+				res.reservedSupply = (res.reservedSupply or 0) + unitSpec.SupplyCost
+				productionSequence += 1
+				local productionId = "production-" .. tostring(productionSequence)
+				local job = {
+					elapsed = 0,
+					duration = unitSpec.ProductionTime,
+					producer = producer,
+					player = nil,
+					ownerId = ownerId,
+					ai = true,
+					team = team,
+					faction = faction,
+					colorKey = colorKey,
+					unitId = unitSpec.UnitId,
+					unitName = unitSpec.UnitName,
+					cost = unitSpec.MineralCost,
+					supply = unitSpec.SupplyCost,
+					queue = true,
+					queueId = productionId,
+					active = false,
+				}
+				productionJobs[productionId] = job
+				table.insert(queue, job)
+				if #queue == 1 then
+					job.active = true
+					producer:SetAttribute("ProductionActive", true)
+				end
+				producer:SetAttribute("ProductionQueueSize", #queue)
+			else
+				local workerSpec = TerraEconomy.getWorker(unitId)
+				if not workerSpec or producer:GetAttribute("ProductionActive") == true then return end
+				if not TerraEconomy.canAfford(res.minerals, workerSpec.Cost) then return end
+				res.minerals -= workerSpec.Cost
+				res.reservedSupply = (res.reservedSupply or 0) + workerSpec.Supply
+				producer:SetAttribute("ProductionActive", true)
+				productionSequence += 1
+				local productionId = "production-" .. tostring(productionSequence)
+				productionJobs[productionId] = {
+					elapsed = 0,
+					duration = workerSpec.BuildTime,
+					producer = producer,
+					player = nil,
+					ownerId = ownerId,
+					ai = true,
+					team = team,
+					faction = faction,
+					colorKey = colorKey,
+					unitId = workerSpec.UnitId,
+					unitName = workerSpec.UnitName,
+					cost = workerSpec.Cost,
+					supply = workerSpec.Supply,
+					queue = false,
+					queueId = productionId,
+					active = true,
+				}
+			end
+		end,
+	}
+end
+
 RunService.Heartbeat:Connect(function(delta)
+	-- Do zero match simulation or 5Hz snapshot broadcasts while idle in lobby or after match ends
+	if not room.started or matchEnded then
+		return
+	end
 	unitUpdateAccumulator += delta
 	constructionUpdateAccumulator += delta
 	for constructionId, job in constructionJobs do
+		local jobOwnerId = job.ownerId or (job.player and job.player.UserId)
 		if not job.site or not job.site.Parent or not job.worker or not job.worker.Parent
 			or entities[job.worker] == nil or (job.worker.Position - job.position).Magnitude > 30 then
 			if job.site and job.site.Parent then
 				job.site:Destroy()
 				entities[job.site] = nil
 			end
-			local resources = playerResources[job.player.UserId]
+			local resources = jobOwnerId and playerResources[jobOwnerId] or nil
 			if resources then
 				resources.minerals += job.cost
-				publishStats(job.player)
+				if job.player then publishStats(job.player) end
 			end
-			MatchUpdate:FireClient(job.player, {type = "ConstructionCancelled", building = job.buildingId})
+			if job.player then
+				MatchUpdate:FireClient(job.player, {type = "ConstructionCancelled", building = job.buildingId})
+			end
 			constructionJobs[constructionId] = nil
 		else
 			job.elapsed += delta
@@ -5412,25 +6418,30 @@ RunService.Heartbeat:Connect(function(delta)
 			if job.elapsed >= job.duration then
 				job.site:Destroy()
 				entities[job.site] = nil
-				createEntity(job.player, false, job.faction, job.buildingName, job.position, true, job.team)
-				MatchUpdate:FireClient(job.player, {
-					type = "ConstructionCompleted",
-					building = job.buildingId,
-				})
+				createEntity(job.player, job.ai == true, job.faction, job.buildingName, job.position, true, job.team, job.colorKey, jobOwnerId)
+				if job.player then
+					MatchUpdate:FireClient(job.player, {
+						type = "ConstructionCompleted",
+						building = job.buildingId,
+					})
+				end
 				constructionJobs[constructionId] = nil
 			end
 		end
 	end
 
 	for productionId, job in productionJobs do
+		local jobOwnerId = job.ownerId or (job.player and job.player.UserId)
 		if not job.producer or not job.producer.Parent or entities[job.producer] == nil then
-			local resources = playerResources[job.player.UserId]
+			local resources = jobOwnerId and playerResources[jobOwnerId] or nil
 			if resources then
 				resources.minerals += job.cost
 				resources.reservedSupply = math.max(0, (resources.reservedSupply or 0) - (job.supply or 0))
-				publishStats(job.player)
+				if job.player then publishStats(job.player) end
 			end
-			MatchUpdate:FireClient(job.player, {type = "ProductionCancelled", unit = job.unitId})
+			if job.player then
+				MatchUpdate:FireClient(job.player, {type = "ProductionCancelled", unit = job.unitId})
+			end
 			productionJobs[productionId] = nil
 			if job.queue then
 				local queue = barracksQueues[job.producer]
@@ -5455,13 +6466,15 @@ RunService.Heartbeat:Connect(function(delta)
 				job.producer:SetAttribute("ProductionActive", false)
 				job.producer:SetAttribute("ProductionProgress", 1)
 				local spawnPosition = job.producer.Position + Vector3.new(10, 3, 0)
-				createEntity(job.player, false, job.faction, job.unitName or "Worker", spawnPosition, false, job.team)
-				local resources = playerResources[job.player.UserId]
+				createEntity(job.player, job.ai == true, job.faction, job.unitName or "Worker", spawnPosition, false, job.team, job.colorKey, jobOwnerId)
+				local resources = jobOwnerId and playerResources[jobOwnerId] or nil
 				if resources then
 					resources.reservedSupply = math.max(0, (resources.reservedSupply or 0) - (job.supply or 0))
 				end
-				publishStats(job.player)
-				MatchUpdate:FireClient(job.player, {type = "Produced", unit = job.unitId})
+				if job.player then
+					publishStats(job.player)
+					MatchUpdate:FireClient(job.player, {type = "Produced", unit = job.unitId})
+				end
 				productionJobs[productionId] = nil
 				if job.queue then
 					local queue = barracksQueues[job.producer]
@@ -5483,8 +6496,21 @@ RunService.Heartbeat:Connect(function(delta)
 		end
 	end
 
+	-- Throttled server-authoritative AI Commander tick (~1.2s, zero frame-rate impact)
+	aiDecisionAccumulator += delta
+	if aiDecisionAccumulator >= AICommander.DECISION_INTERVAL then
+		aiDecisionAccumulator = 0
+		local aiCtx = buildAiContext()
+		for slotIndex, slot in room.slots do
+			if slot.type == "ai" then
+				local aiOwnerId = tonumber(slot.userId) or -slotIndex
+				AICommander.step(aiCtx, aiOwnerId, slot)
+			end
+		end
+	end
+
 	for part, data in entities do
-		if part.Parent and data.owner and part:GetAttribute("Building") == false then
+		if part.Parent and (data.owner or data.ai) and part:GetAttribute("Building") == false then
 			data.repathCooldown = math.max(0, (data.repathCooldown or 0) - delta)
 			local unitSpec = data.unitId and TerraUnits.get(data.unitId) or nil
 			local moveSpeed = unitSpec and unitSpec.MoveSpeed or 12
@@ -5496,7 +6522,7 @@ RunService.Heartbeat:Connect(function(delta)
 					local nearest = nil
 					local nearestDistance = math.huge
 					for enemy, enemyData in entities do
-						if enemy.Parent and enemyData.team ~= data.team then
+						if enemy.Parent and isHostileEntities(data, enemyData) then
 							local distance = (enemy.Position - part.Position).Magnitude
 							if distance < nearestDistance and distance <= 35 then
 								nearest = enemy
@@ -5567,9 +6593,9 @@ RunService.Heartbeat:Connect(function(delta)
 	end
 
 	for partA, dataA in entities do
-		if partA.Parent and dataA.owner and partA:GetAttribute("Building") == false then
+		if partA.Parent and (dataA.owner or dataA.ai) and partA:GetAttribute("Building") == false then
 			for partB, dataB in entities do
-				if partB ~= partA and partB.Parent and dataB.owner and partB:GetAttribute("Building") == false
+				if partB ~= partA and partB.Parent and (dataB.owner or dataB.ai) and partB:GetAttribute("Building") == false
 					and dataA.team == dataB.team then
 					local separation = partA.Position - partB.Position
 					separation = Vector3.new(separation.X, 0, separation.Z)
@@ -5592,11 +6618,13 @@ RunService.Heartbeat:Connect(function(delta)
 	if constructionUpdateAccumulator >= UNIT_UPDATE_INTERVAL then
 		constructionUpdateAccumulator = 0
 		for _, job in constructionJobs do
-			MatchUpdate:FireClient(job.player, {
-				type = "ConstructionProgress",
-				building = job.buildingId,
-				progress = math.clamp(job.elapsed / job.duration, 0, 1),
-			})
+			if job.player then
+				MatchUpdate:FireClient(job.player, {
+					type = "ConstructionProgress",
+					building = job.buildingId,
+					progress = math.clamp(job.elapsed / job.duration, 0, 1),
+				})
+			end
 		end
 	end
 
@@ -5611,7 +6639,7 @@ RunService.Heartbeat:Connect(function(delta)
 					local nearest = nil
 					local nearestDistance = math.huge
 					for enemy, enemyData in entities do
-						if enemy.Parent and enemyData.team ~= attackerData.team then
+						if enemy.Parent and isHostileEntities(attackerData, enemyData) then
 							local distance = (enemy.Position - attacker.Position).Magnitude
 							if distance < nearestDistance and distance <= 35 then
 								nearest = enemy
@@ -5627,7 +6655,7 @@ RunService.Heartbeat:Connect(function(delta)
 						local nearest = nil
 						local nearestDistance = math.huge
 						for enemy, enemyData in entities do
-							if enemy.Parent and enemyData.team ~= attackerData.team then
+							if enemy.Parent and isHostileEntities(attackerData, enemyData) then
 								local distance = (enemy.Position - attacker.Position).Magnitude
 								if distance < nearestDistance and distance <= 35 then
 									nearest = enemy
@@ -5643,7 +6671,7 @@ RunService.Heartbeat:Connect(function(delta)
 				local target = attackerData.target
 				if target and target.Parent then
 					local targetData = entities[target]
-					if targetData and targetData.team ~= attackerData.team
+					if targetData and isHostileEntities(attackerData, targetData)
 						and targetData.health > 0 then
 						local targetMovement = targetData.movementType or "Ground"
 						if Combat.canAttackMovement(attackerData.attackCapability, targetMovement)
@@ -5708,7 +6736,7 @@ RunService.Heartbeat:Connect(function(delta)
 						health = data.health,
 						maxHealth = data.maxHealth,
 						team = data.team,
-						ownerUserId = data.owner and data.owner.UserId or -1,
+						ownerUserId = data.ownerId or (data.owner and data.owner.UserId or -1),
 						building = part:GetAttribute("Building") == true,
 					}
 				end
@@ -5718,7 +6746,7 @@ RunService.Heartbeat:Connect(function(delta)
 				construction[constructionId] = {
 					building = job.buildingId,
 					progress = math.clamp(job.elapsed / job.duration, 0, 1),
-					ownerUserId = job.player.UserId,
+					ownerUserId = job.ownerId or (job.player and job.player.UserId or -1),
 				}
 			end
 			local production = {}
@@ -5727,7 +6755,7 @@ RunService.Heartbeat:Connect(function(delta)
 					unitId = job.unitId,
 					progress = math.clamp(job.elapsed / job.duration, 0, 1),
 					active = job.active,
-					ownerUserId = job.player.UserId,
+					ownerUserId = job.ownerId or (job.player and job.player.UserId or -1),
 				}
 			end
 			local resources = playerResources[player.UserId]
@@ -5784,6 +6812,12 @@ Players.PlayerAdded:Connect(function(player)
 			if not installed then
 				warn("Pinned map snapshot rejected: " .. tostring(installError))
 			end
+		end
+		if typeof(teleportData) == "table" and typeof(teleportData.waitingRoom) == "table" then
+			room.waitingRoom = teleportData.waitingRoom
+			room.mode = teleportData.waitingRoom.mode or room.mode
+			room.hostUserId = teleportData.waitingRoom.hostUserId
+			playerNameList()
 		end
 		buildWorld(mapId)
 	end
@@ -5926,7 +6960,7 @@ task.defer(publishRoom)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="28">
+      <Item class="ModuleScript" referent="30">
         <Properties>
           <string name="Name">MapAdminService</string>
           <string name="Source"><![CDATA[local HttpService = game:GetService("HttpService")
@@ -6374,7 +7408,7 @@ return table.freeze(MapAdminService)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="29">
+      <Item class="ModuleScript" referent="31">
         <Properties>
           <string name="Name">PasswordCrypto</string>
           <string name="Source"><![CDATA[-- Server-only pure-Luau cryptographic password hashing (RFC/FIPS SHA-256, HMAC-SHA256, PBKDF2-HMAC-SHA256)
@@ -6618,7 +7652,7 @@ return table.freeze(PasswordCrypto)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="30">
+      <Item class="ModuleScript" referent="32">
         <Properties>
           <string name="Name">RoomManager</string>
           <string name="Source"><![CDATA[local HttpService = game:GetService("HttpService")
@@ -6690,6 +7724,7 @@ local function copySafeRecord(record)
 		reserved = record.reserved,
 		map = record.map,
 		mode = record.mode,
+		speed = record.speed or "Fastest",
 		status = record.status,
 		waitingRoom = record.waitingRoom,
 		mapVersion = record.mapVersion,
@@ -6792,40 +7827,31 @@ local function fillStudioAiSlots(waitingRoomState: any)
 	if typeof(waitingRoomState) ~= "table" or typeof(waitingRoomState.slots) ~= "table" then
 		return
 	end
-	local modeMinimums = {
-		["1:1"] = 2,
-		["2:2"] = 4,
-		["3:3"] = 6,
-		["4:4"] = 8,
-		FFA = 2,
-	}
-	local targetCount = modeMinimums[tostring(waitingRoomState.mode or "4:4")] or 2
 	local isFfa = waitingRoomState.mode == "FFA"
-	local teamCap = math.floor(targetCount / 2)
 	local occupied = WaitingRoom.occupiedCount(waitingRoomState)
-	local aiIndex = 1
-	for _, slot in waitingRoomState.slots do
-		if occupied >= targetCount then
-			break
+	if occupied >= 2 then
+		if isFfa then
+			return
 		end
-		if slot.state == "empty" then
-			local assignedTeam = 2
-			if isFfa then
-				assignedTeam = math.clamp(occupied + 1, 1, 8)
-			else
-				local t1 = WaitingRoom.teamCount(waitingRoomState, 1)
-				local t2 = WaitingRoom.teamCount(waitingRoomState, 2)
-				assignedTeam = if t2 < teamCap then 2 elseif t1 < teamCap then 1 else 2
-			end
-			slot.state = "ai"
-			slot.userId = -aiIndex
-			slot.name = Localization.t("waiting.aiCommander") .. " " .. tostring(aiIndex)
-			slot.connection = "Connected"
-			slot.race = "Terra Federation"
-			slot.team = assignedTeam
-			slot.ready = true
-			aiIndex += 1
-			occupied += 1
+		if WaitingRoom.teamCount(waitingRoomState, 1) >= 1 and WaitingRoom.teamCount(waitingRoomState, 2) >= 1 then
+			return
+		end
+	end
+	-- Add one opposing AI commander only when the host has not manually populated an opponent yet
+	local maxSlots = WaitingRoom.modeMaxSlots(waitingRoomState.mode)
+	local neededTeam = if isFfa then nil elseif WaitingRoom.teamCount(waitingRoomState, 2) == 0 then 2 else 1
+	for idx = 1, maxSlots do
+		local slot = waitingRoomState.slots[idx]
+		if slot and slot.state == "empty" and (neededTeam == nil or slot.team == neededTeam) then
+			WaitingRoom.setSlotState(waitingRoomState, idx, "ai", Localization.t("waiting.aiCommander"))
+			return
+		end
+	end
+	for idx = 1, maxSlots do
+		local slot = waitingRoomState.slots[idx]
+		if slot and slot.state == "closed" and (neededTeam == nil or slot.team == neededTeam) then
+			WaitingRoom.setSlotState(waitingRoomState, idx, "ai", Localization.t("waiting.aiCommander"))
+			return
 		end
 	end
 end
@@ -7031,6 +8057,7 @@ function RoomManager:create(player, args, options)
 	if not mapSnapshot then return {ok = false, error = Localization.localizeServerReason(snapshotError)} end
 	maxPlayers = math.min(maxPlayers, mapModule.MaxPlayers)
 	local mode = args.mode == "Skirmish" and "Skirmish" or "Standard"
+	local speed = if args.speed == "Normal" or args.speed == "Fast" or args.speed == "Fastest" then args.speed else "Fastest"
 
 	local placeId = game.PlaceId
 	local okReserve, code, key = pcall(function()
@@ -7078,7 +8105,12 @@ function RoomManager:create(player, args, options)
 	if waitingMode == "FFA" and maxPlayers < 2 then
 		return {ok = false, error = Localization.t("error.ffaMinimum")}
 	end
-	local waitingRoom = WaitingRoom.create(roomId, player.UserId, player.DisplayName, map, waitingMode)
+	local waitingRoom = WaitingRoom.create(roomId, player.UserId, player.DisplayName, map, waitingMode, {
+		roomName = name,
+		gameType = mode,
+		gameSpeed = speed,
+		hasPassword = hasPassword,
+	})
 	-- Server-only MemoryStore record: stores salted PBKDF2 hash only, never plaintext passwords.
 	local record = {
 		id = roomId,
@@ -7098,6 +8130,7 @@ function RoomManager:create(player, args, options)
 		mapVersion = tonumber(mapSnapshot.MapVersion) or 1,
 		mapSnapshot = mapSnapshot,
 		mode = mode,
+		speed = speed,
 		status = "waiting",
 		members = {[tostring(player.UserId)] = {
 			userId = player.UserId,
@@ -7282,6 +8315,7 @@ function RoomManager:join(player, roomId, password, partyIds)
 		map = record.map,
 		mapVersion = record.mapVersion,
 		mapSnapshot = record.mapSnapshot,
+		waitingRoom = record.waitingRoom and WaitingRoom.snapshot(record.waitingRoom) or nil,
 		reservedAt = now(),
 	})
 	local okTeleport, teleportErr = pcall(function()
@@ -7622,6 +8656,108 @@ function RoomManager:setReady(player, roomId, ready)
 	return {ok = true, room = copySafeRecord(record)}
 end
 
+function RoomManager:setSlotState(player, roomId, slotIndex, newState)
+	local record, err = self:_getRoom(roomId)
+	if err or not record then return {ok = false, error = Localization.t("error.roomNotFound")} end
+	if record.hostUserId ~= player.UserId then
+		return {ok = false, error = Localization.localizeServerReason("Only the host can change waiting room slots")}
+	end
+	local actionError = nil
+	record, err = self:_updateRoom(roomId, function(old)
+		if typeof(old) ~= "table" or old.status == "starting" then return old end
+		if old.hostUserId ~= player.UserId then
+			actionError = "Only the host can change waiting room slots"
+			return old
+		end
+		old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, old.map, "4:4")
+		local ok, msg = WaitingRoom.setSlotState(old.waitingRoom, slotIndex, newState, Localization.t("waiting.aiCommander"))
+		if ok then
+			old.updatedAt = now()
+		else
+			actionError = msg
+		end
+		return old
+	end)
+	if err then return {ok = false, error = err} end
+	if not record then return {ok = false, error = Localization.t("error.roomNotFound")} end
+	if actionError then return {ok = false, error = Localization.localizeServerReason(actionError)} end
+	local publicOk, publicError = self:_setPublic(record)
+	if not publicOk then return {ok = false, error = publicError} end
+	local notifyOk, notifyError = self:_publishInvalidation(roomId)
+	if not notifyOk then return {ok = false, error = notifyError} end
+	return {ok = true, room = copySafeRecord(record)}
+end
+
+function RoomManager:setSlotRace(player, roomId, slotIndex, race)
+	local actionError = nil
+	local record, err = self:_updateRoom(roomId, function(old)
+		if typeof(old) ~= "table" or old.status == "starting" then return old end
+		old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, old.map, "4:4")
+		local idx = tonumber(slotIndex)
+		local targetSlot = idx and old.waitingRoom.slots and old.waitingRoom.slots[idx] or nil
+		if not targetSlot then
+			actionError = "Invalid slot index"
+			return old
+		end
+		local canEdit = (targetSlot.state == "human" and targetSlot.userId == player.UserId)
+			or (targetSlot.state == "ai" and old.hostUserId == player.UserId)
+		if not canEdit then
+			actionError = "Cannot modify another player's slot"
+			return old
+		end
+		local ok, msg = WaitingRoom.setSlotRace(old.waitingRoom, idx, race)
+		if ok then
+			old.updatedAt = now()
+		else
+			actionError = msg
+		end
+		return old
+	end)
+	if err then return {ok = false, error = err} end
+	if not record then return {ok = false, error = Localization.t("error.roomNotFound")} end
+	if actionError then return {ok = false, error = Localization.localizeServerReason(actionError)} end
+	local publicOk, publicError = self:_setPublic(record)
+	if not publicOk then return {ok = false, error = publicError} end
+	local notifyOk, notifyError = self:_publishInvalidation(roomId)
+	if not notifyOk then return {ok = false, error = notifyError} end
+	return {ok = true, room = copySafeRecord(record)}
+end
+
+function RoomManager:setSlotColor(player, roomId, slotIndex, colorKey)
+	local actionError = nil
+	local record, err = self:_updateRoom(roomId, function(old)
+		if typeof(old) ~= "table" or old.status == "starting" then return old end
+		old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, old.map, "4:4")
+		local idx = tonumber(slotIndex)
+		local targetSlot = idx and old.waitingRoom.slots and old.waitingRoom.slots[idx] or nil
+		if not targetSlot then
+			actionError = "Invalid slot index"
+			return old
+		end
+		local canEdit = (targetSlot.state == "human" and targetSlot.userId == player.UserId)
+			or (targetSlot.state == "ai" and old.hostUserId == player.UserId)
+		if not canEdit then
+			actionError = "Cannot modify another player's slot"
+			return old
+		end
+		local ok, msg = WaitingRoom.setSlotColor(old.waitingRoom, idx, colorKey)
+		if ok then
+			old.updatedAt = now()
+		else
+			actionError = msg
+		end
+		return old
+	end)
+	if err then return {ok = false, error = err} end
+	if not record then return {ok = false, error = Localization.t("error.roomNotFound")} end
+	if actionError then return {ok = false, error = Localization.localizeServerReason(actionError)} end
+	local publicOk, publicError = self:_setPublic(record)
+	if not publicOk then return {ok = false, error = publicError} end
+	local notifyOk, notifyError = self:_publishInvalidation(roomId)
+	if not notifyOk then return {ok = false, error = notifyError} end
+	return {ok = true, room = copySafeRecord(record)}
+end
+
 function RoomManager:kick(player, roomId, targetUserId)
 	local record, err = self:_getRoom(roomId)
 	if err or not record then return {ok = false, error = Localization.t("error.roomNotFound")} end
@@ -7664,7 +8800,7 @@ function RoomManager:setHostMap(player, roomId, mapId)
 		old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, mapId, "4:4")
 		old.waitingRoom.map = mapId
 		if mapId == "Plains2v2" then
-			old.waitingRoom.mode = "2:2"
+			WaitingRoom.applyModeLayout(old.waitingRoom, "2:2", mapModule.MaxPlayers)
 		end
 		old.map = mapId
 		old.mapVersion = tonumber(mapSnapshot.MapVersion) or 1
@@ -7686,29 +8822,31 @@ function RoomManager:setHostMode(player, roomId, mode)
 	if record.hostUserId ~= player.UserId then return {ok = false, error = Localization.t("error.hostOnlyMode")} end
 	local normalized = WaitingRoom.normalizedMode(mode)
 	if not normalized then return {ok = false, error = Localization.t("error.invalidMode")} end
-	local proposed = record.waitingRoom or WaitingRoom.create(record.id, record.hostUserId, record.hostDisplayName, record.map, normalized)
-	local proposedCopy = {
-		roomId = proposed.roomId,
-		hostUserId = proposed.hostUserId,
-		map = proposed.map,
-		mode = normalized,
-		status = proposed.status,
-		slots = proposed.slots,
-		updatedAt = proposed.updatedAt,
-	}
 	local mapModule = MapRegistry:getPublished(record.map)
 	if not mapModule then return {ok = false, error = Localization.t("error.pinnedMapUnavailable")} end
-	local ok, modeError = WaitingRoom.validateMapCapacity(proposedCopy, mapModule)
-	if not ok then return {ok = false, error = Localization.localizeServerReason(modeError)} end
+	local supported = false
+	for _, m in mapModule.GameModes do
+		if m == normalized then supported = true; break end
+	end
+	if not supported then
+		return {ok = false, error = Localization.localizeServerReason("Map does not support this mode")}
+	end
+	local layoutError = nil
 	record, err = self:_updateRoom(roomId, function(old)
 		if typeof(old) ~= "table" or old.status == "starting" then return old end
 		if old.hostUserId ~= player.UserId then return old end
 		old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, old.map, normalized)
-		old.waitingRoom.mode = normalized
-		old.updatedAt = now()
+		local ok, msg = WaitingRoom.applyModeLayout(old.waitingRoom, normalized, mapModule.MaxPlayers)
+		if ok then
+			old.maxPlayers = math.min(WaitingRoom.modeMaxSlots(normalized), mapModule.MaxPlayers)
+			old.updatedAt = now()
+		else
+			layoutError = msg
+		end
 		return old
 	end)
 	if err then return {ok = false, error = err} end
+	if layoutError then return {ok = false, error = Localization.localizeServerReason(layoutError)} end
 	local publicOk, publicError = self:_setPublic(record)
 	if not publicOk then return {ok = false, error = publicError} end
 	local notifyOk, notifyError = self:_publishInvalidation(roomId)
@@ -7729,6 +8867,8 @@ function RoomManager:start(player, roomId)
 		if not mapModule then
 			old.waitingRoom.startError = Localization.t("error.pinnedMapUnavailable")
 		else
+			-- Host counts as ready on Start so solo/mixed skirmishes start smoothly
+			WaitingRoom.setReady(old.waitingRoom, player.UserId, true)
 			if self.studioLocalMode == true and RunService:IsStudio() then
 				fillStudioAiSlots(old.waitingRoom)
 			end
@@ -7793,7 +8933,7 @@ return RoomManager
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="31">
+      <Item class="ModuleScript" referent="33">
         <Properties>
           <string name="Name">ServerRole</string>
           <string name="Source"><![CDATA[local ServerRole = {}
@@ -7832,19 +8972,19 @@ return ServerRole
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="32">
+  <Item class="StarterPlayer" referent="34">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="33">
+    <Item class="StarterPlayerScripts" referent="35">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="34">
+      <Item class="Folder" referent="36">
         <Properties>
           <string name="Name">StarfallClient</string>
         </Properties>
-        <Item class="LocalScript" referent="35">
+        <Item class="LocalScript" referent="37">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[local Players = game:GetService("Players")
@@ -7853,6 +8993,14 @@ local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
+local StarterGui = game:GetService("StarterGui")
+
+-- RTS UI: disable CoreGui Health/Backpack/EmotesMenu so Roblox's full-screen red damage/death overlay can never flash over the screen
+pcall(function()
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.EmotesMenu, false)
+end)
 
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("StarfallRemotes", 30)
@@ -7887,6 +9035,7 @@ local Synchronization = require(Shared:WaitForChild("Synchronization"))
 local MapRegistry = require(Shared:WaitForChild("MapRegistry")).new()
 local TerraUnits = require(Shared:WaitForChild("TerraUnits"))
 local TerraEconomy = require(Shared:WaitForChild("TerraEconomy"))
+local WaitingRoom = require(Shared:WaitForChild("WaitingRoom"))
 local UITheme = require(script.Parent:WaitForChild("UITheme"))
 
 local Colors = UITheme.Colors
@@ -7943,6 +9092,13 @@ local S: {[string]: any} = {
 	activeCardTab = "CMD",
 	padState = {forward = false, back = false, left = false, right = false},
 	hudRefreshAccumulator = 0,
+	lastCameraX = nil,
+	lastCameraY = nil,
+	lastCameraZoom = nil,
+	lastSelectionSig = "",
+	lastRoomsSig = "",
+	lastCreatedRoomPassword = "",
+	playerRecords = {},
 }
 
 local UI: {[string]: any} = {}
@@ -8078,6 +9234,7 @@ local ui = Instance.new("ScreenGui")
 ui.Name = "StarfallCommand"
 ui.ResetOnSpawn = false
 ui.IgnoreGuiInset = true
+ui.DisplayOrder = 10
 ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ui.Parent = player:WaitForChild("PlayerGui")
 
@@ -8238,27 +9395,32 @@ do
 		zIndex = 3,
 	})
 
-	local bnetSidebar = Instance.new("Frame")
+	local bnetSidebar = Instance.new("ScrollingFrame")
 	bnetSidebar.Name = "BattleNetNavColumn"
-	bnetSidebar.Position = UDim2.fromOffset(12, 18)
-	bnetSidebar.Size = UDim2.new(0, 174, 1, -30)
+	bnetSidebar.Position = UDim2.fromOffset(12, 16)
+	bnetSidebar.Size = UDim2.new(0, 174, 1, -24)
 	bnetSidebar.BackgroundTransparency = 1
+	bnetSidebar.BorderSizePixel = 0
+	bnetSidebar.ScrollBarThickness = 3
+	bnetSidebar.ScrollBarImageColor3 = Colors.CrimsonBorder
+	bnetSidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	bnetSidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
 	bnetSidebar.ZIndex = 4
 	bnetSidebar.Parent = channelLobbyScreen
 
 	local sidebarLayout = Instance.new("UIListLayout")
 	sidebarLayout.FillDirection = Enum.FillDirection.Vertical
-	sidebarLayout.Padding = UDim.new(0, 8)
+	sidebarLayout.Padding = UDim.new(0, 6)
 	sidebarLayout.Parent = bnetSidebar
 
 	local function makeNavButton(name: string, key: string, hotkey: string, callback): TextButton
 		return UITheme.createButton(bnetSidebar, {
 			name = name,
-			size = UDim2.new(1, 0, 0, 56),
+			size = UDim2.new(1, -2, 0, 46),
 			text = t(key),
 			style = "bnetNav",
 			font = Fonts.Heading,
-			textSize = 15,
+			textSize = 14,
 			hotkey = hotkey,
 			zIndex = 5,
 			onClick = callback,
@@ -8864,17 +10026,21 @@ do
 	local preview = UITheme.createCrimsonConsole(center, {
 		name = "RoomPreview",
 		anchorPoint = Vector2.new(0.5, 0),
-		position = UDim2.new(0.5, 0, 0, 34),
-		size = UDim2.new(1, -24, 0, 136),
+		position = UDim2.new(0.5, 0, 0, 32),
+		size = UDim2.new(1, -20, 0.34, 0),
 		strokeColor = Colors.BronzeLight,
 		clipsDescendants = true,
 	})
+	local previewConstraint = Instance.new("UISizeConstraint")
+	previewConstraint.MinSize = Vector2.new(100, 72)
+	previewConstraint.MaxSize = Vector2.new(420, 148)
+	previewConstraint.Parent = preview
 	UITheme.renderMapPreview(preview, resolveMapModule("LostCanyon"))
 
 	local roomDetails = Instance.new("ScrollingFrame")
 	roomDetails.Name = "RoomDetails"
-	roomDetails.Position = UDim2.fromOffset(10, 176)
-	roomDetails.Size = UDim2.new(1, -20, 1, -244)
+	roomDetails.Position = UDim2.new(0, 10, 0.34, 40)
+	roomDetails.Size = UDim2.new(1, -20, 0.66, -104)
 	roomDetails.BackgroundTransparency = 1
 	roomDetails.BorderSizePixel = 0
 	roomDetails.ScrollBarThickness = 4
@@ -9208,15 +10374,19 @@ do
 	local createPreviewBox = UITheme.createCrimsonConsole(createRightPanel, {
 		name = "CreateMapPreview",
 		anchorPoint = Vector2.new(0.5, 0),
-		position = UDim2.new(0.5, 0, 0, 12),
-		size = UDim2.new(1, -24, 0, 214),
+		position = UDim2.new(0.5, 0, 0, 10),
+		size = UDim2.new(1, -20, 0.44, 0),
 		strokeColor = Colors.BronzeLight,
 		clipsDescendants = true,
 	})
+	local createPreviewConstraint = Instance.new("UISizeConstraint")
+	createPreviewConstraint.MinSize = Vector2.new(100, 80)
+	createPreviewConstraint.MaxSize = Vector2.new(420, 210)
+	createPreviewConstraint.Parent = createPreviewBox
 
 	local createMapTitleLabel = UITheme.createLabel(createRightPanel, {
 		name = "CreateMapTitle",
-		position = UDim2.fromOffset(12, 234),
+		position = UDim2.new(0, 12, 0.44, 16),
 		size = UDim2.new(1, -24, 0, 22),
 		text = mapDisplayName(S.createMap),
 		font = Fonts.Display,
@@ -9227,8 +10397,8 @@ do
 
 	local createMapDescLabel = UITheme.createLabel(createRightPanel, {
 		name = "CreateMapDesc",
-		position = UDim2.fromOffset(12, 260),
-		size = UDim2.new(1, -24, 0, 46),
+		position = UDim2.new(0, 12, 0.44, 42),
+		size = UDim2.new(1, -24, 0.56, -86),
 		text = t("create.mapDescDefault"),
 		font = Fonts.Body,
 		textSize = 12,
@@ -9240,8 +10410,8 @@ do
 	local createMapSpecsLabel = UITheme.createLabel(createRightPanel, {
 		name = "CreateMapSpecs",
 		anchorPoint = Vector2.new(0, 1),
-		position = UDim2.new(0, 12, 1, -12),
-		size = UDim2.new(1, -24, 0, 42),
+		position = UDim2.new(0, 12, 1, -8),
+		size = UDim2.new(1, -24, 0, 38),
 		text = "",
 		font = Fonts.Mono,
 		textSize = 12,
@@ -9312,7 +10482,9 @@ do
 			end
 			outgoingPassword = trimmed
 		end
-		local waitingModeValue = if S.createMode == "Skirmish" then "FFA" else S.createWaitingMode
+		local SPEED_VALUES = {"Normal", "Fast", "Fastest"}
+		local waitingModeValue = S.createWaitingMode
+		S.lastCreatedRoomPassword = if S.createVisibility == "private" then outgoingPassword else ""
 		RoomAction:FireServer({
 			type = "Create",
 			name = createName.Text,
@@ -9322,6 +10494,7 @@ do
 			map = S.createMap,
 			mode = S.createMode,
 			waitingMode = waitingModeValue,
+			speed = SPEED_VALUES[S.createSpeedIndex] or "Fastest",
 		})
 		createPassword.Text = ""
 		Fn.switchLobbyScreen("customGames")
@@ -9385,6 +10558,8 @@ do
 		name = "FriendsOverlay",
 		title = t("lobby.socialHeader"),
 		size = UDim2.fromOffset(480, 380),
+		scaleSize = UDim2.fromScale(0.90, 0.86),
+		minSize = Vector2.new(280, 220),
 		accentColor = Colors.EmeraldBright,
 		zIndex = 27,
 	})
@@ -9426,6 +10601,9 @@ do
 		name = "ProfileOverlay",
 		title = t("profile.title"),
 		size = UDim2.fromOffset(460, 320),
+		scaleSize = UDim2.fromScale(0.88, 0.84),
+		minSize = Vector2.new(280, 200),
+		scrollableBody = true,
 		accentColor = Colors.Amber,
 		zIndex = 28,
 	})
@@ -9484,10 +10662,13 @@ do
 		name = "SettingsOverlay",
 		title = t("settings.title"),
 		size = UDim2.fromOffset(520, 420),
+		scaleSize = UDim2.fromScale(0.90, 0.86),
+		minSize = Vector2.new(280, 220),
+		scrollableBody = true,
 		accentColor = Colors.CrimsonBright,
 		zIndex = 58,
 	})
-	local langRow = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 0), size = UDim2.new(1, 0, 0, 46)})
+	local langRow = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 0), size = UDim2.new(1, -6, 0, 46)})
 	UI.settingsLangLabel = UITheme.createLabel(langRow, {position = UDim2.fromOffset(12, 0), size = UDim2.new(1, -140, 1, 0), text = t("settings.language"), font = Fonts.Heading, textSize = 13, textColor = Colors.IceBlue})
 	local settingsLangBtn = button(langRow, "LanguageToggle", t("settings.languageValue"), UDim2.new(1, -10, 0.5, 0), UDim2.fromOffset(118, 30), function()
 		local nextLang = if Localization.getLanguage() == "ko" then "en" else "ko"
@@ -9495,7 +10676,7 @@ do
 	end, "crimsonGreen")
 	settingsLangBtn.AnchorPoint = Vector2.new(1, 0.5)
 
-	local edgeRow = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 54), size = UDim2.new(1, 0, 0, 46)})
+	local edgeRow = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 54), size = UDim2.new(1, -6, 0, 46)})
 	UI.settingsEdgeLabel = UITheme.createLabel(edgeRow, {position = UDim2.fromOffset(12, 0), size = UDim2.new(1, -140, 1, 0), text = t("settings.edgeScroll"), font = Fonts.Heading, textSize = 13})
 	local edgeBtn: TextButton
 	edgeBtn = button(edgeRow, "EdgeScrollToggle", t("settings.enabled"), UDim2.new(1, -10, 0.5, 0), UDim2.fromOffset(118, 30), function()
@@ -9505,7 +10686,7 @@ do
 	end, "success")
 	edgeBtn.AnchorPoint = Vector2.new(1, 0.5)
 
-	local fxRow = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 108), size = UDim2.new(1, 0, 0, 46)})
+	local fxRow = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 108), size = UDim2.new(1, -6, 0, 46)})
 	UI.settingsFxLabel = UITheme.createLabel(fxRow, {position = UDim2.fromOffset(12, 0), size = UDim2.new(1, -140, 1, 0), text = t("settings.combatFx"), font = Fonts.Heading, textSize = 13})
 	local fxBtn: TextButton
 	fxBtn = button(fxRow, "CombatFxToggle", t("settings.enabled"), UDim2.new(1, -10, 0.5, 0), UDim2.fromOffset(118, 30), function()
@@ -9515,7 +10696,7 @@ do
 	end, "success")
 	fxBtn.AnchorPoint = Vector2.new(1, 0.5)
 
-	local controlsCard = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 164), size = UDim2.new(1, 0, 1, -164)})
+	local controlsCard = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 162), size = UDim2.new(1, -6, 0, 120)})
 	UI.settingsControlsHeader = UITheme.createLabel(controlsCard, {position = UDim2.fromOffset(12, 8), size = UDim2.new(1, -24, 0, 18), text = t("settings.controlsHeader"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
 	UI.settingsControlsBody = UITheme.createLabel(controlsCard, {position = UDim2.fromOffset(12, 28), size = UDim2.new(1, -24, 1, -34), text = t("settings.controlsBody"), font = Fonts.Body, textSize = 12, textColor = Colors.TextMuted, wrapped = true, yAlign = Enum.TextYAlignment.Top})
 
@@ -9536,38 +10717,57 @@ do
 	local mapAdminModal = UITheme.createModal(lobby, {
 		name = "MapAdminOverlay",
 		title = t("admin.title"),
-		size = UDim2.fromOffset(720, 480),
+		size = UDim2.fromOffset(740, 480),
+		scaleSize = UDim2.fromScale(0.92, 0.88),
+		minSize = Vector2.new(320, 240),
 		accentColor = Colors.Amber,
 		zIndex = 32,
 	})
 	local mapAdminOverlay = mapAdminModal.backdrop
 
-	local adminLeftCol = UITheme.createCrimsonConsole(mapAdminModal.body, {name = "AdminFormColumn", position = UDim2.fromOffset(0, 0), size = UDim2.new(0.52, -6, 1, 0)})
-	local adminRightCol = UITheme.createCrimsonConsole(mapAdminModal.body, {name = "AdminActionsColumn", position = UDim2.new(0.52, 6, 0, 0), size = UDim2.new(0.48, -6, 1, 0)})
+	local adminLeftFrame = UITheme.createCrimsonConsole(mapAdminModal.body, {name = "AdminFormColumn", position = UDim2.fromOffset(0, 0), size = UDim2.new(0.52, -6, 1, 0)})
+	local adminLeftCol = Instance.new("ScrollingFrame")
+	adminLeftCol.Name = "AdminFormScroll"
+	adminLeftCol.Position = UDim2.fromOffset(0, 0)
+	adminLeftCol.Size = UDim2.fromScale(1, 1)
+	adminLeftCol.BackgroundTransparency = 1
+	adminLeftCol.BorderSizePixel = 0
+	adminLeftCol.ScrollBarThickness = 5
+	adminLeftCol.ScrollBarImageColor3 = Colors.CrimsonBorder
+	adminLeftCol.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	adminLeftCol.CanvasSize = UDim2.new(0, 0, 0, 0)
+	adminLeftCol.Parent = adminLeftFrame
 
-	UI.adminFieldIdLbl = UITheme.createLabel(adminLeftCol, {position = UDim2.fromOffset(10, 8), size = UDim2.new(1, -20, 0, 16), text = t("admin.fieldMapId"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
-	local mapIdBox = UITheme.createTextBox(adminLeftCol, {name = "MapId", position = UDim2.fromOffset(10, 26), size = UDim2.new(1, -20, 0, 34), text = "", placeholder = t("admin.mapIdPlaceholder")})
+	local adminRightFrame = UITheme.createCrimsonConsole(mapAdminModal.body, {name = "AdminActionsColumn", position = UDim2.new(0.52, 6, 0, 0), size = UDim2.new(0.48, -6, 1, 0)})
 
-	UI.adminFieldNameLbl = UITheme.createLabel(adminLeftCol, {position = UDim2.fromOffset(10, 68), size = UDim2.new(1, -20, 0, 16), text = t("admin.fieldMapName"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
-	local mapNameBox = UITheme.createTextBox(adminLeftCol, {name = "MapName", position = UDim2.fromOffset(10, 86), size = UDim2.new(1, -20, 0, 34), text = "", placeholder = t("admin.mapNamePlaceholder")})
+	UI.adminFieldIdLbl = UITheme.createLabel(adminLeftCol, {position = UDim2.fromOffset(10, 8), size = UDim2.new(1, -24, 0, 16), text = t("admin.fieldMapId"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
+	local mapIdBox = UITheme.createTextBox(adminLeftCol, {name = "MapId", position = UDim2.fromOffset(10, 26), size = UDim2.new(1, -24, 0, 34), text = "", placeholder = t("admin.mapIdPlaceholder")})
 
-	UI.adminFieldDescLbl = UITheme.createLabel(adminLeftCol, {position = UDim2.fromOffset(10, 128), size = UDim2.new(1, -20, 0, 16), text = t("admin.fieldMapDesc"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
-	local mapDescription = UITheme.createTextBox(adminLeftCol, {name = "MapDescription", position = UDim2.fromOffset(10, 146), size = UDim2.new(1, -20, 0, 74), text = "", placeholder = t("admin.mapDescPlaceholder"), multiLine = true, wrapped = true, yAlign = Enum.TextYAlignment.Top})
+	UI.adminFieldNameLbl = UITheme.createLabel(adminLeftCol, {position = UDim2.fromOffset(10, 68), size = UDim2.new(1, -24, 0, 16), text = t("admin.fieldMapName"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
+	local mapNameBox = UITheme.createTextBox(adminLeftCol, {name = "MapName", position = UDim2.fromOffset(10, 86), size = UDim2.new(1, -24, 0, 34), text = "", placeholder = t("admin.mapNamePlaceholder")})
 
-	UI.adminStatusHdr = UITheme.createLabel(adminLeftCol, {position = UDim2.fromOffset(10, 228), size = UDim2.new(1, -20, 0, 16), text = t("admin.statusHeader"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.Amber})
-	local adminStatusBox = UITheme.createCrimsonConsole(adminLeftCol, {name = "AdminStatusBox", position = UDim2.fromOffset(10, 246), size = UDim2.new(1, -20, 1, -256), strokeColor = Colors.BronzeLight})
+	UI.adminFieldDescLbl = UITheme.createLabel(adminLeftCol, {position = UDim2.fromOffset(10, 128), size = UDim2.new(1, -24, 0, 16), text = t("admin.fieldMapDesc"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
+	local mapDescription = UITheme.createTextBox(adminLeftCol, {name = "MapDescription", position = UDim2.fromOffset(10, 146), size = UDim2.new(1, -24, 0, 72), text = "", placeholder = t("admin.mapDescPlaceholder"), multiLine = true, wrapped = true, yAlign = Enum.TextYAlignment.Top})
+
+	UI.adminStatusHdr = UITheme.createLabel(adminLeftCol, {position = UDim2.fromOffset(10, 226), size = UDim2.new(1, -24, 0, 16), text = t("admin.statusHeader"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.Amber})
+	local adminStatusBox = UITheme.createCrimsonConsole(adminLeftCol, {name = "AdminStatusBox", position = UDim2.fromOffset(10, 244), size = UDim2.new(1, -24, 0, 92), strokeColor = Colors.BronzeLight})
 	local adminStatus = UITheme.createLabel(adminStatusBox, {name = "AdminStatus", position = UDim2.fromOffset(8, 6), size = UDim2.new(1, -16, 1, -12), text = t("admin.ready"), font = Fonts.Mono, textSize = 11, textColor = Colors.EmeraldBright, wrapped = true, yAlign = Enum.TextYAlignment.Top})
 
-	UI.adminActionsHdr = UITheme.createLabel(adminRightCol, {position = UDim2.fromOffset(10, 8), size = UDim2.new(1, -20, 0, 18), text = t("admin.actionsHeader"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
-	local adminGrid = Instance.new("Frame")
+	UI.adminActionsHdr = UITheme.createLabel(adminRightFrame, {position = UDim2.fromOffset(10, 8), size = UDim2.new(1, -20, 0, 18), text = t("admin.actionsHeader"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
+	local adminGrid = Instance.new("ScrollingFrame")
 	adminGrid.Name = "AdminButtonGrid"
 	adminGrid.Position = UDim2.fromOffset(10, 30)
-	adminGrid.Size = UDim2.new(1, -20, 1, -40)
+	adminGrid.Size = UDim2.new(1, -20, 1, -36)
 	adminGrid.BackgroundTransparency = 1
-	adminGrid.Parent = adminRightCol
+	adminGrid.BorderSizePixel = 0
+	adminGrid.ScrollBarThickness = 5
+	adminGrid.ScrollBarImageColor3 = Colors.CrimsonBorder
+	adminGrid.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	adminGrid.CanvasSize = UDim2.new(0, 0, 0, 0)
+	adminGrid.Parent = adminRightFrame
 	local adminGridLayout = Instance.new("UIGridLayout")
-	adminGridLayout.CellSize = UDim2.new(0.5, -5, 0, 44)
-	adminGridLayout.CellPadding = UDim2.fromOffset(8, 8)
+	adminGridLayout.CellSize = UDim2.new(0.5, -6, 0, 42)
+	adminGridLayout.CellPadding = UDim2.fromOffset(6, 6)
 	adminGridLayout.Parent = adminGrid
 
 	local adminButtons: {[string]: TextButton} = {}
@@ -9652,7 +10852,10 @@ do
 	local passwordModal = UITheme.createModal(lobby, {
 		name = "PasswordOverlay",
 		title = t("password.title"),
-		size = UDim2.fromOffset(420, 206),
+		size = UDim2.fromOffset(420, 210),
+		scaleSize = UDim2.fromScale(0.86, 0.64),
+		minSize = Vector2.new(280, 180),
+		scrollableBody = true,
 		accentColor = Colors.CrimsonBright,
 		zIndex = 26,
 	})
@@ -9689,7 +10892,10 @@ do
 		title = t("roomError.title"),
 		titleName = "RoomErrorTitle",
 		titleColor = Color3.fromHex("#FCA5A5"),
-		size = UDim2.fromOffset(540, 286),
+		size = UDim2.fromOffset(540, 290),
+		scaleSize = UDim2.fromScale(0.90, 0.80),
+		minSize = Vector2.new(280, 200),
+		footerHeight = 62,
 		accentColor = Colors.CrimsonBright,
 		zIndex = 50,
 	})
@@ -9800,6 +11006,11 @@ do
 				end
 			end)
 		end
+	end
+
+	Fn.appendRichLine = function(log: Instance, text: string, hexColor: string?)
+		local color = if type(hexColor) == "string" and hexColor ~= "" then hexColor else "#E5E7EB"
+		appendRichLine(log, string.format('<font color="%s">%s</font>', color, escapeRichText(text)))
 	end
 
 	Fn.appendSystemChatLine = function(text: string, hexColor: string)
@@ -10016,14 +11227,33 @@ do
 		end, "secondary")
 	end
 
-	Fn.renderRoomRows = function(roomsList: {any})
-		clearListItems(UI.roomList)
+	Fn.renderRoomRows = function(roomsList: {any}, force: boolean?)
 		local ordered = table.clone(roomsList)
 		if S.customGamesTab == "popular" then
 			table.sort(ordered, function(a, b)
 				return (tonumber(a.occupied) or 0) > (tonumber(b.occupied) or 0)
 			end)
 		end
+
+		local sigParts = {S.customGamesTab, tostring(S.selectedRoomId or ""), Localization.getLanguage()}
+		for _, entry in ordered do
+			table.insert(sigParts, string.format(
+				"%s:%s:%s:%s:%s:%s",
+				tostring(entry.id),
+				tostring(entry.name),
+				tostring(entry.occupied),
+				tostring(entry.maxPlayers),
+				tostring(entry.map),
+				tostring(entry.hasPassword == true or entry.passwordPresent == true)
+			))
+		end
+		local sig = table.concat(sigParts, "|")
+		if force ~= true and sig == S.lastRoomsSig then
+			return
+		end
+		S.lastRoomsSig = sig
+
+		clearListItems(UI.roomList)
 
 		local roomCount = 0
 		for index, entry in ordered do
@@ -10116,16 +11346,18 @@ do
 end
 
 -- ============================================================================
--- SCREEN E: PRE-MATCH WAITING ROOM & TEXTCHATSERVICE DISCOVERY
+-- SCREEN E: AUTHENTIC STARCRAFT WAITING ROOM (3-DROPDOWN ROWS) & CHAT
 -- ============================================================================
 do
 	local waitingModal = UITheme.createModal(lobby, {
 		name = "WaitingRoom",
 		title = t("waiting.title"),
-		size = UDim2.fromOffset(920, 620),
+		size = UDim2.fromOffset(960, 620),
+		scaleSize = UDim2.fromScale(0.95, 0.92),
+		minSize = Vector2.new(320, 260),
 		accentColor = Colors.CrimsonBright,
-		headerHeight = 52,
-		footerHeight = 62,
+		headerHeight = 44,
+		footerHeight = 54,
 		zIndex = 30,
 	})
 	local waiting = waitingModal.backdrop
@@ -10133,21 +11365,35 @@ do
 	local waitingModeLabel = UITheme.createBadge(waitingModal.header, {
 		name = "WaitingMode",
 		anchorPoint = Vector2.new(1, 0.5),
-		position = UDim2.new(1, -54, 0.5, 0),
-		size = UDim2.fromOffset(260, 24),
+		position = UDim2.new(1, -48, 0.5, 0),
+		size = UDim2.new(0.42, 0, 0, 22),
 		text = t("waiting.modeMapBadge", {mode = "4:4", map = mapDisplayName("LostCanyon")}),
 		color = Colors.Amber,
 		textSize = 11,
 	})
+	local waitingModeConstraint = Instance.new("UISizeConstraint")
+	waitingModeConstraint.MaxSize = Vector2.new(260, 24)
+	waitingModeConstraint.MinSize = Vector2.new(90, 20)
+	waitingModeConstraint.Parent = waitingModeLabel
 
+	-- Left Column (~60%): Top Slot Panel + Bottom Waiting Room Chat
 	local waitingLeft = Instance.new("Frame")
 	waitingLeft.Name = "WaitingLeft"
 	waitingLeft.Position = UDim2.fromOffset(0, 0)
-	waitingLeft.Size = UDim2.new(0.58, -8, 1, 0)
+	waitingLeft.Size = UDim2.new(0.60, -6, 1, 0)
 	waitingLeft.BackgroundTransparency = 1
+	waitingLeft.Active = false
 	waitingLeft.Parent = waitingModal.body
 
-	local slotFrame = UITheme.createCrimsonConsole(waitingLeft, {name = "SlotList", position = UDim2.fromOffset(0, 0), size = UDim2.new(1, 0, 1, -110), topGlow = true})
+	local slotFrame = UITheme.createCrimsonConsole(waitingLeft, {
+		name = "SlotList",
+		position = UDim2.fromOffset(0, 0),
+		size = UDim2.new(1, 0, 0.62, -4),
+		backgroundColor = Colors.Void,
+		backgroundTransparency = 0.14,
+		strokeColor = Colors.CrimsonBorder,
+		topGlow = true,
+	})
 	local slotScroll = Instance.new("ScrollingFrame")
 	slotScroll.Name = "SlotScroll"
 	slotScroll.Position = UDim2.fromOffset(6, 6)
@@ -10159,28 +11405,200 @@ do
 	slotScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	slotScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 	slotScroll.Parent = slotFrame
-	Instance.new("UIListLayout", slotScroll).Padding = UDim.new(0, 4)
+	local slotListLayout = Instance.new("UIListLayout")
+	slotListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	slotListLayout.Padding = UDim.new(0, 3)
+	slotListLayout.Parent = slotScroll
 
-	local slotLabels = {}
+	local function makeTeamGroupHeader(name: string, textKey: string, layoutOrder: number): (Frame, TextLabel)
+		local bar = UITheme.createCrimsonConsole(slotScroll, {
+			name = name,
+			size = UDim2.new(1, -4, 0, 24),
+			backgroundColor = Color3.fromHex("#12090B"),
+			backgroundTransparency = 0.12,
+			strokeColor = Colors.CrimsonBorder,
+			layoutOrder = layoutOrder,
+		})
+		local lbl = UITheme.createLabel(bar, {
+			name = "HeaderText",
+			position = UDim2.fromOffset(8, 0),
+			size = UDim2.new(1, -16, 1, 0),
+			text = t(textKey),
+			font = Fonts.Heading,
+			textSize = 12,
+			textColor = Colors.EmeraldBright,
+		})
+		return bar, lbl
+	end
+
+	local homeTeamHeaderBar, homeTeamHeaderLbl = makeTeamGroupHeader("HomeTeamHeader", "waiting.homeTeam", 10)
+	local awayTeamHeaderBar, awayTeamHeaderLbl = makeTeamGroupHeader("AwayTeamHeader", "waiting.awayTeam", 50)
+
+	local waitingChatPanel = UITheme.createCrimsonConsole(waitingLeft, {
+		name = "WaitingChatPanel",
+		position = UDim2.new(0, 0, 0.62, 4),
+		size = UDim2.new(1, 0, 0.38, -4),
+		backgroundColor = Colors.Void,
+		backgroundTransparency = 0.14,
+		strokeColor = Colors.CrimsonBorder,
+	})
+	local waitingChatLog = Instance.new("ScrollingFrame")
+	waitingChatLog.Name = "WaitingChatLog"
+	waitingChatLog.Position = UDim2.fromOffset(8, 6)
+	waitingChatLog.Size = UDim2.new(1, -16, 1, -42)
+	waitingChatLog.BackgroundTransparency = 1
+	waitingChatLog.BorderSizePixel = 0
+	waitingChatLog.ScrollBarThickness = 4
+	waitingChatLog.ScrollBarImageColor3 = Colors.CrimsonBorder
+	waitingChatLog.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	waitingChatLog.CanvasSize = UDim2.new(0, 0, 0, 0)
+	waitingChatLog.Parent = waitingChatPanel
+	Instance.new("UIListLayout", waitingChatLog).Padding = UDim.new(0, 2)
+
+	local waitingChatBox = UITheme.createTextBox(waitingChatPanel, {
+		name = "WaitingChatInput",
+		anchorPoint = Vector2.new(0, 1),
+		position = UDim2.new(0, 8, 1, -5),
+		size = UDim2.new(1, -16, 0, 30),
+		placeholder = t("waiting.chatPlaceholder"),
+		textEditable = true,
+	})
+	waitingChatBox.FocusLost:Connect(function(enterPressed)
+		if enterPressed and waitingChatBox.Text ~= "" then
+			Fn.sendChatMessage(waitingChatBox.Text, waitingChatBox)
+		end
+	end)
+
+	-- 8 StarCraft 3-dropdown slot rows: [Slot/Player ▼] [Faction ▼] [Color ▼]
+	local slotRows = {}
+	local function nextSlotStateCycle(currentState: string): string
+		if currentState == "empty" then
+			return "ai"
+		elseif currentState == "ai" then
+			return "closed"
+		end
+		return "empty"
+	end
+
 	for index = 1, 8 do
-		local row = UITheme.createCrimsonConsole(slotScroll, {name = "Slot" .. tostring(index), size = UDim2.new(1, -4, 0, 44), backgroundColor = Colors.RowBase, strokeColor = Colors.Bronze, layoutOrder = index})
-		local teamStrip = Instance.new("Frame")
-		teamStrip.Name = "TeamAccent"
-		teamStrip.Position = UDim2.fromOffset(2, 4)
-		teamStrip.Size = UDim2.new(0, 4, 1, -8)
-		teamStrip.BackgroundColor3 = index <= 4 and Colors.Team1 or Colors.Team2
-		teamStrip.BorderSizePixel = 0
-		teamStrip.Parent = row
+		local row = Instance.new("Frame")
+		row.Name = "Slot" .. tostring(index)
+		row.Size = UDim2.new(1, -4, 0, 30)
+		row.BackgroundTransparency = 1
+		row.BorderSizePixel = 0
+		row.Active = false
+		row.LayoutOrder = 10 + index
+		row.Parent = slotScroll
 
-		UITheme.createLabel(row, {position = UDim2.fromOffset(12, 0), size = UDim2.fromOffset(24, 44), text = string.format("0%d", index), font = Fonts.Mono, textSize = 12, textColor = Colors.TextMuted, xAlign = Enum.TextXAlignment.Center})
-		local text = UITheme.createLabel(row, {name = "SlotText", position = UDim2.fromOffset(40, 2), size = UDim2.new(1, -206, 0, 22), text = t("waiting.emptySlot"), font = Fonts.Heading, textSize = 13, textColor = Colors.TextPrimary})
-		local subText = UITheme.createLabel(row, {name = "SlotSub", position = UDim2.fromOffset(40, 23), size = UDim2.new(1, -206, 0, 17), text = t("waiting.awaitingSlot"), font = Fonts.SemiBold, textSize = 10, textColor = Colors.TextMuted})
-		local readyBadge = UITheme.createBadge(row, {name = "ReadyBadge", anchorPoint = Vector2.new(1, 0.5), position = UDim2.new(1, -74, 0.5, 0), size = UDim2.fromOffset(78, 22), text = t("waiting.badgeStandby"), color = Colors.TextDim, textSize = 10})
+		-- 1. Slot / Player selector (~48%)
+		local playerBtn = UITheme.createButton(row, {
+			name = "SlotPlayerBtn",
+			position = UDim2.fromScale(0, 0),
+			size = UDim2.new(0.48, -3, 1, 0),
+			text = t("waiting.slotOpen") .. "  ▼",
+			style = "crimson",
+			font = Fonts.SemiBold,
+			textSize = 12,
+			xAlign = Enum.TextXAlignment.Left,
+			zIndex = 4,
+		})
+		local pPad = Instance.new("UIPadding")
+		pPad.PaddingLeft = UDim.new(0, 8)
+		pPad.PaddingRight = UDim.new(0, 6)
+		pPad.Parent = playerBtn
 
-		local kick = button(row, "Kick", t("waiting.kick"), UDim2.new(1, -8, 0.5, 0), UDim2.fromOffset(58, 28), function() end, "danger")
-		kick.AnchorPoint = Vector2.new(1, 0.5)
-		kick.TextSize = 11
+		local kick = UITheme.createButton(row, {
+			name = "Kick",
+			anchorPoint = Vector2.new(1, 0.5),
+			position = UDim2.new(0.48, -6, 0.5, 0),
+			size = UDim2.fromOffset(42, 22),
+			text = t("waiting.kick"),
+			style = "danger",
+			font = Fonts.Heading,
+			textSize = 10,
+			zIndex = 6,
+		})
 		kick.Visible = false
+
+		-- 2. Faction selector (~27%)
+		local factionBtn = UITheme.createButton(row, {
+			name = "SlotFactionBtn",
+			position = UDim2.new(0.48, 2, 0, 0),
+			size = UDim2.new(0.28, -4, 1, 0),
+			text = "-",
+			style = "crimson",
+			font = Fonts.SemiBold,
+			textSize = 11,
+			xAlign = Enum.TextXAlignment.Left,
+			zIndex = 4,
+		})
+		local fPad = Instance.new("UIPadding")
+		fPad.PaddingLeft = UDim.new(0, 6)
+		fPad.PaddingRight = UDim.new(0, 4)
+		fPad.Parent = factionBtn
+
+		-- 3. Color selector (~24%) with color swatch
+		local colorBtn = UITheme.createButton(row, {
+			name = "SlotColorBtn",
+			position = UDim2.new(0.76, 2, 0, 0),
+			size = UDim2.new(0.24, -2, 1, 0),
+			text = "",
+			style = "crimson",
+			font = Fonts.SemiBold,
+			textSize = 11,
+			xAlign = Enum.TextXAlignment.Left,
+			zIndex = 4,
+		})
+		local swatch = Instance.new("Frame")
+		swatch.Name = "ColorSwatch"
+		swatch.AnchorPoint = Vector2.new(0, 0.5)
+		swatch.Position = UDim2.new(0, 6, 0.5, 0)
+		swatch.Size = UDim2.fromOffset(12, 12)
+		swatch.BackgroundColor3 = WaitingRoom.getColor3(WaitingRoom.defaultColorForSlot(index))
+		swatch.BorderSizePixel = 0
+		swatch.Active = false
+		swatch.ZIndex = 5
+		swatch.Parent = colorBtn
+		local cPad = Instance.new("UIPadding")
+		cPad.PaddingLeft = UDim.new(0, 22)
+		cPad.PaddingRight = UDim.new(0, 4)
+		cPad.Parent = colorBtn
+
+		local slotInfo = {
+			index = index,
+			row = row,
+			playerBtn = playerBtn,
+			factionBtn = factionBtn,
+			colorBtn = colorBtn,
+			swatch = swatch,
+			kick = kick,
+			slotData = nil,
+		}
+
+		playerBtn.Activated:Connect(function()
+			local waitingRoomId = waiting:GetAttribute("RoomId")
+			local current = slotInfo.slotData
+			if not waitingRoomId or typeof(current) ~= "table" then return end
+			if current.state == "human" then
+				local uid = tostring(current.userId or "")
+				local rec = S.playerRecords[uid] or {wins = 0, losses = 0}
+				local displayName = tostring(current.name or t("lobby.chatCommanderFallback"))
+				Fn.appendRichLine(
+					waitingChatLog,
+					t("waiting.recordLine", {name = displayName, wins = rec.wins or 0, losses = rec.losses or 0}),
+					"#FACC15"
+				)
+			elseif waiting:GetAttribute("IsHost") == true then
+				local nextState = nextSlotStateCycle(tostring(current.state or "empty"))
+				RoomAction:FireServer({
+					type = "SetSlotState",
+					id = waitingRoomId,
+					slotIndex = index,
+					state = nextState,
+				})
+			end
+		end)
+
 		kick.Activated:Connect(function()
 			local targetUserId = kick:GetAttribute("TargetUserId")
 			local waitingRoomId = waiting:GetAttribute("RoomId")
@@ -10188,50 +11606,150 @@ do
 				RoomAction:FireServer({type = "Kick", id = waitingRoomId, targetUserId = targetUserId})
 			end
 		end)
-		slotLabels[index] = {row = row, teamStrip = teamStrip, text = text, subText = subText, readyBadge = readyBadge, kick = kick}
+
+		factionBtn.Activated:Connect(function()
+			local waitingRoomId = waiting:GetAttribute("RoomId")
+			local current = slotInfo.slotData
+			if not waitingRoomId or typeof(current) ~= "table" then return end
+			if current.state ~= "human" and current.state ~= "ai" then return end
+			local isHost = waiting:GetAttribute("IsHost") == true
+			local canEdit = (current.state == "human" and current.userId == player.UserId) or (current.state == "ai" and isHost)
+			if not canEdit then return end
+			RoomAction:FireServer({
+				type = "SetSlotRace",
+				id = waitingRoomId,
+				slotIndex = index,
+				race = "Terra Federation",
+			})
+			Fn.appendRichLine(waitingChatLog, t("waiting.lockedFactionHint"), "#A5B8D9")
+		end)
+
+		colorBtn.Activated:Connect(function()
+			local waitingRoomId = waiting:GetAttribute("RoomId")
+			local current = slotInfo.slotData
+			if not waitingRoomId or typeof(current) ~= "table" then return end
+			if current.state ~= "human" and current.state ~= "ai" then return end
+			local isHost = waiting:GetAttribute("IsHost") == true
+			local canEdit = (current.state == "human" and current.userId == player.UserId) or (current.state == "ai" and isHost)
+			if not canEdit then return end
+			local nextCol = WaitingRoom.nextColor(current.color or WaitingRoom.defaultColorForSlot(index))
+			RoomAction:FireServer({
+				type = "SetSlotColor",
+				id = waitingRoomId,
+				slotIndex = index,
+				color = nextCol,
+			})
+		end)
+
+		slotRows[index] = slotInfo
 	end
 
-	local deployControls = UITheme.createCrimsonConsole(waitingLeft, {name = "DeployControls", anchorPoint = Vector2.new(0, 1), position = UDim2.new(0, 0, 1, 0), size = UDim2.new(1, 0, 0, 102), backgroundColor = Colors.SteelDark, strokeColor = Colors.BronzeLight})
-	UI.raceLabel = UITheme.createLabel(deployControls, {name = "RaceChoices", position = UDim2.fromOffset(10, 6), size = UDim2.new(1, -20, 0, 18), text = t("waiting.raceChoices"), font = Fonts.SemiBold, textSize = 10, textColor = Colors.IceBlue})
+	-- Right Column (~40%): Square Map Preview + StarCraft Map Briefing Specs
+	local waitingRight = UITheme.createCrimsonConsole(waitingModal.body, {
+		name = "WaitingRight",
+		position = UDim2.new(0.60, 6, 0, 0),
+		size = UDim2.new(0.40, -6, 1, 0),
+		backgroundColor = Colors.Void,
+		backgroundTransparency = 0.14,
+		strokeColor = Colors.CrimsonBorder,
+		topGlow = true,
+	})
 
-	UI.team1Btn = button(deployControls, "Team1", t("waiting.team1"), UDim2.fromOffset(10, 30), UDim2.fromOffset(102, 52), function()
-		local waitingRoomId = waiting:GetAttribute("RoomId")
-		if waitingRoomId then RoomAction:FireServer({type = "SetTeam", id = waitingRoomId, team = 1}) end
-	end, "crimson")
+	local previewWrap = Instance.new("Frame")
+	previewWrap.Name = "WaitingPreviewWrap"
+	previewWrap.Position = UDim2.fromOffset(8, 8)
+	previewWrap.Size = UDim2.new(1, -16, 0.44, -8)
+	previewWrap.BackgroundTransparency = 1
+	previewWrap.Active = false
+	previewWrap.Parent = waitingRight
 
-	UI.team2Btn = button(deployControls, "Team2", t("waiting.team2Cycle"), UDim2.fromOffset(118, 30), UDim2.fromOffset(124, 52), function()
-		local waitingRoomId = waiting:GetAttribute("RoomId")
-		if waitingRoomId then
-			if waiting:GetAttribute("Mode") == "FFA" then
-				local currentTeam = waiting:GetAttribute("SelfTeam") or 1
-				local nextTeam = currentTeam >= 8 and 1 or currentTeam + 1
-				waiting:SetAttribute("SelfTeam", nextTeam)
-				RoomAction:FireServer({type = "SetTeam", id = waitingRoomId, team = nextTeam})
-			else
-				RoomAction:FireServer({type = "SetTeam", id = waitingRoomId, team = 2})
-			end
-		end
-	end, "crimson")
+	local waitingMapPreview = UITheme.createCrimsonConsole(previewWrap, {
+		name = "WaitingMapPreview",
+		anchorPoint = Vector2.new(0.5, 0.5),
+		position = UDim2.fromScale(0.5, 0.5),
+		size = UDim2.fromScale(1, 1),
+		strokeColor = Colors.BronzeLight,
+		clipsDescendants = true,
+	})
+	local squareConstraint = Instance.new("UIAspectRatioConstraint")
+	squareConstraint.AspectRatio = 1
+	squareConstraint.DominantAxis = Enum.DominantAxis.Height
+	squareConstraint.Parent = waitingMapPreview
+	UITheme.renderMapPreview(waitingMapPreview, resolveMapModule("LostCanyon"), {showFooter = false})
 
-	UI.selectTerraBtn = button(deployControls, "SelectTerra", t("waiting.selectTerra"), UDim2.fromOffset(248, 30), UDim2.new(1, -258, 0, 52), function()
-		local waitingRoomId = waiting:GetAttribute("RoomId")
-		if waitingRoomId then RoomAction:FireServer({type = "SetRace", id = waitingRoomId, race = "Terra Federation"}) end
-	end, "crimsonGreen")
+	local briefingScroll = Instance.new("ScrollingFrame")
+	briefingScroll.Name = "WaitingBriefingScroll"
+	briefingScroll.Position = UDim2.new(0, 8, 0.44, 4)
+	briefingScroll.Size = UDim2.new(1, -16, 0.56, -12)
+	briefingScroll.BackgroundTransparency = 1
+	briefingScroll.BorderSizePixel = 0
+	briefingScroll.ScrollBarThickness = 4
+	briefingScroll.ScrollBarImageColor3 = Colors.CrimsonBorder
+	briefingScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	briefingScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	briefingScroll.Parent = waitingRight
+	local briefLayout = Instance.new("UIListLayout")
+	briefLayout.Padding = UDim.new(0, 4)
+	briefLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	briefLayout.Parent = briefingScroll
 
-	local waitingRight = Instance.new("Frame")
-	waitingRight.Name = "WaitingRight"
-	waitingRight.Position = UDim2.new(0.58, 8, 0, 0)
-	waitingRight.Size = UDim2.new(0.42, -8, 1, 0)
-	waitingRight.BackgroundTransparency = 1
-	waitingRight.Parent = waitingModal.body
+	local function makeBriefRow(name: string, labelKey: string): (Frame, TextLabel, TextLabel)
+		local holder = Instance.new("Frame")
+		holder.Name = name
+		holder.Size = UDim2.new(1, -4, 0, 22)
+		holder.BackgroundTransparency = 1
+		holder.Active = false
+		holder.Parent = briefingScroll
 
-	local waitingMapPreview = UITheme.createCrimsonConsole(waitingRight, {name = "WaitingMapPreview", position = UDim2.fromOffset(0, 0), size = UDim2.new(1, 0, 0, 206), strokeColor = Colors.BronzeLight, clipsDescendants = true})
-	UITheme.renderMapPreview(waitingMapPreview, resolveMapModule("LostCanyon"))
+		local keyLbl = UITheme.createLabel(holder, {
+			name = "Key",
+			position = UDim2.fromOffset(4, 0),
+			size = UDim2.new(0.42, -4, 1, 0),
+			text = t(labelKey),
+			font = Fonts.SemiBold,
+			textSize = 11,
+			textColor = Colors.IceBlue,
+		})
+		local valLbl = UITheme.createLabel(holder, {
+			name = "Val",
+			position = UDim2.new(0.42, 4, 0, 0),
+			size = UDim2.new(0.58, -8, 1, 0),
+			text = "-",
+			font = Fonts.Heading,
+			textSize = 12,
+			textColor = Colors.TextPrimary,
+			xAlign = Enum.TextXAlignment.Right,
+		})
+		return holder, keyLbl, valLbl
+	end
 
-	local waitingSummaryBar = UITheme.createCrimsonConsole(waitingRight, {name = "WaitingSummary", position = UDim2.fromOffset(0, 214), size = UDim2.new(1, 0, 0, 54), backgroundColor = Colors.SteelDark})
-	local waitingReadySummary = UITheme.createLabel(waitingSummaryBar, {position = UDim2.fromOffset(10, 4), size = UDim2.new(1, -20, 0, 18), text = t("waiting.deployStatus", {ready = 0, occupied = 0}), font = Fonts.SemiBold, textSize = 11, textColor = Colors.EmeraldBright})
+	local _, briefGameNameKey, briefGameNameVal = makeBriefRow("BriefGameName", "waiting.briefGameName")
+	local briefPwdRow, briefPwdKey, briefPwdVal = makeBriefRow("BriefPassword", "waiting.briefPassword")
+	briefPwdRow.Visible = false
+	local _, briefMapNameKey, briefMapNameVal = makeBriefRow("BriefMapName", "waiting.briefMapName")
+	local _, briefGameTypeKey, briefGameTypeVal = makeBriefRow("BriefGameType", "waiting.briefGameType")
+	local _, briefTeamsKey, briefTeamsVal = makeBriefRow("BriefTeams", "waiting.briefTeams")
+	local _, briefMapSizeKey, briefMapSizeVal = makeBriefRow("BriefMapSize", "waiting.briefMapSize")
+	local _, briefSpeedKey, briefSpeedVal = makeBriefRow("BriefGameSpeed", "waiting.briefGameSpeed")
 
-	local hostMap = button(waitingSummaryBar, "HostMap", t("waiting.hostMap", {map = mapDisplayName("LostCanyon")}), UDim2.fromOffset(10, 24), UDim2.new(0.54, -14, 0, 24), function()
+	local waitingReadySummary = UITheme.createLabel(briefingScroll, {
+		name = "WaitingReadySummary",
+		size = UDim2.new(1, -8, 0, 20),
+		text = t("waiting.deployStatus", {ready = 0, occupied = 0}),
+		font = Fonts.SemiBold,
+		textSize = 11,
+		textColor = Colors.EmeraldBright,
+		xAlign = Enum.TextXAlignment.Center,
+	})
+
+	local hostControlsRow = Instance.new("Frame")
+	hostControlsRow.Name = "HostControlsRow"
+	hostControlsRow.Size = UDim2.new(1, -4, 0, 28)
+	hostControlsRow.BackgroundTransparency = 1
+	hostControlsRow.Active = false
+	hostControlsRow.Parent = briefingScroll
+
+	local hostMap = button(hostControlsRow, "HostMap", t("waiting.hostMap", {map = mapDisplayName("LostCanyon")}), UDim2.fromOffset(0, 0), UDim2.new(0.54, -3, 1, 0), function()
 		local waitingRoomId = waiting:GetAttribute("RoomId")
 		if waitingRoomId then
 			local mapCycle = getPublishedMapIds()
@@ -10245,7 +11763,7 @@ do
 	hostMap.TextSize = 11
 	hostMap.Visible = false
 
-	local hostMode = button(waitingSummaryBar, "HostMode", t("waiting.hostMode", {mode = "4:4"}), UDim2.new(0.54, 4, 0, 24), UDim2.new(0.46, -14, 0, 24), function()
+	local hostMode = button(hostControlsRow, "HostMode", t("waiting.hostMode", {mode = "4:4"}), UDim2.new(0.54, 3, 0, 0), UDim2.new(0.46, -3, 1, 0), function()
 		local waitingRoomId = waiting:GetAttribute("RoomId")
 		if waitingRoomId then
 			local modes = if waiting:GetAttribute("Map") == "Plains2v2" then {"2:2"} else {"1:1", "2:2", "3:3", "4:4", "FFA"}
@@ -10260,42 +11778,24 @@ do
 	hostMode.TextSize = 11
 	hostMode.Visible = false
 
-	local waitingChatPanel = UITheme.createCrimsonConsole(waitingRight, {name = "WaitingChatPanel", position = UDim2.fromOffset(0, 276), size = UDim2.new(1, 0, 1, -276)})
-	local waitingChatLog = Instance.new("ScrollingFrame")
-	waitingChatLog.Name = "WaitingChatLog"
-	waitingChatLog.Position = UDim2.fromOffset(8, 8)
-	waitingChatLog.Size = UDim2.new(1, -16, 1, -54)
-	waitingChatLog.BackgroundTransparency = 1
-	waitingChatLog.BorderSizePixel = 0
-	waitingChatLog.ScrollBarThickness = 4
-	waitingChatLog.ScrollBarImageColor3 = Colors.CrimsonBorder
-	waitingChatLog.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	waitingChatLog.CanvasSize = UDim2.new(0, 0, 0, 0)
-	waitingChatLog.Parent = waitingChatPanel
-	Instance.new("UIListLayout", waitingChatLog).Padding = UDim.new(0, 2)
-
-	local waitingChatBox = UITheme.createTextBox(waitingChatPanel, {
-		name = "WaitingChatInput",
-		anchorPoint = Vector2.new(0, 1),
-		position = UDim2.new(0, 8, 1, -8),
-		size = UDim2.new(1, -16, 0, 36),
-		placeholder = t("waiting.chatPlaceholder"),
-		textEditable = true,
-	})
-	waitingChatBox.FocusLost:Connect(function(enterPressed)
-		if enterPressed and waitingChatBox.Text ~= "" then
-			Fn.sendChatMessage(waitingChatBox.Text, waitingChatBox)
+	-- Footer: Left team-switch control | Right: [Start Game / Ready] + [Leave]
+	local switchTeamBtn = button(waitingModal.footer, "SwitchTeam", t("waiting.switchTeam"), UDim2.new(0, 12, 0.5, 0), UDim2.new(0.24, -8, 0, 38), function()
+		local waitingRoomId = waiting:GetAttribute("RoomId")
+		if not waitingRoomId then return end
+		local currentTeam = tonumber(waiting:GetAttribute("SelfTeam")) or 1
+		if waiting:GetAttribute("Mode") == "FFA" then
+			local nextTeam = currentTeam >= 8 and 1 or currentTeam + 1
+			RoomAction:FireServer({type = "SetTeam", id = waitingRoomId, team = nextTeam})
+		else
+			local nextTeam = currentTeam == 1 and 2 or 1
+			RoomAction:FireServer({type = "SetTeam", id = waitingRoomId, team = nextTeam})
 		end
-	end)
-
-	local closeWaitingBtn = button(waitingModal.footer, "CloseWaiting", t("waiting.leave"), UDim2.new(0, 16, 0.5, 0), UDim2.fromOffset(142, 44), function()
-		RoomAction:FireServer({type = "Leave"})
-		waiting.Visible = false
 	end, "crimson")
-	closeWaitingBtn.AnchorPoint = Vector2.new(0, 0.5)
+	switchTeamBtn.AnchorPoint = Vector2.new(0, 0.5)
+	switchTeamBtn.TextSize = 12
 
 	local readyButton: TextButton
-	readyButton = button(waitingModal.footer, "Ready", t("waiting.ready"), UDim2.new(1, -244, 0.5, 0), UDim2.fromOffset(152, 44), function()
+	readyButton = button(waitingModal.footer, "Ready", t("waiting.ready"), UDim2.new(0.74, -6, 0.5, 0), UDim2.new(0.32, -8, 0, 38), function()
 		local waitingRoomId = waiting:GetAttribute("RoomId")
 		local ready = not (waiting:GetAttribute("Ready") == true)
 		waiting:SetAttribute("Ready", ready)
@@ -10304,14 +11804,23 @@ do
 		if waitingRoomId then RoomAction:FireServer({type = "SetReady", id = waitingRoomId, ready = ready}) end
 	end, "crimsonGreen")
 	readyButton.AnchorPoint = Vector2.new(1, 0.5)
+	readyButton.TextSize = 13
 
-	local hostStart = button(waitingModal.footer, "HostStart", t("waiting.startMatch"), UDim2.new(1, -16, 0.5, 0), UDim2.fromOffset(216, 44), function()
+	local hostStart = button(waitingModal.footer, "HostStart", t("waiting.startMatch"), UDim2.new(0.74, -6, 0.5, 0), UDim2.new(0.32, -8, 0, 38), function()
 		local waitingRoomId = waiting:GetAttribute("RoomId")
 		if waitingRoomId then RoomAction:FireServer({type = "Start", id = waitingRoomId}) end
 	end, "amber")
 	hostStart.AnchorPoint = Vector2.new(1, 0.5)
-	hostStart.TextSize = 15
+	hostStart.TextSize = 14
 	hostStart.Visible = false
+
+	local closeWaitingBtn = button(waitingModal.footer, "CloseWaiting", t("waiting.leaveShort"), UDim2.new(1, -12, 0.5, 0), UDim2.new(0.24, -8, 0, 38), function()
+		S.lastCreatedRoomPassword = ""
+		RoomAction:FireServer({type = "Leave"})
+		waiting.Visible = false
+	end, "crimson")
+	closeWaitingBtn.AnchorPoint = Vector2.new(1, 0.5)
+	closeWaitingBtn.TextSize = 13
 
 	UI.waitingModal = waitingModal
 	UI.waiting = waiting
@@ -10320,6 +11829,7 @@ do
 	UI.closeWaitingBtn = closeWaitingBtn
 	UI.readyButton = readyButton
 	UI.hostStart = hostStart
+	UI.switchTeamBtn = switchTeamBtn
 
 	Fn.refreshChatStatusText = function()
 		UI.chatBox.PlaceholderText = t("lobby.chatInputPlaceholder")
@@ -10365,9 +11875,14 @@ do
 	end
 
 	Fn.applyWaitingRoom = function(state)
-		if typeof(state.waitingRoom) ~= "table" then
+		if typeof(state.records) == "table" then
+			S.playerRecords = state.records
+		end
+		if typeof(state.waitingRoom) ~= "table" or state.started == true then
 			waiting.Visible = false
-			S.lastWaitingState = nil
+			if typeof(state.waitingRoom) ~= "table" then
+				S.lastWaitingState = nil
+			end
 			return
 		end
 		S.lastWaitingState = state
@@ -10377,64 +11892,137 @@ do
 		waiting:SetAttribute("Map", waitingRoom.map)
 		waiting:SetAttribute("Mode", waitingRoom.mode)
 
+		local isHost = waitingRoom.hostUserId == player.UserId
+		waiting:SetAttribute("IsHost", isHost)
+
+		local mapModule = resolveMapModule(waitingRoom.map)
 		local mapDisp = mapDisplayName(waitingRoom.map)
 		local modeDisp = Localization.modeName(waitingRoom.mode)
+		local isTeamMode = waitingRoom.mode == "2:2" or waitingRoom.mode == "3:3" or waitingRoom.mode == "4:4"
+		local maxSlots = WaitingRoom.modeMaxSlots(waitingRoom.mode)
+		local teamSize = math.floor(maxSlots / 2)
+
 		UITheme.setBadgeTone(waitingModeLabel, t("waiting.modeMapBadge", {mode = modeDisp, map = mapDisp}), Colors.Amber)
+		UITheme.renderMapPreview(waitingMapPreview, mapModule, {showFooter = false})
+
+		-- Update briefing labels
+		briefGameNameKey.Text = t("waiting.briefGameName")
+		briefGameNameVal.Text = tostring(waitingRoom.roomName or state.name or "-")
+		briefPwdKey.Text = t("waiting.briefPassword")
+		briefPwdRow.Visible = isHost and waitingRoom.hasPassword == true
+		briefPwdVal.Text = if S.lastCreatedRoomPassword ~= "" then S.lastCreatedRoomPassword else "••••"
+		briefMapNameKey.Text = t("waiting.briefMapName")
+		briefMapNameVal.Text = mapDisp
+		briefGameTypeKey.Text = t("waiting.briefGameType")
+		briefGameTypeVal.Text = Localization.modeName(waitingRoom.gameType or "Standard")
+		briefTeamsKey.Text = t("waiting.briefTeams")
+		briefTeamsVal.Text = modeDisp
+		briefMapSizeKey.Text = t("waiting.briefMapSize")
+		local mW = mapModule and mapModule.MapSize and mapModule.MapSize.Width or 240
+		local mL = mapModule and mapModule.MapSize and mapModule.MapSize.Length or 240
+		briefMapSizeVal.Text = string.format("%dx%d", mW, mL)
+		briefSpeedKey.Text = t("waiting.briefGameSpeed")
+		briefSpeedVal.Text = Localization.speedName(waitingRoom.gameSpeed or state.speed or "Fastest")
+
 		hostMap.Text = t("waiting.hostMap", {map = mapDisp})
 		hostMode.Text = t("waiting.hostMode", {mode = modeDisp})
-		UITheme.renderMapPreview(waitingMapPreview, resolveMapModule(waitingRoom.map))
-
-		local isHost = waitingRoom.hostUserId == player.UserId
 		hostMap.Visible = isHost
 		hostMode.Visible = isHost
+		hostControlsRow.Visible = isHost
 		hostStart.Visible = isHost
+		readyButton.Visible = not isHost
+		switchTeamBtn.Text = t("waiting.switchTeam")
+		switchTeamBtn.Visible = waitingRoom.mode ~= "1:1"
+
+		-- Group headers: Home Team / Away Team for 2:2, 3:3, 4:4; Players for 1:1 / FFA
+		homeTeamHeaderLbl.Text = if isTeamMode then t("waiting.homeTeam") else t("waiting.playersHeader")
+		awayTeamHeaderLbl.Text = t("waiting.awayTeam")
+		awayTeamHeaderBar.Visible = isTeamMode
 
 		local occupiedCount = 0
 		local readyCount = 0
 		for index = 1, 8 do
 			local slot = waitingRoom.slots and waitingRoom.slots[index]
-			local slotView = slotLabels[index]
-			slotView.kick.Text = t("waiting.kick")
-			if typeof(slot) == "table" and slot.state ~= "empty" then
-				occupiedCount += 1
-				if slot.ready then readyCount += 1 end
-				local isSlotHost = slot.userId == waitingRoom.hostUserId
-				local hostMark = isSlotHost and t("waiting.hostTag") or ""
-				local teamNum = tonumber(slot.team) or 1
-				local slotDisplayName = if slot.state == "ai" then t("waiting.aiCommander") else tostring(slot.name or t("lobby.chatCommanderFallback"))
-				slotView.teamStrip.BackgroundColor3 = teamNum == 1 and Colors.Team1 or Colors.Team2
-				slotView.text.Text = slotDisplayName .. hostMark
-				slotView.text.TextColor3 = Colors.TextPrimary
-				slotView.subText.Text = t("waiting.slotSub", {race = Localization.factionName(slot.race or "Terra Federation"), team = t("waiting.teamLabel", {num = teamNum})})
-				UITheme.setBadgeTone(slotView.readyBadge, slot.ready and t("waiting.badgeReady") or t("waiting.badgeStandby"), slot.ready and Colors.EmeraldBright or Colors.Amber)
-				slotView.kick.Visible = isHost and slot.userId ~= player.UserId
-				slotView.kick:SetAttribute("TargetUserId", slot.userId)
-				if slot.userId == player.UserId then
-					waiting:SetAttribute("Ready", slot.ready == true)
-					waiting:SetAttribute("SelfTeam", teamNum)
-					readyButton.Text = slot.ready and t("waiting.readyDone") or t("waiting.ready")
-					UITheme.styleButton(readyButton, slot.ready and "success" or "crimsonGreen")
+			local info = slotRows[index]
+			info.slotData = slot
+			info.kick.Text = t("waiting.kick")
+
+			local visibleSlot = index <= maxSlots
+			info.row.Visible = visibleSlot
+			if visibleSlot then
+				if isTeamMode then
+					local slotTeam = (typeof(slot) == "table" and tonumber(slot.team)) or (index <= teamSize and 1 or 2)
+					info.row.LayoutOrder = (slotTeam == 1 and 10 or 50) + index
+				else
+					info.row.LayoutOrder = 10 + index
 				end
-			elseif typeof(slot) == "table" and slot.state == "closed" then
-				slotView.teamStrip.BackgroundColor3 = Colors.BevelRim
-				slotView.text.Text = t("waiting.closedSlot")
-				slotView.text.TextColor3 = Colors.TextDim
-				slotView.subText.Text = t("waiting.awaitingSlot")
-				UITheme.setBadgeTone(slotView.readyBadge, t("waiting.closedSlot"), Colors.TextDim)
-				slotView.kick.Visible = false
-			else
-				slotView.teamStrip.BackgroundColor3 = Colors.BevelRim
-				slotView.text.Text = t("waiting.emptySlot")
-				slotView.text.TextColor3 = Colors.TextDim
-				slotView.subText.Text = t("waiting.awaitingSlot")
-				UITheme.setBadgeTone(slotView.readyBadge, t("waiting.badgeEmpty"), Colors.TextDim)
-				slotView.kick.Visible = false
+
+				local slotState = typeof(slot) == "table" and tostring(slot.state or "empty") or "empty"
+				local slotColorKey = (typeof(slot) == "table" and slot.color) or WaitingRoom.defaultColorForSlot(index)
+				local slotColor3 = WaitingRoom.getColor3(slotColorKey)
+
+				if slotState == "human" then
+					occupiedCount += 1
+					if slot.ready then readyCount += 1 end
+					local isSlotHost = slot.userId == waitingRoom.hostUserId
+					local prefix = isSlotHost and "★ " or ""
+					local suffix = slot.ready and " ✓" or ""
+					info.playerBtn.Text = prefix .. tostring(slot.name or t("lobby.chatCommanderFallback")) .. suffix
+					info.playerBtn.TextColor3 = isSlotHost and Colors.Amber or Colors.EmeraldBright
+					info.factionBtn.Text = Localization.factionName(slot.race or "Terra Federation") .. " ▼"
+					info.factionBtn.TextColor3 = Colors.TextPrimary
+					info.swatch.Visible = true
+					info.swatch.BackgroundColor3 = slotColor3
+					info.colorBtn.Text = Localization.colorName(slotColorKey) .. " ▼"
+					info.colorBtn.TextColor3 = Colors.TextPrimary
+					info.kick.Visible = isHost and slot.userId ~= player.UserId
+					info.kick:SetAttribute("TargetUserId", slot.userId)
+					if slot.userId == player.UserId then
+						waiting:SetAttribute("Ready", slot.ready == true)
+						waiting:SetAttribute("SelfTeam", tonumber(slot.team) or 1)
+						readyButton.Text = slot.ready and t("waiting.readyDone") or t("waiting.ready")
+						UITheme.styleButton(readyButton, slot.ready and "success" or "crimsonGreen")
+					end
+				elseif slotState == "ai" then
+					occupiedCount += 1
+					readyCount += 1
+					info.playerBtn.Text = t("waiting.slotComputer") .. (isHost and "  ▼" or "")
+					info.playerBtn.TextColor3 = Colors.Cyan
+					info.factionBtn.Text = Localization.factionName(slot.race or "Terra Federation") .. (isHost and " ▼" or "")
+					info.factionBtn.TextColor3 = Colors.TextPrimary
+					info.swatch.Visible = true
+					info.swatch.BackgroundColor3 = slotColor3
+					info.colorBtn.Text = Localization.colorName(slotColorKey) .. (isHost and " ▼" or "")
+					info.colorBtn.TextColor3 = Colors.TextPrimary
+					info.kick.Visible = false
+				elseif slotState == "closed" then
+					info.playerBtn.Text = t("waiting.slotClosed") .. (isHost and "  ▼" or "")
+					info.playerBtn.TextColor3 = Colors.TextDim
+					info.factionBtn.Text = "-"
+					info.factionBtn.TextColor3 = Colors.TextDim
+					info.swatch.Visible = false
+					info.colorBtn.Text = "-"
+					info.colorBtn.TextColor3 = Colors.TextDim
+					info.kick.Visible = false
+				else
+					info.playerBtn.Text = t("waiting.slotOpen") .. (isHost and "  ▼" or "")
+					info.playerBtn.TextColor3 = Colors.EmeraldBright
+					info.factionBtn.Text = "-"
+					info.factionBtn.TextColor3 = Colors.TextDim
+					info.swatch.Visible = false
+					info.colorBtn.Text = "-"
+					info.colorBtn.TextColor3 = Colors.TextDim
+					info.kick.Visible = false
+				end
 			end
 		end
 		waitingReadySummary.Text = t("waiting.deployStatus", {ready = readyCount, occupied = occupiedCount})
 	end
 
 	RoomUpdate.OnClientEvent:Connect(function(state)
+		if typeof(state) == "table" and typeof(state.records) == "table" then
+			S.playerRecords = state.records
+		end
 		if typeof(state) == "table" and typeof(state.waitingRoom) == "table" then
 			Fn.applyWaitingRoom(state)
 		elseif typeof(state) == "table" and state.type == "MatchStarting" then
@@ -11424,10 +13012,16 @@ do
 	padButton("right", ">", UDim2.fromOffset(114, 60))
 
 	-- Match End Modal
-	local matchEndModal = UITheme.createModal(matchUi, {name = "MatchEndOverlay", title = t("match.completeTitle"), size = UDim2.fromOffset(440, 240), accentColor = Colors.Amber, zIndex = 55})
+	local matchEndModal = UITheme.createModal(matchUi, {name = "MatchEndOverlay", title = t("match.completeTitle"), size = UDim2.fromOffset(440, 240), scaleSize = UDim2.fromScale(0.86, 0.68), minSize = Vector2.new(280, 190), scrollableBody = true, accentColor = Colors.Amber, zIndex = 55})
 	UI.matchEndHeading = UITheme.createLabel(matchEndModal.body, {position = UDim2.fromOffset(0, 10), size = UDim2.new(1, 0, 0, 34), text = t("match.victory"), font = Fonts.Display, textSize = 28, textColor = Colors.EmeraldBright, xAlign = Enum.TextXAlignment.Center})
 	UI.matchEndDetails = UITheme.createLabel(matchEndModal.body, {position = UDim2.fromOffset(0, 52), size = UDim2.new(1, 0, 0, 44), text = t("match.endDetails", {elapsed = "00:00", reason = "-"}), font = Fonts.SemiBold, textSize = 13, textColor = Colors.TextMuted, xAlign = Enum.TextXAlignment.Center, wrapped = true})
-	local matchEndReturn = button(matchEndModal.footer, "ReturnToLobby", t("match.dismiss"), UDim2.new(0.5, 0, 0.5, 0), UDim2.fromOffset(168, 40), function() matchEndModal.backdrop.Visible = false end, "crimsonGreen")
+	local matchEndReturn = button(matchEndModal.footer, "ReturnToLobby", t("match.dismiss"), UDim2.new(0.5, 0, 0.5, 0), UDim2.fromOffset(168, 40), function()
+		matchEndModal.backdrop.Visible = false
+		matchUi.Visible = false
+		lobby.Visible = true
+		UI.waiting.Visible = false
+		LobbyRefresh:FireServer({query = "", emptyOnly = false})
+	end, "crimsonGreen")
 	matchEndReturn.AnchorPoint = Vector2.new(0.5, 0.5)
 
 	UI.mobileHud = mobileHud
@@ -11589,7 +13183,18 @@ do
 		Fn.refreshSelectionPanel()
 	end
 
-	local function applyCamera()
+	local function applyCamera(force: boolean?)
+		if not force
+			and S.lastCameraX == S.cameraPosition.X
+			and S.lastCameraY == S.cameraPosition.Y
+			and S.lastCameraZoom == S.cameraZoom
+			and matchCamera.CameraType == Enum.CameraType.Scriptable
+		then
+			return
+		end
+		S.lastCameraX = S.cameraPosition.X
+		S.lastCameraY = S.cameraPosition.Y
+		S.lastCameraZoom = S.cameraZoom
 		local zoomDistance = 78 / S.cameraZoom
 		local cameraHeight = 78 / S.cameraZoom
 		matchCamera.CameraType = Enum.CameraType.Scriptable
@@ -11758,6 +13363,7 @@ do
 	end)
 
 	UserInputService.InputEnded:Connect(function(input)
+		if not matchUi.Visible then return end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 and S.boxSelecting then
 			S.boxSelecting = false
 			UI.selectionBox.Visible = false
@@ -11804,29 +13410,47 @@ do
 		end
 	end)
 
+	local minimapBlipPool: {Frame} = {}
+	local function getMinimapBlip(index: number): Frame
+		local blip = minimapBlipPool[index]
+		if blip and blip.Parent == UI.minimapEntityLayer then
+			return blip
+		end
+		blip = Instance.new("Frame")
+		blip.Name = "MinimapBlip_" .. tostring(index)
+		blip.AnchorPoint = Vector2.new(0.5, 0.5)
+		blip.BorderSizePixel = 0
+		blip.Active = false
+		blip.ZIndex = 45
+		blip.Parent = UI.minimapEntityLayer
+		minimapBlipPool[index] = blip
+		return blip
+	end
+
 	local function refreshMinimapEntities()
-		clearListItems(UI.minimapEntityLayer)
 		local w = S.activeMapMetadata and S.activeMapMetadata.MapSize and tonumber(S.activeMapMetadata.MapSize.Width) or S.mapSize
 		local l = S.activeMapMetadata and S.activeMapMetadata.MapSize and tonumber(S.activeMapMetadata.MapSize.Length) or S.mapSize
 		local baseHp = 0
 		local baseMaxHp = 0
+		local usedBlips = 0
 
 		local matchFolder = workspace:FindFirstChild("StarfallMatch")
 		if matchFolder then
 			for _, child in matchFolder:GetChildren() do
 				if child:IsA("BasePart") and child:GetAttribute("Owner") ~= nil then
+					usedBlips += 1
 					local u = math.clamp((child.Position.X + w * 0.5) / w, 0, 1)
 					local v = math.clamp((child.Position.Z + l * 0.5) / l, 0, 1)
 					local isFriendly = child:GetAttribute("Owner") == player.UserId
 					local isBuilding = child:GetAttribute("Building") == true
-					local blip = Instance.new("Frame")
-					blip.AnchorPoint = Vector2.new(0.5, 0.5)
+					local slotColorAttr = child:GetAttribute("SlotColor")
+					local blip = getMinimapBlip(usedBlips)
 					blip.Position = UDim2.fromScale(u, v)
 					blip.Size = isBuilding and UDim2.fromOffset(7, 7) or UDim2.fromOffset(4, 4)
-					blip.BackgroundColor3 = isFriendly and Colors.EmeraldBright or Colors.Crimson
-					blip.BorderSizePixel = 0
-					blip.ZIndex = 45
-					blip.Parent = UI.minimapEntityLayer
+					blip.BackgroundColor3 = if type(slotColorAttr) == "string" and WaitingRoom.isValidColor(slotColorAttr)
+						then WaitingRoom.getColor3(slotColorAttr)
+						else (isFriendly and Colors.EmeraldBright or Colors.Crimson)
+					blip.Visible = true
 
 					if isFriendly and child:GetAttribute("Kind") == "Command Center" then
 						baseHp += tonumber(child:GetAttribute("Health")) or 0
@@ -11834,6 +13458,10 @@ do
 					end
 				end
 			end
+		end
+		for i = usedBlips + 1, #minimapBlipPool do
+			local blip = minimapBlipPool[i]
+			if blip then blip.Visible = false end
 		end
 
 		if baseMaxHp > 0 then
@@ -11848,7 +13476,29 @@ do
 		UI.minimapCameraRect.Size = UDim2.fromScale(viewScale, viewScale * 0.78)
 	end
 
+	local function computeSelectionSignature(): string
+		local count = #S.selectedEntities
+		if count == 0 then
+			return "0"
+		end
+		local parts = {tostring(count), Localization.getLanguage()}
+		for _, entity in S.selectedEntities do
+			if entity and entity.Parent then
+				table.insert(parts, string.format(
+					"%s:%d:%s:%d:%d",
+					entity.Name,
+					math.floor(tonumber(entity:GetAttribute("Health")) or 0),
+					tostring(entity:GetAttribute("CommandState") or ""),
+					math.floor((tonumber(entity:GetAttribute("ProductionProgress")) or 0) * 100),
+					math.floor((tonumber(entity:GetAttribute("ConstructionProgress")) or 0) * 100)
+				))
+			end
+		end
+		return table.concat(parts, ";")
+	end
+
 	RunService.RenderStepped:Connect(function(delta)
+		-- Strict lobby gate: ZERO camera math, ZERO raycasting, ZERO minimap/HUD work when not in an active match
 		if not matchUi.Visible then return end
 		local movement = Vector2.zero
 		local mouse = UserInputService:GetMouseLocation()
@@ -11874,19 +13524,29 @@ do
 			S.cameraPosition += movement.Unit * 34 * delta / S.cameraZoom
 			clampCamera()
 		end
-		applyCamera()
-		updateSelectionRings()
+		applyCamera(false)
+		if #S.selectedEntities > 0 or #selectionRingPool > 0 then
+			updateSelectionRings()
+		end
 
 		S.hudRefreshAccumulator += delta
 		if S.hudRefreshAccumulator >= 0.18 then
 			S.hudRefreshAccumulator = 0
 			if S.matchClockStart > 0 then
 				local clockStr = formatClock(os.clock() - S.matchClockStart)
-				UI.matchTimerLabel.Text = clockStr
-				UI.mobTimerLabel.Text = clockStr
+				if UI.matchTimerLabel.Text ~= clockStr then
+					UI.matchTimerLabel.Text = clockStr
+					UI.mobTimerLabel.Text = clockStr
+				end
 			end
 			refreshMinimapEntities()
-			if #S.selectedEntities > 0 then Fn.refreshSelectionPanel() end
+			if #S.selectedEntities > 0 then
+				local selSig = computeSelectionSignature()
+				if selSig ~= S.lastSelectionSig then
+					S.lastSelectionSig = selSig
+					Fn.refreshSelectionPanel()
+				end
+			end
 		end
 	end)
 
@@ -11920,9 +13580,19 @@ do
 			UITheme.renderMapPreview(UI.minimapTerrainLayer, S.activeMapMetadata, {showFooter = false, showSpawns = false})
 
 			S.cameraPosition = Vector2.new(0, 0)
+			local matchFolder = workspace:FindFirstChild("StarfallMatch")
+			if matchFolder then
+				for _, child in matchFolder:GetChildren() do
+					if child:IsA("BasePart") and child:GetAttribute("Owner") == player.UserId and child:GetAttribute("Kind") == "Command Center" then
+						S.cameraPosition = Vector2.new(child.Position.X, child.Position.Z)
+						break
+					end
+				end
+			end
 			S.cameraZoom = 1
+			clampCamera()
 			Fn.setDeviceLayout()
-			applyCamera()
+			applyCamera(true)
 			refreshMinimapEntities()
 		elseif update.type == "Resources" then
 			local minVal = tonumber(update.mineral) or 0
@@ -12043,7 +13713,7 @@ local function refreshLocalizedText()
 	UI.join.Text = S.selectedRoomEntry and t("custom.joinConfirm") or t("lobby.joinRoom")
 	UI.customCancelBtn.Text = t("custom.backCancel")
 	if S.selectedRoomEntry then Fn.selectRoomEntry(S.selectedRoomEntry) else UI.roomName.Text = t("lobby.noRoomSelected"); Fn.showDefaultBriefing() end
-	Fn.renderRoomRows(S.currentRoomsCache)
+	Fn.renderRoomRows(S.currentRoomsCache, true)
 
 	UI.createScreenTitle.Text = t("create.screenTitle")
 	UI.createTitleSub.Text = t("create.title")
@@ -12105,11 +13775,8 @@ local function refreshLocalizedText()
 	UI.roomErrorClose.Text = t("modal.close")
 
 	UI.waitingModal.titleLabel.Text = t("waiting.title")
-	UI.raceLabel.Text = t("waiting.raceChoices")
-	UI.team1Btn.Text = t("waiting.team1")
-	UI.team2Btn.Text = t("waiting.team2Cycle")
-	UI.selectTerraBtn.Text = t("waiting.selectTerra")
-	UI.closeWaitingBtn.Text = t("waiting.leave")
+	UI.switchTeamBtn.Text = t("waiting.switchTeam")
+	UI.closeWaitingBtn.Text = t("waiting.leaveShort")
 	UI.readyButton.Text = UI.waiting:GetAttribute("Ready") == true and t("waiting.readyDone") or t("waiting.ready")
 	UI.hostStart.Text = t("waiting.startMatch")
 	if S.lastWaitingState then Fn.applyWaitingRoom(S.lastWaitingState) end
@@ -12163,23 +13830,42 @@ Localization.onLanguageChanged(refreshLocalizedText)
 local function applyResponsiveLayout()
 	local viewport = workspace.CurrentCamera.ViewportSize
 	local topSafe = getTopSafeOffset()
-	local headerHeight = 68 + topSafe
+	local headerHeight = 60 + topSafe
 
 	UI.topBar.Size = UDim2.new(1, 0, 0, headerHeight)
 	UI.headerContent.Position = UDim2.fromOffset(0, topSafe)
-	UI.headerContent.Size = UDim2.new(1, 0, 0, 68)
-	screenStage.Position = UDim2.fromOffset(10, headerHeight + 8)
-	screenStage.Size = UDim2.new(1, -20, 1, -(headerHeight + 16))
+	UI.headerContent.Size = UDim2.new(1, 0, 0, 60)
+	screenStage.Position = UDim2.fromOffset(10, headerHeight + 6)
+	screenStage.Size = UDim2.new(1, -20, 1, -(headerHeight + 14))
+
+	-- Keep every modal strictly clamped inside topbar-safe viewport bounds (both X and Y)
+	-- Dialog sizes remain responsive Scale + UISizeConstraint (zero fixed-pixel overflow overrides!)
+	local modalSafeTop = math.max(48, topSafe + 8)
+	local allModals = {
+		UI.friendsModal,
+		UI.profileModal,
+		UI.settingsModal,
+		UI.mapAdminModal,
+		UI.passwordModal,
+		UI.roomErrorModal,
+		UI.waitingModal,
+		UI.matchEndModal,
+	}
+	for _, modal in allModals do
+		if modal and modal.safePadding then
+			modal.safePadding.PaddingTop = UDim.new(0, modalSafeTop)
+		end
+	end
 
 	if viewport.X < 740 then
-		UI.logoBadge.Size = UDim2.fromOffset(204, 46)
+		UI.logoBadge.Size = UDim2.fromOffset(204, 44)
 		UI.logoTitle.TextSize = 14
 		UI.marqueePanel.Visible = false
 
-		UI.bnetSidebar.Position = UDim2.fromOffset(8, 16)
-		UI.bnetSidebar.Size = UDim2.new(0, 108, 1, -24)
-		UI.channelChatPanel.Position = UDim2.fromOffset(122, 16)
-		UI.channelChatPanel.Size = UDim2.new(1, -130, 1, -24)
+		UI.bnetSidebar.Position = UDim2.fromOffset(8, 14)
+		UI.bnetSidebar.Size = UDim2.new(0, 108, 1, -22)
+		UI.channelChatPanel.Position = UDim2.fromOffset(122, 14)
+		UI.channelChatPanel.Size = UDim2.new(1, -130, 1, -22)
 		UI.rosterPanel.Visible = false
 
 		UI.left.Position = UDim2.fromOffset(10, 44)
@@ -12195,26 +13881,19 @@ local function applyResponsiveLayout()
 		UI.createMiniChat.Visible = false
 		UI.createActionBar.Position = UDim2.new(0, 10, 1, -10)
 		UI.createActionBar.Size = UDim2.new(1, -20, 0, 42)
-
-		UI.passwordModal.dialog.Size = UDim2.new(1, -20, 0, 200)
-		UI.settingsModal.dialog.Size = UDim2.new(1, -20, 0, 400)
-		UI.roomErrorModal.dialog.Size = UDim2.new(1, -20, 0, 270)
-		UI.waitingModal.dialog.Size = UDim2.new(1, -16, 1, -20)
-		UI.mapAdminModal.dialog.Size = UDim2.new(1, -20, 0, 470)
-		UI.friendsModal.dialog.Size = UDim2.new(1, -20, 0, 360)
 	elseif viewport.X < 1100 then
-		UI.logoBadge.Size = UDim2.fromOffset(248, 48)
+		UI.logoBadge.Size = UDim2.fromOffset(248, 44)
 		UI.logoTitle.TextSize = 16
 		UI.marqueePanel.Visible = true
 		UI.marqueePanel.Position = UDim2.new(0, 272, 0.5, 2)
-		UI.marqueePanel.Size = UDim2.new(1, -416, 0, 40)
+		UI.marqueePanel.Size = UDim2.new(1, -416, 0, 38)
 
-		UI.bnetSidebar.Position = UDim2.fromOffset(10, 18)
-		UI.bnetSidebar.Size = UDim2.new(0, 142, 1, -30)
+		UI.bnetSidebar.Position = UDim2.fromOffset(10, 16)
+		UI.bnetSidebar.Size = UDim2.new(0, 142, 1, -24)
 		UI.rosterPanel.Visible = true
-		UI.rosterPanel.Size = UDim2.new(0, 204, 1, -30)
-		UI.channelChatPanel.Position = UDim2.fromOffset(162, 18)
-		UI.channelChatPanel.Size = UDim2.new(1, -384, 1, -30)
+		UI.rosterPanel.Size = UDim2.new(0, 204, 1, -24)
+		UI.channelChatPanel.Position = UDim2.fromOffset(162, 16)
+		UI.channelChatPanel.Size = UDim2.new(1, -384, 1, -24)
 
 		UI.left.Position = UDim2.fromOffset(14, 46)
 		UI.left.Size = UDim2.new(0.62, -20, 1, -60)
@@ -12233,27 +13912,20 @@ local function applyResponsiveLayout()
 		UI.createMiniChat.Size = UDim2.new(0.60, -20, 0.32, -20)
 		UI.createActionBar.Position = UDim2.new(0.60, 6, 1, -14)
 		UI.createActionBar.Size = UDim2.new(0.40, -20, 0, 44)
-
-		UI.passwordModal.dialog.Size = UDim2.fromOffset(420, 206)
-		UI.settingsModal.dialog.Size = UDim2.fromOffset(520, 420)
-		UI.roomErrorModal.dialog.Size = UDim2.fromOffset(520, 286)
-		UI.waitingModal.dialog.Size = UDim2.new(1, -28, 0, 580)
-		UI.mapAdminModal.dialog.Size = UDim2.fromOffset(680, 470)
-		UI.friendsModal.dialog.Size = UDim2.fromOffset(460, 370)
 	else
-		UI.logoBadge.Size = UDim2.fromOffset(282, 50)
+		UI.logoBadge.Size = UDim2.fromOffset(282, 46)
 		UI.logoTitle.TextSize = 18
 		UI.marqueePanel.Visible = true
 		UI.marqueePanel.Position = UDim2.new(0, 308, 0.5, 2)
-		UI.marqueePanel.Size = UDim2.new(1, -460, 0, 42)
+		UI.marqueePanel.Size = UDim2.new(1, -460, 0, 40)
 
-		UI.bnetSidebar.Position = UDim2.fromOffset(12, 18)
-		UI.bnetSidebar.Size = UDim2.new(0, 174, 1, -30)
+		UI.bnetSidebar.Position = UDim2.fromOffset(12, 16)
+		UI.bnetSidebar.Size = UDim2.new(0, 174, 1, -24)
 		UI.rosterPanel.Visible = true
 		local rosterW = math.clamp(math.floor(viewport.X * 0.25), 240, 320)
-		UI.rosterPanel.Size = UDim2.new(0, rosterW, 1, -30)
-		UI.channelChatPanel.Position = UDim2.fromOffset(198, 18)
-		UI.channelChatPanel.Size = UDim2.new(1, -(222 + rosterW), 1, -30)
+		UI.rosterPanel.Size = UDim2.new(0, rosterW, 1, -24)
+		UI.channelChatPanel.Position = UDim2.fromOffset(198, 16)
+		UI.channelChatPanel.Size = UDim2.new(1, -(222 + rosterW), 1, -24)
 
 		UI.left.Position = UDim2.fromOffset(16, 46)
 		UI.left.Size = UDim2.new(0.64, -22, 1, -62)
@@ -12272,13 +13944,6 @@ local function applyResponsiveLayout()
 		UI.createMiniChat.Size = UDim2.new(0.61, -22, 0.32, -20)
 		UI.createActionBar.Position = UDim2.new(0.61, 6, 1, -16)
 		UI.createActionBar.Size = UDim2.new(0.39, -22, 0, 44)
-
-		UI.passwordModal.dialog.Size = UDim2.fromOffset(420, 206)
-		UI.settingsModal.dialog.Size = UDim2.fromOffset(520, 420)
-		UI.roomErrorModal.dialog.Size = UDim2.fromOffset(540, 286)
-		UI.waitingModal.dialog.Size = UDim2.fromOffset(920, 620)
-		UI.mapAdminModal.dialog.Size = UDim2.fromOffset(720, 480)
-		UI.friendsModal.dialog.Size = UDim2.fromOffset(480, 380)
 	end
 end
 
@@ -12294,7 +13959,7 @@ applyResponsiveLayout()
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="38">
           <Properties>
             <string name="Name">UITheme</string>
             <string name="Source"><![CDATA[-- Terran Federation Battle.net Industrial Armor & Crimson Console UI Theme
@@ -12491,7 +14156,7 @@ local function addMetallicGradient(parent: Instance, topColor: Color3, bottomCol
 	return gradient
 end
 
--- Crisp riveted corner bolts (4x4 metallic square studs)
+-- Crisp riveted corner bolts (4x4 metallic square studs, lightweight without per-rivet UIStroke)
 function UITheme.addRivets(parent: Instance, color: Color3?, inset: number?)
 	local rivetColor = color or UITheme.Colors.Rivet
 	local pad = inset or 5
@@ -12512,41 +14177,36 @@ function UITheme.addRivets(parent: Instance, color: Color3?, inset: number?)
 		stud.Active = false
 		stud.ZIndex = 1
 		stud.Parent = parent
-		addStroke(stud, UITheme.Colors.Void, 1, 0.15)
 	end
 end
 
--- Angled black/yellow industrial hazard-stripe accent bar along upper armor bevels
+-- Lightweight industrial black/yellow hazard accent bar (zero rotated/clipped child spam)
 function UITheme.createHazardStripeBar(parent: Instance, opts: {[string]: any}?)
 	local options = opts or {}
 	local bar = Instance.new("Frame")
 	bar.Name = options.name or "HazardStripeBar"
 	bar.AnchorPoint = options.anchorPoint or Vector2.zero
 	bar.Position = options.position or UDim2.fromOffset(0, 0)
-	bar.Size = options.size or UDim2.new(0, 140, 0, 8)
-	bar.BackgroundColor3 = Color3.fromHex("#141518")
+	bar.Size = options.size or UDim2.new(0, 120, 0, 6)
+	bar.BackgroundColor3 = Color3.fromHex("#18191D")
 	bar.BorderSizePixel = 0
-	bar.ClipsDescendants = true
 	bar.Active = false
 	bar.ZIndex = options.zIndex or 1
 	bar.Parent = parent
-	addStroke(bar, UITheme.Colors.Bronze, 1, 0.2)
 
-	local stripeCount = options.stripeCount or 12
-	local stripeSpacing = options.stripeSpacing or 14
-	for i = -1, stripeCount do
-		local stripe = Instance.new("Frame")
-		stripe.Name = "HazardDiag" .. tostring(i)
-		stripe.AnchorPoint = Vector2.new(0.5, 0.5)
-		stripe.Position = UDim2.new(0, i * stripeSpacing, 0.5, 0)
-		stripe.Size = UDim2.fromOffset(6, 26)
-		stripe.Rotation = 38
-		stripe.BackgroundColor3 = UITheme.Colors.HazardYellow
-		stripe.BackgroundTransparency = 0.18
-		stripe.BorderSizePixel = 0
-		stripe.Active = false
-		stripe.ZIndex = 1
-		stripe.Parent = bar
+	-- 3 crisp non-rotated hazard blocks preserve the industrial trim with minimal draw calls
+	local segCount = 3
+	for i = 0, segCount - 1 do
+		local block = Instance.new("Frame")
+		block.Name = "HazardSeg" .. tostring(i + 1)
+		block.Position = UDim2.new(i * 0.34 + 0.02, 0, 0, 1)
+		block.Size = UDim2.new(0.24, 0, 1, -2)
+		block.BackgroundColor3 = UITheme.Colors.HazardYellow
+		block.BackgroundTransparency = 0.2
+		block.BorderSizePixel = 0
+		block.Active = false
+		block.ZIndex = 1
+		block.Parent = bar
 	end
 
 	return bar
@@ -12598,6 +14258,7 @@ function UITheme.createArmorFrame(parent: Instance, opts: {[string]: any})
 	frame.BackgroundColor3 = Color3.new(1, 1, 1)
 	frame.BackgroundTransparency = opts.backgroundTransparency or 0
 	frame.BorderSizePixel = 0
+	frame.Active = opts.active == true
 	frame.ClipsDescendants = opts.clipsDescendants == true
 	if opts.zIndex then
 		frame.ZIndex = opts.zIndex
@@ -12658,6 +14319,7 @@ function UITheme.createCrimsonConsole(parent: Instance, opts: {[string]: any})
 	console.BackgroundColor3 = opts.backgroundColor or UITheme.Colors.Void
 	console.BackgroundTransparency = opts.backgroundTransparency or 0
 	console.BorderSizePixel = 0
+	console.Active = opts.active == true
 	console.ClipsDescendants = opts.clipsDescendants ~= false
 	if opts.zIndex then
 		console.ZIndex = opts.zIndex
@@ -12702,11 +14364,11 @@ function UITheme.createPingMeter(parent: Instance, bars: number?, opts: {[string
 	holder.Size = UDim2.fromOffset(totalW, barH + 4)
 	holder.BackgroundColor3 = Color3.fromHex("#040905")
 	holder.BorderSizePixel = 0
+	holder.Active = false
 	if options.zIndex then
 		holder.ZIndex = options.zIndex
 	end
 	holder.Parent = parent
-	addStroke(holder, Color3.fromHex("#194D28"), 1, 0.25)
 
 	local litColor = if activeBars >= 4
 		then UITheme.Colors.EmeraldBright
@@ -12720,6 +14382,7 @@ function UITheme.createPingMeter(parent: Instance, bars: number?, opts: {[string
 		seg.Size = UDim2.fromOffset(barW, barH)
 		seg.BackgroundColor3 = i <= activeBars and litColor or Color3.fromHex("#142419")
 		seg.BorderSizePixel = 0
+		seg.Active = false
 		if options.zIndex then
 			seg.ZIndex = options.zIndex + 1
 		end
@@ -12869,6 +14532,7 @@ function UITheme.createPanel(parent: Instance, opts: {[string]: any})
 	panel.BackgroundColor3 = if opts.gradient ~= false then Color3.new(1, 1, 1) else (opts.backgroundColor or UITheme.Colors.Slate)
 	panel.BackgroundTransparency = opts.backgroundTransparency or 0
 	panel.BorderSizePixel = 0
+	panel.Active = opts.active == true
 	panel.ClipsDescendants = opts.clipsDescendants == true
 	if opts.zIndex then
 		panel.ZIndex = opts.zIndex
@@ -12921,6 +14585,7 @@ function UITheme.createLabel(parent: Instance, opts: {[string]: any})
 		lbl.BackgroundColor3 = opts.backgroundColor
 	end
 	lbl.BorderSizePixel = 0
+	lbl.Active = false
 	lbl.Text = opts.text or ""
 	lbl.TextTransparency = 0
 	lbl.TextColor3 = opts.textColor or UITheme.Colors.TextPrimary
@@ -12950,6 +14615,7 @@ function UITheme.createSectionHeader(parent: Instance, opts: {[string]: any})
 	holder.BackgroundColor3 = Color3.fromHex("#131519")
 	holder.BackgroundTransparency = opts.transparent and 1 or 0.15
 	holder.BorderSizePixel = 0
+	holder.Active = false
 	holder.ZIndex = opts.zIndex or 2
 	holder.Parent = parent
 
@@ -12958,10 +14624,10 @@ function UITheme.createSectionHeader(parent: Instance, opts: {[string]: any})
 	pip.Name = "StatusPip"
 	pip.AnchorPoint = Vector2.new(0, 0.5)
 	pip.Position = UDim2.new(0, 10, 0.5, 0)
-	pip.Size = UDim2.fromOffset(6, 6)
+	pip.Size = UDim2.fromOffset(4, 12)
 	pip.BackgroundColor3 = pipColor
 	pip.BorderSizePixel = 0
-	pip.Rotation = 45
+	pip.Active = false
 	pip.Parent = holder
 
 	local title = UITheme.createLabel(holder, {
@@ -13008,6 +14674,7 @@ function UITheme.createBadge(parent: Instance, opts: {[string]: any})
 	badge.Size = opts.size or UDim2.fromOffset(82, 20)
 	badge.BackgroundColor3 = opts.bgColor or accent:Lerp(UITheme.Colors.Void, 0.82)
 	badge.BorderSizePixel = 0
+	badge.Active = false
 	badge.Text = opts.text or "STATUS"
 	badge.TextTransparency = 0
 	badge.TextColor3 = opts.textColor or accent:Lerp(Color3.new(1, 1, 1), 0.3)
@@ -13228,55 +14895,83 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	backdrop.BackgroundColor3 = UITheme.Colors.Void
 	backdrop.BackgroundTransparency = 0.35
 	backdrop.BorderSizePixel = 0
+	backdrop.ClipsDescendants = true
 	backdrop.Active = true
 	backdrop.Visible = false
 	backdrop.ZIndex = opts.zIndex or 25
 	backdrop.Parent = parent
 
+	-- Enforce topbar-safe viewport bounds so no modal ever overflows above or outside the screen
+	local safePadding = Instance.new("UIPadding")
+	safePadding.Name = "ModalSafePadding"
+	safePadding.PaddingTop = UDim.new(0, opts.safeTop or 52)
+	safePadding.PaddingBottom = UDim.new(0, 14)
+	safePadding.PaddingLeft = UDim.new(0, 14)
+	safePadding.PaddingRight = UDim.new(0, 14)
+	safePadding.Parent = backdrop
+
+	local requestedSize = opts.size or UDim2.fromOffset(540, 400)
+	local maxW = if typeof(opts.maxSize) == "Vector2" then opts.maxSize.X
+		elseif requestedSize.X.Offset > 0 then requestedSize.X.Offset
+		else 540
+	local maxH = if typeof(opts.maxSize) == "Vector2" then opts.maxSize.Y
+		elseif requestedSize.Y.Offset > 0 then requestedSize.Y.Offset
+		else 400
+	local minW = if typeof(opts.minSize) == "Vector2" then opts.minSize.X else math.min(280, maxW)
+	local minH = if typeof(opts.minSize) == "Vector2" then opts.minSize.Y else math.min(180, maxH)
+	local scaleSize = opts.scaleSize or UDim2.fromScale(0.92, 0.90)
+
 	local dialog = UITheme.createArmorFrame(backdrop, {
 		name = opts.dialogName or "Dialog",
 		anchorPoint = Vector2.new(0.5, 0.5),
 		position = UDim2.fromScale(0.5, 0.5),
-		size = opts.size or UDim2.fromOffset(540, 400),
+		size = scaleSize,
 		strokeColor = opts.accentColor or UITheme.Colors.BronzeLight,
 		strokeThickness = 2,
 		clipsDescendants = true,
 		hazardStripes = true,
 		rivets = true,
+		active = true,
 	})
-	dialog.Active = true
 
-	local headerHeight = opts.headerHeight or 48
-	local footerHeight = opts.footerHeight or 58
+	local sizeConstraint = Instance.new("UISizeConstraint")
+	sizeConstraint.Name = "ModalSizeConstraint"
+	sizeConstraint.MaxSize = Vector2.new(maxW, maxH)
+	sizeConstraint.MinSize = Vector2.new(minW, minH)
+	sizeConstraint.Parent = dialog
+
+	local headerHeight = opts.headerHeight or 44
+	local footerHeight = opts.footerHeight or 56
 
 	local header = Instance.new("Frame")
 	header.Name = "Header"
-	header.Position = UDim2.fromOffset(0, 10)
-	header.Size = UDim2.new(1, 0, 0, headerHeight - 8)
+	header.Position = UDim2.fromOffset(0, 8)
+	header.Size = UDim2.new(1, 0, 0, headerHeight - 6)
 	header.BackgroundColor3 = UITheme.Colors.SteelDark
 	header.BackgroundTransparency = 0.25
 	header.BorderSizePixel = 0
+	header.Active = false
 	header.ZIndex = 3
 	header.Parent = dialog
 
 	local pip = Instance.new("Frame")
 	pip.Name = "HeaderPip"
 	pip.AnchorPoint = Vector2.new(0, 0.5)
-	pip.Position = UDim2.new(0, 16, 0.5, 0)
-	pip.Size = UDim2.fromOffset(7, 7)
-	pip.Rotation = 45
+	pip.Position = UDim2.new(0, 14, 0.5, 0)
+	pip.Size = UDim2.fromOffset(4, 14)
 	pip.BackgroundColor3 = opts.accentColor or UITheme.Colors.CrimsonBright
 	pip.BorderSizePixel = 0
+	pip.Active = false
 	pip.ZIndex = 4
 	pip.Parent = header
 
 	local titleLabel = UITheme.createLabel(header, {
 		name = opts.titleName or "Title",
-		position = UDim2.fromOffset(32, 0),
-		size = UDim2.new(1, -90, 1, 0),
+		position = UDim2.fromOffset(26, 0),
+		size = UDim2.new(1, -84, 1, 0),
 		text = opts.title or Localization.t("modal.defaultTitle"),
 		font = UITheme.Fonts.Heading,
-		textSize = 16,
+		textSize = 15,
 		textColor = opts.titleColor or UITheme.Colors.IceBlue,
 		wrapped = true,
 		zIndex = 4,
@@ -13285,8 +14980,8 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	local closeButton = UITheme.createButton(header, {
 		name = "HeaderClose",
 		anchorPoint = Vector2.new(1, 0.5),
-		position = UDim2.new(1, -12, 0.5, 0),
-		size = UDim2.fromOffset(30, 28),
+		position = UDim2.new(1, -10, 0.5, 0),
+		size = UDim2.fromOffset(30, 26),
 		text = "X",
 		style = "crimson",
 		textSize = 13,
@@ -13305,17 +15000,39 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	headerRule.Size = UDim2.new(1, 0, 0, 1)
 	headerRule.BackgroundColor3 = UITheme.Colors.CrimsonBorder
 	headerRule.BorderSizePixel = 0
+	headerRule.Active = false
 	headerRule.ZIndex = 4
 	headerRule.Parent = header
 
-	local body = Instance.new("Frame")
-	body.Name = "Body"
-	body.Position = UDim2.fromOffset(16, headerHeight + 10)
-	body.Size = UDim2.new(1, -32, 1, -(headerHeight + footerHeight + 20))
-	body.BackgroundTransparency = 1
-	body.BorderSizePixel = 0
-	body.ZIndex = 3
-	body.Parent = dialog
+	local body: GuiObject
+	if opts.scrollableBody == true then
+		local scrollBody = Instance.new("ScrollingFrame")
+		scrollBody.Name = "Body"
+		scrollBody.Position = UDim2.fromOffset(14, headerHeight + 8)
+		scrollBody.Size = UDim2.new(1, -28, 1, -(headerHeight + footerHeight + 16))
+		scrollBody.BackgroundTransparency = 1
+		scrollBody.BorderSizePixel = 0
+		scrollBody.ClipsDescendants = true
+		scrollBody.ScrollBarThickness = 5
+		scrollBody.ScrollBarImageColor3 = UITheme.Colors.CrimsonBorder
+		scrollBody.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		scrollBody.CanvasSize = UDim2.new(0, 0, 0, 0)
+		scrollBody.ZIndex = 3
+		scrollBody.Parent = dialog
+		body = scrollBody
+	else
+		local frameBody = Instance.new("Frame")
+		frameBody.Name = "Body"
+		frameBody.Position = UDim2.fromOffset(14, headerHeight + 8)
+		frameBody.Size = UDim2.new(1, -28, 1, -(headerHeight + footerHeight + 16))
+		frameBody.BackgroundTransparency = 1
+		frameBody.BorderSizePixel = 0
+		frameBody.ClipsDescendants = true
+		frameBody.Active = false
+		frameBody.ZIndex = 3
+		frameBody.Parent = dialog
+		body = frameBody
+	end
 
 	local footer = Instance.new("Frame")
 	footer.Name = "Footer"
@@ -13325,6 +15042,7 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	footer.BackgroundColor3 = UITheme.Colors.Void
 	footer.BackgroundTransparency = 0.2
 	footer.BorderSizePixel = 0
+	footer.Active = false
 	footer.ZIndex = 3
 	footer.Parent = dialog
 
@@ -13333,11 +15051,14 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	footerRule.Size = UDim2.new(1, 0, 0, 1)
 	footerRule.BackgroundColor3 = UITheme.Colors.CrimsonBorder
 	footerRule.BorderSizePixel = 0
+	footerRule.Active = false
 	footerRule.Parent = footer
 
 	return {
 		backdrop = backdrop,
+		safePadding = safePadding,
 		dialog = dialog,
+		sizeConstraint = sizeConstraint,
 		header = header,
 		titleLabel = titleLabel,
 		closeButton = closeButton,
@@ -13346,7 +15067,7 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	}
 end
 
--- Industrial Gunmetal / Weathered Iron Bulkhead Background (Battle.net Remastered tone)
+-- Industrial Gunmetal / Weathered Iron Bulkhead Background (lightweight, low-overdraw)
 function UITheme.createAtmosphericBackdrop(parent: Instance)
 	local bg = Instance.new("Frame")
 	bg.Name = "AtmosphericBackdrop"
@@ -13354,6 +15075,7 @@ function UITheme.createAtmosphericBackdrop(parent: Instance)
 	bg.Size = UDim2.fromScale(1, 1)
 	bg.BackgroundColor3 = Color3.new(1, 1, 1)
 	bg.BorderSizePixel = 0
+	bg.Active = false
 	bg.ZIndex = 0
 	bg.Parent = parent
 
@@ -13361,8 +15083,8 @@ function UITheme.createAtmosphericBackdrop(parent: Instance)
 	grad.Rotation = 120
 	grad.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromHex("#191B20")),
-		ColorSequenceKeypoint.new(0.42, Color3.fromHex("#111317")),
-		ColorSequenceKeypoint.new(0.74, Color3.fromHex("#191411")),
+		ColorSequenceKeypoint.new(0.45, Color3.fromHex("#111317")),
+		ColorSequenceKeypoint.new(0.78, Color3.fromHex("#181412")),
 		ColorSequenceKeypoint.new(1, Color3.fromHex("#0B0C0F")),
 	})
 	grad.Parent = bg
@@ -13374,41 +15096,29 @@ function UITheme.createAtmosphericBackdrop(parent: Instance)
 		ZIndex = 0,
 	})
 
-	-- Brushed bulkhead armor plate seams
-	local grid = Instance.new("Frame")
-	grid.Name = "ArmorPlateGrid"
-	grid.Size = UDim2.fromScale(1, 1)
-	grid.BackgroundTransparency = 1
-	grid.ZIndex = 1
-	grid.Parent = bg
-
-	for i = 1, 7 do
-		local vLine = Instance.new("Frame")
-		vLine.Position = UDim2.fromScale(i * 0.125, 0)
-		vLine.Size = UDim2.new(0, 1, 1, 0)
-		vLine.BackgroundColor3 = UITheme.Colors.Bronze
-		vLine.BackgroundTransparency = 0.72
-		vLine.BorderSizePixel = 0
-		vLine.Parent = grid
-	end
-	for i = 1, 4 do
+	-- Two lightweight horizontal bulkhead seams (replaces 11 full-screen alpha grid lines to prevent Studio cursor lag)
+	for i = 1, 2 do
 		local hLine = Instance.new("Frame")
-		hLine.Position = UDim2.fromScale(0, i * 0.2)
+		hLine.Name = "BulkheadSeam" .. tostring(i)
+		hLine.Position = UDim2.fromScale(0, i * 0.34)
 		hLine.Size = UDim2.new(1, 0, 0, 1)
 		hLine.BackgroundColor3 = UITheme.Colors.Bronze
-		hLine.BackgroundTransparency = 0.75
+		hLine.BackgroundTransparency = 0.78
 		hLine.BorderSizePixel = 0
-		hLine.Parent = grid
+		hLine.Active = false
+		hLine.ZIndex = 1
+		hLine.Parent = bg
 	end
 
-	-- Subtle crimson-rust industrial horizon band
+	-- Subtle 1px crimson-rust industrial horizon seam under header
 	local horizon = Instance.new("Frame")
 	horizon.Name = "HorizonGlow"
 	horizon.Position = UDim2.new(0, 0, 0, 74)
-	horizon.Size = UDim2.new(1, 0, 0, 2)
+	horizon.Size = UDim2.new(1, 0, 0, 1)
 	horizon.BackgroundColor3 = UITheme.Colors.CrimsonBorder
-	horizon.BackgroundTransparency = 0.4
+	horizon.BackgroundTransparency = 0.45
 	horizon.BorderSizePixel = 0
+	horizon.Active = false
 	horizon.ZIndex = 1
 	horizon.Parent = bg
 
@@ -13422,6 +15132,7 @@ function UITheme.createEmblem(parent: Instance, kind: string, accentColor: Color
 	holder.Size = UDim2.fromScale(1, 1)
 	holder.BackgroundTransparency = 1
 	holder.BorderSizePixel = 0
+	holder.Active = false
 	holder.Parent = parent
 
 	local categoryMap = {
@@ -13659,17 +15370,24 @@ function UITheme.createEmblem(parent: Instance, kind: string, accentColor: Color
 	return holder
 end
 
--- Tactical 2D Procedural Map Preview Renderer
+-- Tactical 2D Procedural Map Preview Renderer (cached by map+options+locale to avoid redundant rebuilds)
 function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[string]: any}?)
+	local options = opts or {}
+	local showFooter = options.showFooter ~= false
+	local showSpawns = options.showSpawns ~= false
+	local mapKey = if typeof(mapModule) == "table" then tostring(mapModule.MapId or mapModule.MapName or "map") else "nil"
+	local cacheKey = string.format("%s|%s|%s|%s", mapKey, tostring(showFooter), tostring(showSpawns), Localization.getLanguage())
+	local existingViewport = container:FindFirstChild("MapPreviewViewport")
+	if options.force ~= true and existingViewport and container:GetAttribute("RenderedMapPreviewKey") == cacheKey then
+		return existingViewport
+	end
+	container:SetAttribute("RenderedMapPreviewKey", cacheKey)
+
 	for _, child in container:GetChildren() do
 		if child:IsA("GuiObject") then
 			child:Destroy()
 		end
 	end
-
-	local options = opts or {}
-	local showFooter = options.showFooter ~= false
-	local showSpawns = options.showSpawns ~= false
 
 	local viewport = Instance.new("Frame")
 	viewport.Name = "MapPreviewViewport"
@@ -13677,6 +15395,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 	viewport.Size = UDim2.fromScale(1, 1)
 	viewport.BackgroundColor3 = Color3.fromHex("#09100E")
 	viewport.BorderSizePixel = 0
+	viewport.Active = false
 	viewport.ClipsDescendants = true
 	viewport.Parent = container
 	addCorner(viewport, 2)
@@ -13725,26 +15444,26 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 	end
 	viewport.BackgroundColor3 = baseTerrain
 
-	-- Subtle tactical radar coordinate grid
-	for i = 1, 3 do
-		local gx = Instance.new("Frame")
-		gx.Position = UDim2.fromScale(i * 0.25, 0)
-		gx.Size = UDim2.new(0, 1, 1, 0)
-		gx.BackgroundColor3 = UITheme.Colors.EmeraldBright
-		gx.BackgroundTransparency = 0.88
-		gx.BorderSizePixel = 0
-		gx.ZIndex = 2
-		gx.Parent = viewport
+	-- Subtle tactical radar coordinate crosshairs (lightweight 2 lines, Active = false)
+	local gx = Instance.new("Frame")
+	gx.Position = UDim2.fromScale(0.5, 0)
+	gx.Size = UDim2.new(0, 1, 1, 0)
+	gx.BackgroundColor3 = UITheme.Colors.EmeraldBright
+	gx.BackgroundTransparency = 0.88
+	gx.BorderSizePixel = 0
+	gx.Active = false
+	gx.ZIndex = 2
+	gx.Parent = viewport
 
-		local gy = Instance.new("Frame")
-		gy.Position = UDim2.fromScale(0, i * 0.25)
-		gy.Size = UDim2.new(1, 0, 0, 1)
-		gy.BackgroundColor3 = UITheme.Colors.EmeraldBright
-		gy.BackgroundTransparency = 0.88
-		gy.BorderSizePixel = 0
-		gy.ZIndex = 2
-		gy.Parent = viewport
-	end
+	local gy = Instance.new("Frame")
+	gy.Position = UDim2.fromScale(0, 0.5)
+	gy.Size = UDim2.new(1, 0, 0, 1)
+	gy.BackgroundColor3 = UITheme.Colors.EmeraldBright
+	gy.BackgroundTransparency = 0.88
+	gy.BorderSizePixel = 0
+	gy.Active = false
+	gy.ZIndex = 2
+	gy.Parent = viewport
 
 	local function toUV(x: number, z: number): (number, number)
 		return math.clamp((x + width * 0.5) / width, 0, 1),
@@ -13765,9 +15484,9 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				plate.BackgroundColor3 = Color3.fromHex("#3B3427")
 				plate.BackgroundTransparency = 0.35
 				plate.BorderSizePixel = 0
+				plate.Active = false
 				plate.ZIndex = 2
 				plate.Parent = viewport
-				addStroke(plate, UITheme.Colors.BronzeLight, 1, 0.5)
 			end
 		end
 	end
@@ -13789,9 +15508,9 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				block.Size = UDim2.fromScale(wScale, lScale)
 				block.BackgroundColor3 = Color3.fromHex("#2F2B26")
 				block.BorderSizePixel = 0
+				block.Active = false
 				block.ZIndex = 3
 				block.Parent = viewport
-				addStroke(block, Color3.fromHex("#5C5349"), 1, 0.25)
 			end
 		end
 	end
@@ -13809,14 +15528,14 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				ridge.Size = UDim2.fromScale(wScale, lScale)
 				ridge.BackgroundColor3 = Color3.fromHex("#4A443C")
 				ridge.BorderSizePixel = 0
+				ridge.Active = false
 				ridge.ZIndex = 3
 				ridge.Parent = viewport
-				addStroke(ridge, Color3.fromHex("#7D7366"), 1, 0.35)
 			end
 		end
 	end
 
-	-- Glowing cyan mineral clusters (classic StarCraft minimap mineral color!)
+	-- Glowing cyan mineral clusters (non-rotated lightweight dots)
 	if typeof(mapModule.MineralNodes) == "table" then
 		for _, node in mapModule.MineralNodes do
 			if typeof(node) == "table" and typeof(node.Position) == "table" then
@@ -13826,17 +15545,16 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				dot.AnchorPoint = Vector2.new(0.5, 0.5)
 				dot.Position = UDim2.fromScale(u, v)
 				dot.Size = UDim2.fromOffset(6, 6)
-				dot.Rotation = 45
 				dot.BackgroundColor3 = UITheme.Colors.Cyan
 				dot.BorderSizePixel = 0
+				dot.Active = false
 				dot.ZIndex = 4
 				dot.Parent = viewport
-				addStroke(dot, Color3.fromHex("#BAE6FD"), 1, 0.25)
 			end
 		end
 	end
 
-	-- Gas vents (glowing emerald circles)
+	-- Gas vents (glowing emerald markers)
 	if typeof(mapModule.GasNodes) == "table" then
 		for _, node in mapModule.GasNodes do
 			if typeof(node) == "table" and typeof(node.Position) == "table" then
@@ -13848,10 +15566,10 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				dot.Size = UDim2.fromOffset(6, 6)
 				dot.BackgroundColor3 = UITheme.Colors.EmeraldBright
 				dot.BorderSizePixel = 0
+				dot.Active = false
 				dot.ZIndex = 4
 				dot.Parent = viewport
-				addCorner(dot, 999)
-				addStroke(dot, Color3.fromHex("#BBF7D0"), 1, 0.25)
+				addCorner(dot, 3)
 			end
 		end
 	end
@@ -13868,6 +15586,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				marker.Size = UDim2.fromOffset(16, 16)
 				marker.BackgroundColor3 = teamColor:Lerp(UITheme.Colors.Void, 0.35)
 				marker.BorderSizePixel = 0
+				marker.Active = false
 				marker.Text = tostring(index)
 				marker.TextColor3 = Color3.new(1, 1, 1)
 				marker.Font = UITheme.Fonts.Mono
@@ -13875,7 +15594,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				marker.ZIndex = 5
 				marker.Parent = viewport
 				addCorner(marker, 2)
-				addStroke(marker, teamColor, 1.5, 0)
+				addStroke(marker, teamColor, 1, 0)
 			end
 		end
 	end
@@ -13889,6 +15608,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		footerBar.BackgroundColor3 = UITheme.Colors.Void
 		footerBar.BackgroundTransparency = 0.18
 		footerBar.BorderSizePixel = 0
+		footerBar.Active = false
 		footerBar.ZIndex = 6
 		footerBar.Parent = viewport
 
@@ -13919,11 +15639,11 @@ return table.freeze(UITheme)
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="37">
+  <Item class="Workspace" referent="39">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>
-      <bool name="StreamingEnabled">true</bool>
+      <bool name="StreamingEnabled">false</bool>
     </Properties>
   </Item>
 </roblox>

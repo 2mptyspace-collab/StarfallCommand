@@ -67,6 +67,7 @@ local function copySafeRecord(record)
 		reserved = record.reserved,
 		map = record.map,
 		mode = record.mode,
+		speed = record.speed or "Fastest",
 		status = record.status,
 		waitingRoom = record.waitingRoom,
 		mapVersion = record.mapVersion,
@@ -169,40 +170,31 @@ local function fillStudioAiSlots(waitingRoomState: any)
 	if typeof(waitingRoomState) ~= "table" or typeof(waitingRoomState.slots) ~= "table" then
 		return
 	end
-	local modeMinimums = {
-		["1:1"] = 2,
-		["2:2"] = 4,
-		["3:3"] = 6,
-		["4:4"] = 8,
-		FFA = 2,
-	}
-	local targetCount = modeMinimums[tostring(waitingRoomState.mode or "4:4")] or 2
 	local isFfa = waitingRoomState.mode == "FFA"
-	local teamCap = math.floor(targetCount / 2)
 	local occupied = WaitingRoom.occupiedCount(waitingRoomState)
-	local aiIndex = 1
-	for _, slot in waitingRoomState.slots do
-		if occupied >= targetCount then
-			break
+	if occupied >= 2 then
+		if isFfa then
+			return
 		end
-		if slot.state == "empty" then
-			local assignedTeam = 2
-			if isFfa then
-				assignedTeam = math.clamp(occupied + 1, 1, 8)
-			else
-				local t1 = WaitingRoom.teamCount(waitingRoomState, 1)
-				local t2 = WaitingRoom.teamCount(waitingRoomState, 2)
-				assignedTeam = if t2 < teamCap then 2 elseif t1 < teamCap then 1 else 2
-			end
-			slot.state = "ai"
-			slot.userId = -aiIndex
-			slot.name = Localization.t("waiting.aiCommander") .. " " .. tostring(aiIndex)
-			slot.connection = "Connected"
-			slot.race = "Terra Federation"
-			slot.team = assignedTeam
-			slot.ready = true
-			aiIndex += 1
-			occupied += 1
+		if WaitingRoom.teamCount(waitingRoomState, 1) >= 1 and WaitingRoom.teamCount(waitingRoomState, 2) >= 1 then
+			return
+		end
+	end
+	-- Add one opposing AI commander only when the host has not manually populated an opponent yet
+	local maxSlots = WaitingRoom.modeMaxSlots(waitingRoomState.mode)
+	local neededTeam = if isFfa then nil elseif WaitingRoom.teamCount(waitingRoomState, 2) == 0 then 2 else 1
+	for idx = 1, maxSlots do
+		local slot = waitingRoomState.slots[idx]
+		if slot and slot.state == "empty" and (neededTeam == nil or slot.team == neededTeam) then
+			WaitingRoom.setSlotState(waitingRoomState, idx, "ai", Localization.t("waiting.aiCommander"))
+			return
+		end
+	end
+	for idx = 1, maxSlots do
+		local slot = waitingRoomState.slots[idx]
+		if slot and slot.state == "closed" and (neededTeam == nil or slot.team == neededTeam) then
+			WaitingRoom.setSlotState(waitingRoomState, idx, "ai", Localization.t("waiting.aiCommander"))
+			return
 		end
 	end
 end
@@ -408,6 +400,7 @@ function RoomManager:create(player, args, options)
 	if not mapSnapshot then return {ok = false, error = Localization.localizeServerReason(snapshotError)} end
 	maxPlayers = math.min(maxPlayers, mapModule.MaxPlayers)
 	local mode = args.mode == "Skirmish" and "Skirmish" or "Standard"
+	local speed = if args.speed == "Normal" or args.speed == "Fast" or args.speed == "Fastest" then args.speed else "Fastest"
 
 	local placeId = game.PlaceId
 	local okReserve, code, key = pcall(function()
@@ -455,7 +448,12 @@ function RoomManager:create(player, args, options)
 	if waitingMode == "FFA" and maxPlayers < 2 then
 		return {ok = false, error = Localization.t("error.ffaMinimum")}
 	end
-	local waitingRoom = WaitingRoom.create(roomId, player.UserId, player.DisplayName, map, waitingMode)
+	local waitingRoom = WaitingRoom.create(roomId, player.UserId, player.DisplayName, map, waitingMode, {
+		roomName = name,
+		gameType = mode,
+		gameSpeed = speed,
+		hasPassword = hasPassword,
+	})
 	-- Server-only MemoryStore record: stores salted PBKDF2 hash only, never plaintext passwords.
 	local record = {
 		id = roomId,
@@ -475,6 +473,7 @@ function RoomManager:create(player, args, options)
 		mapVersion = tonumber(mapSnapshot.MapVersion) or 1,
 		mapSnapshot = mapSnapshot,
 		mode = mode,
+		speed = speed,
 		status = "waiting",
 		members = {[tostring(player.UserId)] = {
 			userId = player.UserId,
@@ -659,6 +658,7 @@ function RoomManager:join(player, roomId, password, partyIds)
 		map = record.map,
 		mapVersion = record.mapVersion,
 		mapSnapshot = record.mapSnapshot,
+		waitingRoom = record.waitingRoom and WaitingRoom.snapshot(record.waitingRoom) or nil,
 		reservedAt = now(),
 	})
 	local okTeleport, teleportErr = pcall(function()
@@ -999,6 +999,108 @@ function RoomManager:setReady(player, roomId, ready)
 	return {ok = true, room = copySafeRecord(record)}
 end
 
+function RoomManager:setSlotState(player, roomId, slotIndex, newState)
+	local record, err = self:_getRoom(roomId)
+	if err or not record then return {ok = false, error = Localization.t("error.roomNotFound")} end
+	if record.hostUserId ~= player.UserId then
+		return {ok = false, error = Localization.localizeServerReason("Only the host can change waiting room slots")}
+	end
+	local actionError = nil
+	record, err = self:_updateRoom(roomId, function(old)
+		if typeof(old) ~= "table" or old.status == "starting" then return old end
+		if old.hostUserId ~= player.UserId then
+			actionError = "Only the host can change waiting room slots"
+			return old
+		end
+		old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, old.map, "4:4")
+		local ok, msg = WaitingRoom.setSlotState(old.waitingRoom, slotIndex, newState, Localization.t("waiting.aiCommander"))
+		if ok then
+			old.updatedAt = now()
+		else
+			actionError = msg
+		end
+		return old
+	end)
+	if err then return {ok = false, error = err} end
+	if not record then return {ok = false, error = Localization.t("error.roomNotFound")} end
+	if actionError then return {ok = false, error = Localization.localizeServerReason(actionError)} end
+	local publicOk, publicError = self:_setPublic(record)
+	if not publicOk then return {ok = false, error = publicError} end
+	local notifyOk, notifyError = self:_publishInvalidation(roomId)
+	if not notifyOk then return {ok = false, error = notifyError} end
+	return {ok = true, room = copySafeRecord(record)}
+end
+
+function RoomManager:setSlotRace(player, roomId, slotIndex, race)
+	local actionError = nil
+	local record, err = self:_updateRoom(roomId, function(old)
+		if typeof(old) ~= "table" or old.status == "starting" then return old end
+		old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, old.map, "4:4")
+		local idx = tonumber(slotIndex)
+		local targetSlot = idx and old.waitingRoom.slots and old.waitingRoom.slots[idx] or nil
+		if not targetSlot then
+			actionError = "Invalid slot index"
+			return old
+		end
+		local canEdit = (targetSlot.state == "human" and targetSlot.userId == player.UserId)
+			or (targetSlot.state == "ai" and old.hostUserId == player.UserId)
+		if not canEdit then
+			actionError = "Cannot modify another player's slot"
+			return old
+		end
+		local ok, msg = WaitingRoom.setSlotRace(old.waitingRoom, idx, race)
+		if ok then
+			old.updatedAt = now()
+		else
+			actionError = msg
+		end
+		return old
+	end)
+	if err then return {ok = false, error = err} end
+	if not record then return {ok = false, error = Localization.t("error.roomNotFound")} end
+	if actionError then return {ok = false, error = Localization.localizeServerReason(actionError)} end
+	local publicOk, publicError = self:_setPublic(record)
+	if not publicOk then return {ok = false, error = publicError} end
+	local notifyOk, notifyError = self:_publishInvalidation(roomId)
+	if not notifyOk then return {ok = false, error = notifyError} end
+	return {ok = true, room = copySafeRecord(record)}
+end
+
+function RoomManager:setSlotColor(player, roomId, slotIndex, colorKey)
+	local actionError = nil
+	local record, err = self:_updateRoom(roomId, function(old)
+		if typeof(old) ~= "table" or old.status == "starting" then return old end
+		old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, old.map, "4:4")
+		local idx = tonumber(slotIndex)
+		local targetSlot = idx and old.waitingRoom.slots and old.waitingRoom.slots[idx] or nil
+		if not targetSlot then
+			actionError = "Invalid slot index"
+			return old
+		end
+		local canEdit = (targetSlot.state == "human" and targetSlot.userId == player.UserId)
+			or (targetSlot.state == "ai" and old.hostUserId == player.UserId)
+		if not canEdit then
+			actionError = "Cannot modify another player's slot"
+			return old
+		end
+		local ok, msg = WaitingRoom.setSlotColor(old.waitingRoom, idx, colorKey)
+		if ok then
+			old.updatedAt = now()
+		else
+			actionError = msg
+		end
+		return old
+	end)
+	if err then return {ok = false, error = err} end
+	if not record then return {ok = false, error = Localization.t("error.roomNotFound")} end
+	if actionError then return {ok = false, error = Localization.localizeServerReason(actionError)} end
+	local publicOk, publicError = self:_setPublic(record)
+	if not publicOk then return {ok = false, error = publicError} end
+	local notifyOk, notifyError = self:_publishInvalidation(roomId)
+	if not notifyOk then return {ok = false, error = notifyError} end
+	return {ok = true, room = copySafeRecord(record)}
+end
+
 function RoomManager:kick(player, roomId, targetUserId)
 	local record, err = self:_getRoom(roomId)
 	if err or not record then return {ok = false, error = Localization.t("error.roomNotFound")} end
@@ -1041,7 +1143,7 @@ function RoomManager:setHostMap(player, roomId, mapId)
 		old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, mapId, "4:4")
 		old.waitingRoom.map = mapId
 		if mapId == "Plains2v2" then
-			old.waitingRoom.mode = "2:2"
+			WaitingRoom.applyModeLayout(old.waitingRoom, "2:2", mapModule.MaxPlayers)
 		end
 		old.map = mapId
 		old.mapVersion = tonumber(mapSnapshot.MapVersion) or 1
@@ -1063,29 +1165,31 @@ function RoomManager:setHostMode(player, roomId, mode)
 	if record.hostUserId ~= player.UserId then return {ok = false, error = Localization.t("error.hostOnlyMode")} end
 	local normalized = WaitingRoom.normalizedMode(mode)
 	if not normalized then return {ok = false, error = Localization.t("error.invalidMode")} end
-	local proposed = record.waitingRoom or WaitingRoom.create(record.id, record.hostUserId, record.hostDisplayName, record.map, normalized)
-	local proposedCopy = {
-		roomId = proposed.roomId,
-		hostUserId = proposed.hostUserId,
-		map = proposed.map,
-		mode = normalized,
-		status = proposed.status,
-		slots = proposed.slots,
-		updatedAt = proposed.updatedAt,
-	}
 	local mapModule = MapRegistry:getPublished(record.map)
 	if not mapModule then return {ok = false, error = Localization.t("error.pinnedMapUnavailable")} end
-	local ok, modeError = WaitingRoom.validateMapCapacity(proposedCopy, mapModule)
-	if not ok then return {ok = false, error = Localization.localizeServerReason(modeError)} end
+	local supported = false
+	for _, m in mapModule.GameModes do
+		if m == normalized then supported = true; break end
+	end
+	if not supported then
+		return {ok = false, error = Localization.localizeServerReason("Map does not support this mode")}
+	end
+	local layoutError = nil
 	record, err = self:_updateRoom(roomId, function(old)
 		if typeof(old) ~= "table" or old.status == "starting" then return old end
 		if old.hostUserId ~= player.UserId then return old end
 		old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, old.map, normalized)
-		old.waitingRoom.mode = normalized
-		old.updatedAt = now()
+		local ok, msg = WaitingRoom.applyModeLayout(old.waitingRoom, normalized, mapModule.MaxPlayers)
+		if ok then
+			old.maxPlayers = math.min(WaitingRoom.modeMaxSlots(normalized), mapModule.MaxPlayers)
+			old.updatedAt = now()
+		else
+			layoutError = msg
+		end
 		return old
 	end)
 	if err then return {ok = false, error = err} end
+	if layoutError then return {ok = false, error = Localization.localizeServerReason(layoutError)} end
 	local publicOk, publicError = self:_setPublic(record)
 	if not publicOk then return {ok = false, error = publicError} end
 	local notifyOk, notifyError = self:_publishInvalidation(roomId)
@@ -1106,6 +1210,8 @@ function RoomManager:start(player, roomId)
 		if not mapModule then
 			old.waitingRoom.startError = Localization.t("error.pinnedMapUnavailable")
 		else
+			-- Host counts as ready on Start so solo/mixed skirmishes start smoothly
+			WaitingRoom.setReady(old.waitingRoom, player.UserId, true)
 			if self.studioLocalMode == true and RunService:IsStudio() then
 				fillStudioAiSlots(old.waitingRoom)
 			end

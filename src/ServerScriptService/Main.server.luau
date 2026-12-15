@@ -1,4 +1,6 @@
 local Players = game:GetService("Players")
+-- RTS game: never auto-spawn player avatars into an empty void (prevents endless void deaths & full-screen red CoreGui HurtOverlay flashes)
+Players.CharacterAutoLoads = false
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TeleportService = game:GetService("TeleportService")
 local RunService = game:GetService("RunService")
@@ -58,6 +60,7 @@ local UnitPathSystem = require(Shared:WaitForChild("UnitPathSystem"))
 local MatchOutcomes = require(Shared:WaitForChild("MatchOutcomes"))
 local Synchronization = require(Shared:WaitForChild("Synchronization"))
 local MapAdminService = require(script.Parent:WaitForChild("MapAdminService"))
+local AICommander = require(script.Parent:WaitForChild("AICommander"))
 
 local serverRole, serverRoleError = ServerRole.detect()
 if serverRole == "invalid" then
@@ -138,6 +141,8 @@ local commandWindows: {[number]: any} = {}
 local commandSequences: {[number]: number} = {}
 local disconnectedPlayers: {[number]: {deadline: number, team: number, graceToken: string}} = {}
 local matchTerminalReason: string? = nil
+local playerRecords: {[number]: {wins: number, losses: number}} = {}
+local aiDecisionAccumulator = 0
 
 local function diagnostic(level: string, player: Player?, event: string, context: any?)
 	local correlation = Synchronization.correlation(room.id, matchId, player and player.UserId)
@@ -154,19 +159,38 @@ local function playerNameList()
 	if room.waitingRoom and typeof(room.waitingRoom.slots) == "table" then
 		for i = 1, 8 do
 			local waitingSlot = room.waitingRoom.slots[i]
-			if waitingSlot and waitingSlot.state ~= "empty" then
+			if waitingSlot and (waitingSlot.state == "human" or waitingSlot.state == "ai") then
 				local slotType = if waitingSlot.state == "ai" then "ai" else "human"
 				room.slots[i] = {
 					type = slotType,
 					name = waitingSlot.name or "",
-					userId = waitingSlot.userId,
+					userId = waitingSlot.userId or (slotType == "ai" and -i or nil),
 					faction = waitingSlot.race == "Terra Federation" and "Terra Federation" or "Terra Federation",
 					team = waitingSlot.team or 1,
+					color = waitingSlot.color or WaitingRoom.defaultColorForSlot(i),
 					ready = waitingSlot.ready == true,
 					connection = waitingSlot.connection or "Connected",
 				}
+			elseif waitingSlot and waitingSlot.state == "closed" then
+				room.slots[i] = {
+					type = "closed",
+					name = "",
+					faction = "Terra Federation",
+					team = waitingSlot.team or (if i <= 4 then 1 else 2),
+					color = waitingSlot.color or WaitingRoom.defaultColorForSlot(i),
+					ready = false,
+					connection = "Disconnected",
+				}
 			else
-				room.slots[i] = {type = "empty", name = "", faction = "Terra Federation", team = if i <= 4 then 1 else 2, ready = false, connection = "Disconnected"}
+				room.slots[i] = {
+					type = "empty",
+					name = "",
+					faction = "Terra Federation",
+					team = (waitingSlot and waitingSlot.team) or (if i <= 4 then 1 else 2),
+					color = (waitingSlot and waitingSlot.color) or WaitingRoom.defaultColorForSlot(i),
+					ready = false,
+					connection = "Disconnected",
+				}
 			end
 		end
 	else
@@ -175,7 +199,7 @@ local function playerNameList()
 			room.players[player.UserId] = player
 			for i = 1, 8 do
 				if room.slots[i].type == "empty" then
-					room.slots[i] = {type = "human", name = player.DisplayName, userId = player.UserId, faction = "Terra Federation", team = if i <= 4 then 1 else 2, ready = false, connection = "Connected"}
+					room.slots[i] = {type = "human", name = player.DisplayName, userId = player.UserId, faction = "Terra Federation", team = if i <= 4 then 1 else 2, color = WaitingRoom.defaultColorForSlot(i), ready = false, connection = "Connected"}
 					break
 				end
 			end
@@ -185,7 +209,7 @@ local function playerNameList()
 	for i = 1, 8 do
 		if room.slots[i].type == "human" then
 			local player = Players:GetPlayerByUserId(room.slots[i].userId)
-			if not player then room.slots[i] = {type = "empty", name = "", faction = "Terra Federation", team = if i <= 4 then 1 else 2, ready = false, connection = "Disconnected"} end
+			if not player then room.slots[i] = {type = "empty", name = "", faction = "Terra Federation", team = if i <= 4 then 1 else 2, color = WaitingRoom.defaultColorForSlot(i), ready = false, connection = "Disconnected"} end
 		end
 	end
 	end
@@ -231,16 +255,22 @@ local function publishRoom(query: string?, emptyOnly: boolean?)
 	if ServerRole.assertLobby(serverRole) and not roomManager then
 		roomError = roomServiceError()
 	end
+	local recordsCopy: {[string]: {wins: number, losses: number}} = {}
+	for uid, rec in playerRecords do
+		recordsCopy[tostring(uid)] = {wins = rec.wins or 0, losses = rec.losses or 0}
+	end
 	RoomUpdate:FireAllClients({
 		id = room.id,
 		name = room.name,
 		map = room.map,
+		speed = room.speed or "Fastest",
 		started = room.started,
 		hostUserId = room.hostUserId,
 		mode = room.mode,
 		slots = slots,
 		waitingRoom = room.waitingRoom,
 		rooms = roomList,
+		records = recordsCopy,
 		error = roomError,
 	})
 end
@@ -365,25 +395,31 @@ local function moveEntityPart(part: BasePart, nextPosition: Vector3, faceDirecti
 	part.CFrame = CFrame.new(nextPosition) * part.CFrame.Rotation
 end
 
-local function createEntity(owner: Player?, ai: boolean, factionName: string, kind: string, position: Vector3, isBuilding: boolean?, team: number?)
+local function createEntity(owner: Player?, ai: boolean, factionName: string, kind: string, position: Vector3, isBuilding: boolean?, team: number?, slotColorKey: string?, explicitOwnerId: number?)
 	local faction = Factions[factionName]
 	if not faction then faction = Factions["Terra Federation"] end
 	local unitSpec = TerraUnits.getByName(kind)
 	if kind == "Worker" then unitSpec = TerraUnits.get("terra-worker") end
-	local spec = isBuilding and {health = 500} or (unitSpec and {
+	local spec = isBuilding and {health = kind == "Supply Depot" and 280 or 500} or (unitSpec and {
 		health = unitSpec.Health,
 		supply = unitSpec.SupplyCost,
 		speed = unitSpec.MoveSpeed,
 		damage = unitSpec.Attack,
 	} or (kind == "Worker" and faction.workers or faction.units[kind]))
 	if not spec then spec = faction.workers end
-	local size = if isBuilding then Vector3.new(10, 5, 10) else (unitSpec and unitSpec.UnitType == "Aircraft" and Vector3.new(5, 2.5, 5) or Vector3.new(3.2, 4.5, 3.2))
-	local part = makePart(matchFolder, kind, size, position, faction.color)
+	local size = if isBuilding
+		then (kind == "Supply Depot" and Vector3.new(8, 4, 8) or Vector3.new(10, 5, 10))
+		else (unitSpec and unitSpec.UnitType == "Aircraft" and Vector3.new(5, 2.5, 5) or Vector3.new(3.2, 4.5, 3.2))
+	local ownerId = if owner then owner.UserId else (tonumber(explicitOwnerId) or -1)
+	local colorKey = if type(slotColorKey) == "string" and WaitingRoom.isValidColor(slotColorKey) then slotColorKey else nil
+	local customColor = if colorKey then WaitingRoom.getColor3(colorKey) else nil
+	local part = makePart(matchFolder, kind, size, position, customColor or faction.color)
 	part:SetAttribute("Faction", factionName)
 	part:SetAttribute("Kind", kind)
-	part:SetAttribute("UnitId", unitSpec and unitSpec.UnitId or (kind == "Command Center" and "terra-command-center" or (kind == "Barracks" and "terra-barracks" or nil)))
-	part:SetAttribute("Owner", if owner then owner.UserId else -1)
+	part:SetAttribute("UnitId", unitSpec and unitSpec.UnitId or (kind == "Command Center" and "terra-command-center" or (kind == "Barracks" and "terra-barracks" or (kind == "Supply Depot" and "terra-supply-depot" or nil))))
+	part:SetAttribute("Owner", ownerId)
 	part:SetAttribute("AI", ai)
+	part:SetAttribute("SlotColor", colorKey or "blue")
 	part:SetAttribute("Health", spec.health)
 	part:SetAttribute("MaxHealth", spec.health)
 	part:SetAttribute("Building", isBuilding or false)
@@ -391,13 +427,15 @@ local function createEntity(owner: Player?, ai: boolean, factionName: string, ki
 	part:SetAttribute("Team", team or 1)
 	part:SetAttribute("CommandState", "stop")
 
-	EntityVisuals.decorateEntity(part, kind, team, ai, faction.color)
-	EntityVisuals.attachHealthBar(part, isBuilding == true, team, ai, faction.color)
+	EntityVisuals.decorateEntity(part, kind, team, ai, faction.color, customColor)
+	EntityVisuals.attachHealthBar(part, isBuilding == true, team, ai, faction.color, customColor)
 
 	entities[part] = {
 		owner = owner,
+		ownerId = ownerId,
 		ai = ai,
 		faction = factionName,
+		colorKey = colorKey,
 		kind = kind,
 		unitId = unitSpec and unitSpec.UnitId or nil,
 		movementType = unitSpec and unitSpec.UnitType or "Ground",
@@ -422,13 +460,13 @@ local function createEntity(owner: Player?, ai: boolean, factionName: string, ki
 	return part
 end
 
-local function playerTeam(player: Player): (number, string)
+local function playerTeam(player: Player): (number, string, string?)
 	for _, slot in room.slots do
 		if slot.type == "human" and slot.userId == player.UserId then
-			return slot.team, slot.faction
+			return slot.team, slot.faction, slot.color
 		end
 	end
-	return 1, "Vanguard"
+	return 1, "Terra Federation", "blue"
 end
 
 playerSupply = function(player: Player): number
@@ -507,7 +545,7 @@ local function canPlaceBuilding(mapId: string, position: Vector3, size: Vector3)
 		return false, "Overlapping resource node"
 	end
 	for part, data in entities do
-		if part.Parent and data.owner then
+		if part.Parent and (data.owner or data.ai) then
 			local occupiedSize = Vector3.new(12, 5, 12)
 			if (part.Position - position).Magnitude <= occupiedSize.Magnitude * 0.5 + size.Magnitude * 0.5 then
 				return false, "Overlapping existing building or unit"
@@ -520,6 +558,11 @@ end
 local function buildWorld(mapId: string)
 	if matchFolder then matchFolder:Destroy() end
 	table.clear(entities)
+	table.clear(gatherTrips)
+	table.clear(constructionJobs)
+	table.clear(productionJobs)
+	table.clear(barracksQueues)
+	aiDecisionAccumulator = 0
 	matchId = "match-" .. tostring(HttpService:GenerateGUID(false):gsub("-", ""):sub(1, 16))
 	matchTerminalReason = nil
 	matchFolder = Instance.new("Folder")
@@ -531,31 +574,42 @@ local function buildWorld(mapId: string)
 
 	activeTeams[1] = false
 	activeTeams[2] = false
+	local activeOrder = 0
 	for i, slot in room.slots do
-		if slot.type ~= "empty" then
+		if slot.type == "human" or slot.type == "ai" then
+			activeOrder += 1
 			activeTeams[slot.team] = true
-			local slotIndex = 1
 			local teamCount = 0
 			for previousIndex = 1, i do
 				local previous = room.slots[previousIndex]
-				if previous and previous.type ~= "empty" and previous.team == slot.team then
+				if previous and (previous.type == "human" or previous.type == "ai") and previous.team == slot.team then
 					teamCount += 1
 				end
 			end
-			slotIndex = teamCount
 			local startLocation = nil
-			for _, location in mapModule.StartLocations do
-				if location.Team == slot.team and location.Slot == slotIndex then
-					startLocation = location
-					break
+			if not MatchOutcomes.isFFA(room.mode) then
+				for _, location in mapModule.StartLocations do
+					if location.Team == slot.team and location.Slot == teamCount then
+						startLocation = location
+						break
+					end
 				end
+			end
+			if not startLocation and mapModule.StartLocations then
+				startLocation = mapModule.StartLocations[activeOrder]
 			end
 			local position = startLocation and startLocation.Position or table.freeze({X = slot.team == 1 and -70 or 70, Y = 4, Z = slot.team == 1 and -70 or 70})
 			local x = position.X
 			local z = position.Z
-			local owner = if slot.type == "human" then Players:GetPlayerByUserId(slot.userId) else nil
-			createEntity(owner, slot.type == "ai", slot.faction, "Worker", Vector3.new(x, 4, z), false, slot.team)
-			createEntity(owner, slot.type == "ai", slot.faction, "Command Center", Vector3.new(x + 7, 3, z), true, slot.team)
+			local isAiSlot = slot.type == "ai"
+			local owner = if not isAiSlot then Players:GetPlayerByUserId(slot.userId) else nil
+			local ownerId = if owner then owner.UserId else (tonumber(slot.userId) or -i)
+			local slotColor = slot.color or WaitingRoom.defaultColorForSlot(i)
+			playerResources[ownerId] = {minerals = 500, gas = 150, reservedSupply = 0}
+			createEntity(owner, isAiSlot, slot.faction, "Command Center", Vector3.new(x + 7, 3, z), true, slot.team, slotColor, ownerId)
+			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, 4, z - 4), false, slot.team, slotColor, ownerId)
+			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, 4, z), false, slot.team, slotColor, ownerId)
+			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, 4, z + 4), false, slot.team, slotColor, ownerId)
 		end
 	end
 
@@ -621,6 +675,7 @@ RoomAction.OnServerEvent:Connect(function(player, action)
 		roomSequence += 1
 		room = makeRoom(result.room.id, result.room.name)
 		room.map = result.room.map
+		room.speed = result.room.speed or "Fastest"
 		room.mode = result.room.waitingRoom and result.room.waitingRoom.mode or "4:4"
 		room.hostUserId = result.room.hostUserId
 		room.waitingRoom = result.room.waitingRoom
@@ -639,6 +694,7 @@ RoomAction.OnServerEvent:Connect(function(player, action)
 		releaseCurrentPlayers()
 		room = makeRoom(result.room.id, result.room.name)
 		room.map = result.room.map
+		room.speed = result.room.speed or "Fastest"
 		room.mode = result.room.waitingRoom and result.room.waitingRoom.mode or "4:4"
 		room.hostUserId = result.room.hostUserId
 		room.waitingRoom = result.room.waitingRoom
@@ -666,7 +722,7 @@ RoomAction.OnServerEvent:Connect(function(player, action)
 			return
 		end
 		RoomUpdate:FireAllClients({type = "MatchStarting", roomId = result.room.id, waitingRoom = result.room.waitingRoom})
-		if RunService:IsStudio() and roomManager and roomManager.studioLocalMode == true then
+		if RunService:IsStudio() and ServerRole.assertLobby(serverRole) then
 			room.map = result.room.map or room.map
 			room.mode = result.room.waitingRoom and result.room.waitingRoom.mode or room.mode
 			room.hostUserId = result.room.hostUserId
@@ -679,6 +735,35 @@ RoomAction.OnServerEvent:Connect(function(player, action)
 			buildWorld(room.map)
 			return
 		end
+	elseif action.type == "SetSlotState" then
+		if not roomManager then
+			sendRoomError(player, "SetSlotState", roomServiceError())
+			return
+		end
+		local result = roomManager:setSlotState(player, action.id or room.id, action.slotIndex, action.state)
+		if not result.ok then sendRoomError(player, "SetSlotState", result.error or Localization.t("error.unknownServer")); return end
+		local stateLabel = if action.state == "ai" then Localization.t("waiting.slotComputer")
+			elseif action.state == "closed" then Localization.t("waiting.slotClosed")
+			else Localization.t("waiting.slotOpen")
+		ChannelChat:FireAllClients({
+			type = "System",
+			text = Localization.t("waiting.slotChangedNotice", {slot = tostring(action.slotIndex), state = stateLabel}),
+			color = "#A5B8D9",
+		})
+	elseif action.type == "SetSlotRace" then
+		if not roomManager then
+			sendRoomError(player, "SetSlotRace", roomServiceError())
+			return
+		end
+		local result = roomManager:setSlotRace(player, action.id or room.id, action.slotIndex, action.race)
+		if not result.ok then sendRoomError(player, "SetSlotRace", result.error or Localization.t("error.unknownServer")); return end
+	elseif action.type == "SetSlotColor" then
+		if not roomManager then
+			sendRoomError(player, "SetSlotColor", roomServiceError())
+			return
+		end
+		local result = roomManager:setSlotColor(player, action.id or room.id, action.slotIndex, action.color)
+		if not result.ok then sendRoomError(player, "SetSlotColor", result.error or Localization.t("error.unknownServer")); return end
 	elseif action.type == "SetTeam" then
 		if not roomManager then
 			sendRoomError(player, "SetTeam", roomServiceError())
@@ -1048,7 +1133,7 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 			MatchUpdate:FireClient(player, {type = "Rejected", reason = "No owned Command Center"})
 			return
 		end
-		local team, slotFaction = playerTeam(player)
+		local team, slotFaction, slotColor = playerTeam(player)
 		local resources = playerResources[player.UserId]
 		if producer:GetAttribute("Kind") == "Barracks" or entities[producer].kind == "Barracks" then
 			local unitSpec = TerraUnits.get(unitId)
@@ -1082,8 +1167,11 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 				duration = unitSpec.ProductionTime,
 				producer = producer,
 				player = player,
+				ownerId = player.UserId,
+				ai = false,
 				team = team,
 				faction = slotFaction,
+				colorKey = slotColor,
 				unitId = unitSpec.UnitId,
 				unitName = unitSpec.UnitName,
 				cost = unitSpec.MineralCost,
@@ -1129,8 +1217,11 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 				duration = workerSpec.BuildTime,
 				producer = producer,
 				player = player,
+				ownerId = player.UserId,
+				ai = false,
 				team = team,
 				faction = slotFaction,
+				colorKey = slotColor,
 				unitId = workerSpec.UnitId,
 				unitName = workerSpec.UnitName,
 				cost = workerSpec.Cost,
@@ -1179,7 +1270,7 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 		MatchUpdate:FireClient(player, {type = "ProductionCancelled", unit = job.unitId, queueId = job.queueId})
 	elseif action.type == "Build" then
 		if typeof(action.position) ~= "Vector3" then return end
-		local team, slotFaction = playerTeam(player)
+		local team, slotFaction, slotColor = playerTeam(player)
 		local buildingId = typeof(action.building) == "string" and action.building or "terra-command-center"
 		local buildingSpec = TerraEconomy.getBuilding(buildingId)
 		if not buildingSpec then
@@ -1222,12 +1313,15 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 		site:SetAttribute("Team", team)
 		site:SetAttribute("Health", 100)
 		site:SetAttribute("MaxHealth", 100)
-		EntityVisuals.decorateEntity(site, "ConstructionSite", team, false)
-		EntityVisuals.attachHealthBar(site, true, team, false)
+		local customSiteColor = slotColor and WaitingRoom.getColor3(slotColor) or nil
+		EntityVisuals.decorateEntity(site, "ConstructionSite", team, false, nil, customSiteColor)
+		EntityVisuals.attachHealthBar(site, true, team, false, nil, customSiteColor)
 		entities[site] = {
 			owner = player,
+			ownerId = player.UserId,
 			ai = false,
 			faction = slotFaction,
+			colorKey = slotColor,
 			kind = "ConstructionSite",
 			health = 100,
 			maxHealth = 100,
@@ -1240,8 +1334,11 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 			site = site,
 			worker = worker,
 			player = player,
+			ownerId = player.UserId,
+			ai = false,
 			team = team,
 			faction = slotFaction,
+			colorKey = slotColor,
 			buildingId = buildingSpec.BuildingId,
 			buildingName = buildingSpec.Name,
 			cost = buildingSpec.Cost,
@@ -1318,22 +1415,48 @@ local function removeEntity(part: BasePart, reason: string)
 	})
 end
 
+local function isHostileEntities(dataA: any, dataB: any): boolean
+	if not dataA or not dataB then return false end
+	if MatchOutcomes.isFFA(room.mode) then
+		return dataA.ownerId ~= nil and dataB.ownerId ~= nil and dataA.ownerId ~= dataB.ownerId
+	end
+	return dataA.team ~= dataB.team
+end
+
+local function recordMatchOutcome(userId: number, won: boolean)
+	if typeof(userId) ~= "number" or userId <= 0 then return end
+	local rec = playerRecords[userId]
+	if not rec then
+		rec = {wins = 0, losses = 0}
+		playerRecords[userId] = rec
+	end
+	if won then
+		rec.wins += 1
+	else
+		rec.losses += 1
+	end
+end
+
 local function endMatch(winnerTeam: number?, reason: string)
 	if matchEnded or not room.started then return end
 	matchEnded = true
 	room.started = false
+	studioLocalBattleActive = false
 	matchTerminalReason = reason
 	local elapsed = MatchOutcomes.elapsed(matchStartTime, os.clock())
 	for _, player in Players:GetPlayers() do
 		local playerTeamNumber, _ = playerTeam(player)
+		local won = winnerTeam == playerTeamNumber
+		recordMatchOutcome(player.UserId, won)
 		MatchUpdate:FireClient(player, {
 			type = "MatchEnd",
-			outcome = if winnerTeam == playerTeamNumber then "Victory" else "Loss",
+			outcome = if won then "Victory" else "Loss",
 			winnerTeam = winnerTeam,
 			reason = reason,
 			elapsed = elapsed,
 		})
 	end
+	publishRoom()
 end
 
 local function evaluateMatchOutcome()
@@ -1341,32 +1464,33 @@ local function evaluateMatchOutcome()
 	if MatchOutcomes.isFFA(room.mode) then
 		local activePlayers = {}
 		for index, slot in room.slots do
-			if slot.type == "human" then
+			if slot.type == "human" and slot.userId then
 				activePlayers[slot.userId] = not surrenderedPlayers[slot.userId]
 			elseif slot.type == "ai" then
-				activePlayers[-index] = true
+				local aiId = tonumber(slot.userId) or -index
+				activePlayers[aiId] = true
 			end
 		end
 		for userId, active in activePlayers do
 			if active then
-				local hasEntity = false
-				for _, data in entities do
-					if userId > 0 then
-						if data.owner and data.owner.UserId == userId then hasEntity = true; break end
-					elseif data.ai and data.owner == nil then
-						hasEntity = true
+				local hasBaseOrUnit = false
+				for part, data in entities do
+					if part.Parent and data.ownerId == userId then
+						hasBaseOrUnit = true
 						break
 					end
 				end
-				if not hasEntity then activePlayers[userId] = false end
+				if not hasBaseOrUnit then activePlayers[userId] = false end
 			end
 		end
 		local winnerUserId = MatchOutcomes.ffaWinner(surrenderedPlayers, activePlayers)
 		if winnerUserId then
 			for _, player in Players:GetPlayers() do
+				local won = player.UserId == winnerUserId
+				recordMatchOutcome(player.UserId, won)
 				MatchUpdate:FireClient(player, {
 					type = "MatchEnd",
-					outcome = if player.UserId == winnerUserId then "Victory" else "Loss",
+					outcome = if won then "Victory" else "Loss",
 					winnerPlayer = winnerUserId,
 					reason = MatchOutcomes.END_STATES.TeamDefeat,
 					elapsed = MatchOutcomes.elapsed(matchStartTime, os.clock()),
@@ -1374,13 +1498,15 @@ local function evaluateMatchOutcome()
 			end
 			matchEnded = true
 			room.started = false
+			studioLocalBattleActive = false
 			matchTerminalReason = MatchOutcomes.END_STATES.TeamDefeat
+			publishRoom()
 		end
 	else
 		local teamCounts = {[1] = 0, [2] = 0}
 		local objectiveCounts = {[1] = 0, [2] = 0}
-		for _, data in entities do
-			if data.team == 1 or data.team == 2 then
+		for part, data in entities do
+			if part.Parent and (data.team == 1 or data.team == 2) then
 				teamCounts[data.team] += 1
 				if data.kind == "Command Center" then objectiveCounts[data.team] += 1 end
 			end
@@ -1394,22 +1520,219 @@ local function evaluateMatchOutcome()
 	end
 end
 
+local function buildAiContext()
+	return {
+		entities = entities,
+		mapId = room.map,
+		isFfa = MatchOutcomes.isFFA(room.mode),
+		matchFolder = matchFolder,
+		mapRegistry = MapRegistry,
+		clampMapPosition = clampMapPosition,
+		canPlaceBuilding = canPlaceBuilding,
+		getResources = function(ownerId: number)
+			return playerResources[ownerId]
+		end,
+		isWorkerBusy = function(worker: BasePart): boolean
+			if gatherTrips[worker] ~= nil then return true end
+			for _, job in constructionJobs do
+				if job.worker == worker then return true end
+			end
+			return false
+		end,
+		isWorkerConstructing = function(worker: BasePart): boolean
+			for _, job in constructionJobs do
+				if job.worker == worker then return true end
+			end
+			return false
+		end,
+		hasActiveConstruction = function(ownerId: number, buildingId: string): boolean
+			for _, job in constructionJobs do
+				if job.ownerId == ownerId and job.buildingId == buildingId then
+					return true
+				end
+			end
+			return false
+		end,
+		startAiGather = function(ownerId: number, team: number, worker: BasePart, resourceNode: BasePart, base: BasePart)
+			local stock = tonumber(resourceNode:GetAttribute("Stock")) or 0
+			if stock < TerraEconomy.GatherPayout then return end
+			resourceNode:SetAttribute("Stock", stock - TerraEconomy.GatherPayout)
+			local tripToken = "ai-" .. tostring(ownerId) .. "-" .. tostring(os.clock()) .. "-" .. tostring(random:NextInteger(1, 1000000))
+			moveEntityPart(worker, Vector3.new(resourceNode.Position.X, resourceNode.Position.Y + 3, resourceNode.Position.Z), resourceNode.Position - worker.Position)
+			gatherTrips[worker] = {ownerId = ownerId, base = base, node = resourceNode, token = tripToken, phase = "return", reserved = true}
+			worker:SetAttribute("Gathering", true)
+			task.delay(2.2, function()
+				local trip = gatherTrips[worker]
+				if trip and trip.token == tripToken and worker.Parent and room.started and not matchEnded then
+					local returnBase = trip.base
+					if not returnBase or not returnBase.Parent or entities[returnBase] == nil or entities[returnBase].ownerId ~= ownerId then
+						cancelGather(worker, true)
+						return
+					end
+					if completedGatherTokens[tripToken] then
+						cancelGather(worker, false)
+						return
+					end
+					completedGatherTokens[tripToken] = true
+					moveEntityPart(worker, returnBase.Position + Vector3.new(0, 3, 0), returnBase.Position - worker.Position)
+					gatherTrips[worker] = nil
+					worker:SetAttribute("Gathering", false)
+					local res = playerResources[ownerId]
+					if res then
+						res.minerals += TerraEconomy.GatherPayout
+					end
+				else
+					cancelGather(worker, true)
+				end
+			end)
+		end,
+		startAiConstruction = function(ownerId: number, team: number, faction: string, colorKey: string, worker: BasePart, buildingSpec: any, position: Vector3)
+			local res = playerResources[ownerId]
+			if not res or not TerraEconomy.canAfford(res.minerals, buildingSpec.Cost) then return end
+			if gatherTrips[worker] then cancelGather(worker, true) end
+			res.minerals -= buildingSpec.Cost
+			moveEntityPart(worker, position + Vector3.new(buildingSpec.Size.X * 0.5 + 2, 1, 0), position - worker.Position)
+			constructionSequence += 1
+			local constructionId = "construction-" .. tostring(constructionSequence)
+			local size = Vector3.new(buildingSpec.Size.X, buildingSpec.Size.Y, buildingSpec.Size.Z)
+			local site = makePart(matchFolder, "ConstructionSite", size, position, Color3.fromRGB(120, 126, 132))
+			site:SetAttribute("Building", true)
+			site:SetAttribute("Owner", ownerId)
+			site:SetAttribute("AI", true)
+			site:SetAttribute("Kind", "ConstructionSite")
+			site:SetAttribute("ConstructionId", constructionId)
+			site:SetAttribute("Team", team)
+			site:SetAttribute("Health", 100)
+			site:SetAttribute("MaxHealth", 100)
+			local customSiteColor = WaitingRoom.getColor3(colorKey)
+			EntityVisuals.decorateEntity(site, "ConstructionSite", team, true, nil, customSiteColor)
+			EntityVisuals.attachHealthBar(site, true, team, true, nil, customSiteColor)
+			entities[site] = {
+				owner = nil,
+				ownerId = ownerId,
+				ai = true,
+				faction = faction,
+				colorKey = colorKey,
+				kind = "ConstructionSite",
+				health = 100,
+				maxHealth = 100,
+				supply = 0,
+				team = team,
+			}
+			constructionJobs[constructionId] = {
+				elapsed = 0,
+				duration = buildingSpec.BuildTime,
+				site = site,
+				worker = worker,
+				player = nil,
+				ownerId = ownerId,
+				ai = true,
+				team = team,
+				faction = faction,
+				colorKey = colorKey,
+				buildingId = buildingSpec.BuildingId,
+				buildingName = buildingSpec.Name,
+				cost = buildingSpec.Cost,
+				position = position,
+			}
+		end,
+		startAiProduction = function(ownerId: number, team: number, faction: string, colorKey: string, producer: BasePart, unitId: string)
+			local res = playerResources[ownerId]
+			if not res then return end
+			local isBarracks = producer:GetAttribute("Kind") == "Barracks" or (entities[producer] and entities[producer].kind == "Barracks")
+			if isBarracks then
+				local unitSpec = TerraUnits.get(unitId)
+				if not unitSpec or not TerraEconomy.canAfford(res.minerals, unitSpec.MineralCost) then return end
+				local queue = barracksQueues[producer]
+				if not queue then
+					queue = {}
+					barracksQueues[producer] = queue
+				end
+				if #queue >= TerraUnits.MAX_QUEUE_SIZE then return end
+				res.minerals -= unitSpec.MineralCost
+				res.reservedSupply = (res.reservedSupply or 0) + unitSpec.SupplyCost
+				productionSequence += 1
+				local productionId = "production-" .. tostring(productionSequence)
+				local job = {
+					elapsed = 0,
+					duration = unitSpec.ProductionTime,
+					producer = producer,
+					player = nil,
+					ownerId = ownerId,
+					ai = true,
+					team = team,
+					faction = faction,
+					colorKey = colorKey,
+					unitId = unitSpec.UnitId,
+					unitName = unitSpec.UnitName,
+					cost = unitSpec.MineralCost,
+					supply = unitSpec.SupplyCost,
+					queue = true,
+					queueId = productionId,
+					active = false,
+				}
+				productionJobs[productionId] = job
+				table.insert(queue, job)
+				if #queue == 1 then
+					job.active = true
+					producer:SetAttribute("ProductionActive", true)
+				end
+				producer:SetAttribute("ProductionQueueSize", #queue)
+			else
+				local workerSpec = TerraEconomy.getWorker(unitId)
+				if not workerSpec or producer:GetAttribute("ProductionActive") == true then return end
+				if not TerraEconomy.canAfford(res.minerals, workerSpec.Cost) then return end
+				res.minerals -= workerSpec.Cost
+				res.reservedSupply = (res.reservedSupply or 0) + workerSpec.Supply
+				producer:SetAttribute("ProductionActive", true)
+				productionSequence += 1
+				local productionId = "production-" .. tostring(productionSequence)
+				productionJobs[productionId] = {
+					elapsed = 0,
+					duration = workerSpec.BuildTime,
+					producer = producer,
+					player = nil,
+					ownerId = ownerId,
+					ai = true,
+					team = team,
+					faction = faction,
+					colorKey = colorKey,
+					unitId = workerSpec.UnitId,
+					unitName = workerSpec.UnitName,
+					cost = workerSpec.Cost,
+					supply = workerSpec.Supply,
+					queue = false,
+					queueId = productionId,
+					active = true,
+				}
+			end
+		end,
+	}
+end
+
 RunService.Heartbeat:Connect(function(delta)
+	-- Do zero match simulation or 5Hz snapshot broadcasts while idle in lobby or after match ends
+	if not room.started or matchEnded then
+		return
+	end
 	unitUpdateAccumulator += delta
 	constructionUpdateAccumulator += delta
 	for constructionId, job in constructionJobs do
+		local jobOwnerId = job.ownerId or (job.player and job.player.UserId)
 		if not job.site or not job.site.Parent or not job.worker or not job.worker.Parent
 			or entities[job.worker] == nil or (job.worker.Position - job.position).Magnitude > 30 then
 			if job.site and job.site.Parent then
 				job.site:Destroy()
 				entities[job.site] = nil
 			end
-			local resources = playerResources[job.player.UserId]
+			local resources = jobOwnerId and playerResources[jobOwnerId] or nil
 			if resources then
 				resources.minerals += job.cost
-				publishStats(job.player)
+				if job.player then publishStats(job.player) end
 			end
-			MatchUpdate:FireClient(job.player, {type = "ConstructionCancelled", building = job.buildingId})
+			if job.player then
+				MatchUpdate:FireClient(job.player, {type = "ConstructionCancelled", building = job.buildingId})
+			end
 			constructionJobs[constructionId] = nil
 		else
 			job.elapsed += delta
@@ -1417,25 +1740,30 @@ RunService.Heartbeat:Connect(function(delta)
 			if job.elapsed >= job.duration then
 				job.site:Destroy()
 				entities[job.site] = nil
-				createEntity(job.player, false, job.faction, job.buildingName, job.position, true, job.team)
-				MatchUpdate:FireClient(job.player, {
-					type = "ConstructionCompleted",
-					building = job.buildingId,
-				})
+				createEntity(job.player, job.ai == true, job.faction, job.buildingName, job.position, true, job.team, job.colorKey, jobOwnerId)
+				if job.player then
+					MatchUpdate:FireClient(job.player, {
+						type = "ConstructionCompleted",
+						building = job.buildingId,
+					})
+				end
 				constructionJobs[constructionId] = nil
 			end
 		end
 	end
 
 	for productionId, job in productionJobs do
+		local jobOwnerId = job.ownerId or (job.player and job.player.UserId)
 		if not job.producer or not job.producer.Parent or entities[job.producer] == nil then
-			local resources = playerResources[job.player.UserId]
+			local resources = jobOwnerId and playerResources[jobOwnerId] or nil
 			if resources then
 				resources.minerals += job.cost
 				resources.reservedSupply = math.max(0, (resources.reservedSupply or 0) - (job.supply or 0))
-				publishStats(job.player)
+				if job.player then publishStats(job.player) end
 			end
-			MatchUpdate:FireClient(job.player, {type = "ProductionCancelled", unit = job.unitId})
+			if job.player then
+				MatchUpdate:FireClient(job.player, {type = "ProductionCancelled", unit = job.unitId})
+			end
 			productionJobs[productionId] = nil
 			if job.queue then
 				local queue = barracksQueues[job.producer]
@@ -1460,13 +1788,15 @@ RunService.Heartbeat:Connect(function(delta)
 				job.producer:SetAttribute("ProductionActive", false)
 				job.producer:SetAttribute("ProductionProgress", 1)
 				local spawnPosition = job.producer.Position + Vector3.new(10, 3, 0)
-				createEntity(job.player, false, job.faction, job.unitName or "Worker", spawnPosition, false, job.team)
-				local resources = playerResources[job.player.UserId]
+				createEntity(job.player, job.ai == true, job.faction, job.unitName or "Worker", spawnPosition, false, job.team, job.colorKey, jobOwnerId)
+				local resources = jobOwnerId and playerResources[jobOwnerId] or nil
 				if resources then
 					resources.reservedSupply = math.max(0, (resources.reservedSupply or 0) - (job.supply or 0))
 				end
-				publishStats(job.player)
-				MatchUpdate:FireClient(job.player, {type = "Produced", unit = job.unitId})
+				if job.player then
+					publishStats(job.player)
+					MatchUpdate:FireClient(job.player, {type = "Produced", unit = job.unitId})
+				end
 				productionJobs[productionId] = nil
 				if job.queue then
 					local queue = barracksQueues[job.producer]
@@ -1488,8 +1818,21 @@ RunService.Heartbeat:Connect(function(delta)
 		end
 	end
 
+	-- Throttled server-authoritative AI Commander tick (~1.2s, zero frame-rate impact)
+	aiDecisionAccumulator += delta
+	if aiDecisionAccumulator >= AICommander.DECISION_INTERVAL then
+		aiDecisionAccumulator = 0
+		local aiCtx = buildAiContext()
+		for slotIndex, slot in room.slots do
+			if slot.type == "ai" then
+				local aiOwnerId = tonumber(slot.userId) or -slotIndex
+				AICommander.step(aiCtx, aiOwnerId, slot)
+			end
+		end
+	end
+
 	for part, data in entities do
-		if part.Parent and data.owner and part:GetAttribute("Building") == false then
+		if part.Parent and (data.owner or data.ai) and part:GetAttribute("Building") == false then
 			data.repathCooldown = math.max(0, (data.repathCooldown or 0) - delta)
 			local unitSpec = data.unitId and TerraUnits.get(data.unitId) or nil
 			local moveSpeed = unitSpec and unitSpec.MoveSpeed or 12
@@ -1501,7 +1844,7 @@ RunService.Heartbeat:Connect(function(delta)
 					local nearest = nil
 					local nearestDistance = math.huge
 					for enemy, enemyData in entities do
-						if enemy.Parent and enemyData.team ~= data.team then
+						if enemy.Parent and isHostileEntities(data, enemyData) then
 							local distance = (enemy.Position - part.Position).Magnitude
 							if distance < nearestDistance and distance <= 35 then
 								nearest = enemy
@@ -1572,9 +1915,9 @@ RunService.Heartbeat:Connect(function(delta)
 	end
 
 	for partA, dataA in entities do
-		if partA.Parent and dataA.owner and partA:GetAttribute("Building") == false then
+		if partA.Parent and (dataA.owner or dataA.ai) and partA:GetAttribute("Building") == false then
 			for partB, dataB in entities do
-				if partB ~= partA and partB.Parent and dataB.owner and partB:GetAttribute("Building") == false
+				if partB ~= partA and partB.Parent and (dataB.owner or dataB.ai) and partB:GetAttribute("Building") == false
 					and dataA.team == dataB.team then
 					local separation = partA.Position - partB.Position
 					separation = Vector3.new(separation.X, 0, separation.Z)
@@ -1597,11 +1940,13 @@ RunService.Heartbeat:Connect(function(delta)
 	if constructionUpdateAccumulator >= UNIT_UPDATE_INTERVAL then
 		constructionUpdateAccumulator = 0
 		for _, job in constructionJobs do
-			MatchUpdate:FireClient(job.player, {
-				type = "ConstructionProgress",
-				building = job.buildingId,
-				progress = math.clamp(job.elapsed / job.duration, 0, 1),
-			})
+			if job.player then
+				MatchUpdate:FireClient(job.player, {
+					type = "ConstructionProgress",
+					building = job.buildingId,
+					progress = math.clamp(job.elapsed / job.duration, 0, 1),
+				})
+			end
 		end
 	end
 
@@ -1616,7 +1961,7 @@ RunService.Heartbeat:Connect(function(delta)
 					local nearest = nil
 					local nearestDistance = math.huge
 					for enemy, enemyData in entities do
-						if enemy.Parent and enemyData.team ~= attackerData.team then
+						if enemy.Parent and isHostileEntities(attackerData, enemyData) then
 							local distance = (enemy.Position - attacker.Position).Magnitude
 							if distance < nearestDistance and distance <= 35 then
 								nearest = enemy
@@ -1632,7 +1977,7 @@ RunService.Heartbeat:Connect(function(delta)
 						local nearest = nil
 						local nearestDistance = math.huge
 						for enemy, enemyData in entities do
-							if enemy.Parent and enemyData.team ~= attackerData.team then
+							if enemy.Parent and isHostileEntities(attackerData, enemyData) then
 								local distance = (enemy.Position - attacker.Position).Magnitude
 								if distance < nearestDistance and distance <= 35 then
 									nearest = enemy
@@ -1648,7 +1993,7 @@ RunService.Heartbeat:Connect(function(delta)
 				local target = attackerData.target
 				if target and target.Parent then
 					local targetData = entities[target]
-					if targetData and targetData.team ~= attackerData.team
+					if targetData and isHostileEntities(attackerData, targetData)
 						and targetData.health > 0 then
 						local targetMovement = targetData.movementType or "Ground"
 						if Combat.canAttackMovement(attackerData.attackCapability, targetMovement)
@@ -1713,7 +2058,7 @@ RunService.Heartbeat:Connect(function(delta)
 						health = data.health,
 						maxHealth = data.maxHealth,
 						team = data.team,
-						ownerUserId = data.owner and data.owner.UserId or -1,
+						ownerUserId = data.ownerId or (data.owner and data.owner.UserId or -1),
 						building = part:GetAttribute("Building") == true,
 					}
 				end
@@ -1723,7 +2068,7 @@ RunService.Heartbeat:Connect(function(delta)
 				construction[constructionId] = {
 					building = job.buildingId,
 					progress = math.clamp(job.elapsed / job.duration, 0, 1),
-					ownerUserId = job.player.UserId,
+					ownerUserId = job.ownerId or (job.player and job.player.UserId or -1),
 				}
 			end
 			local production = {}
@@ -1732,7 +2077,7 @@ RunService.Heartbeat:Connect(function(delta)
 					unitId = job.unitId,
 					progress = math.clamp(job.elapsed / job.duration, 0, 1),
 					active = job.active,
-					ownerUserId = job.player.UserId,
+					ownerUserId = job.ownerId or (job.player and job.player.UserId or -1),
 				}
 			end
 			local resources = playerResources[player.UserId]
@@ -1789,6 +2134,12 @@ Players.PlayerAdded:Connect(function(player)
 			if not installed then
 				warn("Pinned map snapshot rejected: " .. tostring(installError))
 			end
+		end
+		if typeof(teleportData) == "table" and typeof(teleportData.waitingRoom) == "table" then
+			room.waitingRoom = teleportData.waitingRoom
+			room.mode = teleportData.waitingRoom.mode or room.mode
+			room.hostUserId = teleportData.waitingRoom.hostUserId
+			playerNameList()
 		end
 		buildWorld(mapId)
 	end

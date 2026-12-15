@@ -41,6 +41,7 @@ $required = @(
     "tests\Stage9_harness.luau",
     "src\ServerScriptService\AdminAllowlist.luau",
     "src\ServerScriptService\MapAdminService.luau",
+    "src\ServerScriptService\AICommander.luau",
     "tests\Stage10_harness.luau"
 )
 
@@ -60,7 +61,7 @@ if (-not $text.StartsWith("<roblox")) {
     throw "Place output is not Roblox XML"
 }
 $null = [xml]$text
-foreach ($packagedName in @("AssetCatalog", "AssetRegistry", "EntityVisuals", "Localization", "PasswordCrypto", "UITheme", "GameRules", "LostCanyon", "FastInfinite", "Plains2v2", "MapRegistry", "MapRenderer", "TerraEconomy", "TerraUnits", "UnitPathSystem", "Synchronization")) {
+foreach ($packagedName in @("AssetCatalog", "AssetRegistry", "EntityVisuals", "Localization", "PasswordCrypto", "AICommander", "UITheme", "GameRules", "LostCanyon", "FastInfinite", "Plains2v2", "MapRegistry", "MapRenderer", "TerraEconomy", "TerraUnits", "UnitPathSystem", "Synchronization")) {
     if (-not $text.Contains($packagedName)) {
         throw "Place XML is missing packaged source: $packagedName"
     }
@@ -100,6 +101,8 @@ $stage10Harness = Get-Content (Join-Path $root "tests\Stage10_harness.luau") -Ra
 $assetCatalog = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\AssetCatalog.luau") -Raw -Encoding UTF8
 $uiTheme = Get-Content (Join-Path $root "src\StarterPlayerScripts\UITheme.luau") -Raw -Encoding UTF8
 $entityVisuals = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\EntityVisuals.luau") -Raw -Encoding UTF8
+$aiCommander = Get-Content (Join-Path $root "src\ServerScriptService\AICommander.luau") -Raw -Encoding UTF8
+$projectJson = Get-Content (Join-Path $root "default.project.json") -Raw -Encoding UTF8
 $assetRequestDoc = Get-Content (Join-Path $root "2D_ASSET_REQUEST_LIST.md") -Raw -Encoding UTF8
 $checks = @(
     @{Source = $client; Needle = "TextChatService"; Name = "TextChatService non-blocking lobby chat listener"},
@@ -401,7 +404,37 @@ $checks = @(
     @{Source = $client; Needle = "MobileActionDock"; Name = "Iron Marines bottom-right floating action dock"},
     @{Source = $localization; Needle = '사용자 지정 게임'; Name = "Korean Custom Games Remastered title"},
     @{Source = $localization; Needle = '테라 연합 배틀넷'; Name = "Korean Battle.net brand subtag"},
-    @{Source = $localization; Needle = '게임 생성'; Name = "Korean Create Game Remastered title"}
+    @{Source = $localization; Needle = '게임 생성'; Name = "Korean Create Game Remastered title"},
+    # Part 1 regression checks: Modal viewport clamping, no red-screen death overlay, lobby RenderStepped/Heartbeat gates
+    @{Source = $uiTheme; Needle = "ModalSafePadding"; Name = "Modal topbar-safe padding"},
+    @{Source = $uiTheme; Needle = "ModalSizeConstraint"; Name = "Modal responsive UISizeConstraint clamping"},
+    @{Source = $uiTheme; Needle = "scrollableBody"; Name = "Modal scrollable body support for tall forms"},
+    @{Source = $server; Needle = "Players.CharacterAutoLoads = false"; Name = "Server disables void-death avatar auto-loading"},
+    @{Source = $projectJson; Needle = '"CharacterAutoLoads": false'; Name = "Place project disables CharacterAutoLoads"},
+    @{Source = $client; Needle = "Enum.CoreGuiType.Health, false"; Name = "Client disables CoreGui Health red hurt overlay"},
+    @{Source = $server; Needle = "if not room.started or matchEnded then"; Name = "Server Heartbeat idle lobby gate"},
+    @{Source = $client; Needle = "if not matchUi.Visible then return end"; Name = "Client RenderStepped/Input lobby gate"},
+    @{Source = $client; Needle = "minimapBlipPool"; Name = "Pooled minimap blips (zero per-frame Instance.new)"},
+    # Part 2 regression checks: StarCraft Waiting Room 3-dropdown rows, player record chat, AI mixed skirmish & AICommander
+    @{Source = $waitingRoom; Needle = "WaitingRoom.setSlotState"; Name = "WaitingRoom slot state Open/AI/Closed API"},
+    @{Source = $waitingRoom; Needle = "WaitingRoom.setSlotColor"; Name = "WaitingRoom slot color selection API"},
+    @{Source = $waitingRoom; Needle = "WaitingRoom.COLOR_ORDER"; Name = "WaitingRoom 8-color palette"},
+    @{Source = $roomManager; Needle = "function RoomManager:setSlotState"; Name = "RoomManager authoritative slot state action"},
+    @{Source = $roomManager; Needle = "function RoomManager:setSlotRace"; Name = "RoomManager authoritative slot race action"},
+    @{Source = $roomManager; Needle = "function RoomManager:setSlotColor"; Name = "RoomManager authoritative slot color action"},
+    @{Source = $client; Needle = "HomeTeamHeader"; Name = "Waiting Room Home Team header"},
+    @{Source = $client; Needle = "AwayTeamHeader"; Name = "Waiting Room Away Team header"},
+    @{Source = $client; Needle = "SlotPlayerBtn"; Name = "Waiting Room slot/player dropdown control"},
+    @{Source = $client; Needle = "SlotFactionBtn"; Name = "Waiting Room faction dropdown control"},
+    @{Source = $client; Needle = "SlotColorBtn"; Name = "Waiting Room color dropdown control"},
+    @{Source = $client; Needle = 't("waiting.recordLine"'; Name = "Waiting Room player click win/loss record chat output"},
+    @{Source = $localization; Needle = '홈 팀 (팀 1)'; Name = "Korean Home Team header"},
+    @{Source = $localization; Needle = '어웨이 팀 (팀 2)'; Name = "Korean Away Team header"},
+    @{Source = $localization; Needle = '컴퓨터 (AI)'; Name = "Korean Computer (AI) slot option"},
+    @{Source = $terraEconomy; Needle = "terra-supply-depot"; Name = "Terra Supply Depot building spec"},
+    @{Source = $aiCommander; Needle = "AICommander.DECISION_INTERVAL"; Name = "Throttled Server AI Commander decision cadence"},
+    @{Source = $aiCommander; Needle = "function AICommander.step"; Name = "Server AI Commander decision loop"},
+    @{Source = $server; Needle = "AICommander.step"; Name = "Main server invokes AI Commander loop"}
 )
 
 foreach ($check in $checks) {

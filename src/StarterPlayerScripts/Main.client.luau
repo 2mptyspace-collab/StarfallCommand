@@ -4,6 +4,14 @@ local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
+local StarterGui = game:GetService("StarterGui")
+
+-- RTS UI: disable CoreGui Health/Backpack/EmotesMenu so Roblox's full-screen red damage/death overlay can never flash over the screen
+pcall(function()
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.EmotesMenu, false)
+end)
 
 local player = Players.LocalPlayer
 local remotes = ReplicatedStorage:WaitForChild("StarfallRemotes", 30)
@@ -38,6 +46,7 @@ local Synchronization = require(Shared:WaitForChild("Synchronization"))
 local MapRegistry = require(Shared:WaitForChild("MapRegistry")).new()
 local TerraUnits = require(Shared:WaitForChild("TerraUnits"))
 local TerraEconomy = require(Shared:WaitForChild("TerraEconomy"))
+local WaitingRoom = require(Shared:WaitForChild("WaitingRoom"))
 local UITheme = require(script.Parent:WaitForChild("UITheme"))
 
 local Colors = UITheme.Colors
@@ -94,6 +103,13 @@ local S: {[string]: any} = {
 	activeCardTab = "CMD",
 	padState = {forward = false, back = false, left = false, right = false},
 	hudRefreshAccumulator = 0,
+	lastCameraX = nil,
+	lastCameraY = nil,
+	lastCameraZoom = nil,
+	lastSelectionSig = "",
+	lastRoomsSig = "",
+	lastCreatedRoomPassword = "",
+	playerRecords = {},
 }
 
 local UI: {[string]: any} = {}
@@ -229,6 +245,7 @@ local ui = Instance.new("ScreenGui")
 ui.Name = "StarfallCommand"
 ui.ResetOnSpawn = false
 ui.IgnoreGuiInset = true
+ui.DisplayOrder = 10
 ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ui.Parent = player:WaitForChild("PlayerGui")
 
@@ -389,27 +406,32 @@ do
 		zIndex = 3,
 	})
 
-	local bnetSidebar = Instance.new("Frame")
+	local bnetSidebar = Instance.new("ScrollingFrame")
 	bnetSidebar.Name = "BattleNetNavColumn"
-	bnetSidebar.Position = UDim2.fromOffset(12, 18)
-	bnetSidebar.Size = UDim2.new(0, 174, 1, -30)
+	bnetSidebar.Position = UDim2.fromOffset(12, 16)
+	bnetSidebar.Size = UDim2.new(0, 174, 1, -24)
 	bnetSidebar.BackgroundTransparency = 1
+	bnetSidebar.BorderSizePixel = 0
+	bnetSidebar.ScrollBarThickness = 3
+	bnetSidebar.ScrollBarImageColor3 = Colors.CrimsonBorder
+	bnetSidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	bnetSidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
 	bnetSidebar.ZIndex = 4
 	bnetSidebar.Parent = channelLobbyScreen
 
 	local sidebarLayout = Instance.new("UIListLayout")
 	sidebarLayout.FillDirection = Enum.FillDirection.Vertical
-	sidebarLayout.Padding = UDim.new(0, 8)
+	sidebarLayout.Padding = UDim.new(0, 6)
 	sidebarLayout.Parent = bnetSidebar
 
 	local function makeNavButton(name: string, key: string, hotkey: string, callback): TextButton
 		return UITheme.createButton(bnetSidebar, {
 			name = name,
-			size = UDim2.new(1, 0, 0, 56),
+			size = UDim2.new(1, -2, 0, 46),
 			text = t(key),
 			style = "bnetNav",
 			font = Fonts.Heading,
-			textSize = 15,
+			textSize = 14,
 			hotkey = hotkey,
 			zIndex = 5,
 			onClick = callback,
@@ -1015,17 +1037,21 @@ do
 	local preview = UITheme.createCrimsonConsole(center, {
 		name = "RoomPreview",
 		anchorPoint = Vector2.new(0.5, 0),
-		position = UDim2.new(0.5, 0, 0, 34),
-		size = UDim2.new(1, -24, 0, 136),
+		position = UDim2.new(0.5, 0, 0, 32),
+		size = UDim2.new(1, -20, 0.34, 0),
 		strokeColor = Colors.BronzeLight,
 		clipsDescendants = true,
 	})
+	local previewConstraint = Instance.new("UISizeConstraint")
+	previewConstraint.MinSize = Vector2.new(100, 72)
+	previewConstraint.MaxSize = Vector2.new(420, 148)
+	previewConstraint.Parent = preview
 	UITheme.renderMapPreview(preview, resolveMapModule("LostCanyon"))
 
 	local roomDetails = Instance.new("ScrollingFrame")
 	roomDetails.Name = "RoomDetails"
-	roomDetails.Position = UDim2.fromOffset(10, 176)
-	roomDetails.Size = UDim2.new(1, -20, 1, -244)
+	roomDetails.Position = UDim2.new(0, 10, 0.34, 40)
+	roomDetails.Size = UDim2.new(1, -20, 0.66, -104)
 	roomDetails.BackgroundTransparency = 1
 	roomDetails.BorderSizePixel = 0
 	roomDetails.ScrollBarThickness = 4
@@ -1359,15 +1385,19 @@ do
 	local createPreviewBox = UITheme.createCrimsonConsole(createRightPanel, {
 		name = "CreateMapPreview",
 		anchorPoint = Vector2.new(0.5, 0),
-		position = UDim2.new(0.5, 0, 0, 12),
-		size = UDim2.new(1, -24, 0, 214),
+		position = UDim2.new(0.5, 0, 0, 10),
+		size = UDim2.new(1, -20, 0.44, 0),
 		strokeColor = Colors.BronzeLight,
 		clipsDescendants = true,
 	})
+	local createPreviewConstraint = Instance.new("UISizeConstraint")
+	createPreviewConstraint.MinSize = Vector2.new(100, 80)
+	createPreviewConstraint.MaxSize = Vector2.new(420, 210)
+	createPreviewConstraint.Parent = createPreviewBox
 
 	local createMapTitleLabel = UITheme.createLabel(createRightPanel, {
 		name = "CreateMapTitle",
-		position = UDim2.fromOffset(12, 234),
+		position = UDim2.new(0, 12, 0.44, 16),
 		size = UDim2.new(1, -24, 0, 22),
 		text = mapDisplayName(S.createMap),
 		font = Fonts.Display,
@@ -1378,8 +1408,8 @@ do
 
 	local createMapDescLabel = UITheme.createLabel(createRightPanel, {
 		name = "CreateMapDesc",
-		position = UDim2.fromOffset(12, 260),
-		size = UDim2.new(1, -24, 0, 46),
+		position = UDim2.new(0, 12, 0.44, 42),
+		size = UDim2.new(1, -24, 0.56, -86),
 		text = t("create.mapDescDefault"),
 		font = Fonts.Body,
 		textSize = 12,
@@ -1391,8 +1421,8 @@ do
 	local createMapSpecsLabel = UITheme.createLabel(createRightPanel, {
 		name = "CreateMapSpecs",
 		anchorPoint = Vector2.new(0, 1),
-		position = UDim2.new(0, 12, 1, -12),
-		size = UDim2.new(1, -24, 0, 42),
+		position = UDim2.new(0, 12, 1, -8),
+		size = UDim2.new(1, -24, 0, 38),
 		text = "",
 		font = Fonts.Mono,
 		textSize = 12,
@@ -1463,7 +1493,9 @@ do
 			end
 			outgoingPassword = trimmed
 		end
-		local waitingModeValue = if S.createMode == "Skirmish" then "FFA" else S.createWaitingMode
+		local SPEED_VALUES = {"Normal", "Fast", "Fastest"}
+		local waitingModeValue = S.createWaitingMode
+		S.lastCreatedRoomPassword = if S.createVisibility == "private" then outgoingPassword else ""
 		RoomAction:FireServer({
 			type = "Create",
 			name = createName.Text,
@@ -1473,6 +1505,7 @@ do
 			map = S.createMap,
 			mode = S.createMode,
 			waitingMode = waitingModeValue,
+			speed = SPEED_VALUES[S.createSpeedIndex] or "Fastest",
 		})
 		createPassword.Text = ""
 		Fn.switchLobbyScreen("customGames")
@@ -1536,6 +1569,8 @@ do
 		name = "FriendsOverlay",
 		title = t("lobby.socialHeader"),
 		size = UDim2.fromOffset(480, 380),
+		scaleSize = UDim2.fromScale(0.90, 0.86),
+		minSize = Vector2.new(280, 220),
 		accentColor = Colors.EmeraldBright,
 		zIndex = 27,
 	})
@@ -1577,6 +1612,9 @@ do
 		name = "ProfileOverlay",
 		title = t("profile.title"),
 		size = UDim2.fromOffset(460, 320),
+		scaleSize = UDim2.fromScale(0.88, 0.84),
+		minSize = Vector2.new(280, 200),
+		scrollableBody = true,
 		accentColor = Colors.Amber,
 		zIndex = 28,
 	})
@@ -1635,10 +1673,13 @@ do
 		name = "SettingsOverlay",
 		title = t("settings.title"),
 		size = UDim2.fromOffset(520, 420),
+		scaleSize = UDim2.fromScale(0.90, 0.86),
+		minSize = Vector2.new(280, 220),
+		scrollableBody = true,
 		accentColor = Colors.CrimsonBright,
 		zIndex = 58,
 	})
-	local langRow = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 0), size = UDim2.new(1, 0, 0, 46)})
+	local langRow = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 0), size = UDim2.new(1, -6, 0, 46)})
 	UI.settingsLangLabel = UITheme.createLabel(langRow, {position = UDim2.fromOffset(12, 0), size = UDim2.new(1, -140, 1, 0), text = t("settings.language"), font = Fonts.Heading, textSize = 13, textColor = Colors.IceBlue})
 	local settingsLangBtn = button(langRow, "LanguageToggle", t("settings.languageValue"), UDim2.new(1, -10, 0.5, 0), UDim2.fromOffset(118, 30), function()
 		local nextLang = if Localization.getLanguage() == "ko" then "en" else "ko"
@@ -1646,7 +1687,7 @@ do
 	end, "crimsonGreen")
 	settingsLangBtn.AnchorPoint = Vector2.new(1, 0.5)
 
-	local edgeRow = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 54), size = UDim2.new(1, 0, 0, 46)})
+	local edgeRow = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 54), size = UDim2.new(1, -6, 0, 46)})
 	UI.settingsEdgeLabel = UITheme.createLabel(edgeRow, {position = UDim2.fromOffset(12, 0), size = UDim2.new(1, -140, 1, 0), text = t("settings.edgeScroll"), font = Fonts.Heading, textSize = 13})
 	local edgeBtn: TextButton
 	edgeBtn = button(edgeRow, "EdgeScrollToggle", t("settings.enabled"), UDim2.new(1, -10, 0.5, 0), UDim2.fromOffset(118, 30), function()
@@ -1656,7 +1697,7 @@ do
 	end, "success")
 	edgeBtn.AnchorPoint = Vector2.new(1, 0.5)
 
-	local fxRow = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 108), size = UDim2.new(1, 0, 0, 46)})
+	local fxRow = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 108), size = UDim2.new(1, -6, 0, 46)})
 	UI.settingsFxLabel = UITheme.createLabel(fxRow, {position = UDim2.fromOffset(12, 0), size = UDim2.new(1, -140, 1, 0), text = t("settings.combatFx"), font = Fonts.Heading, textSize = 13})
 	local fxBtn: TextButton
 	fxBtn = button(fxRow, "CombatFxToggle", t("settings.enabled"), UDim2.new(1, -10, 0.5, 0), UDim2.fromOffset(118, 30), function()
@@ -1666,7 +1707,7 @@ do
 	end, "success")
 	fxBtn.AnchorPoint = Vector2.new(1, 0.5)
 
-	local controlsCard = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 164), size = UDim2.new(1, 0, 1, -164)})
+	local controlsCard = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 162), size = UDim2.new(1, -6, 0, 120)})
 	UI.settingsControlsHeader = UITheme.createLabel(controlsCard, {position = UDim2.fromOffset(12, 8), size = UDim2.new(1, -24, 0, 18), text = t("settings.controlsHeader"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
 	UI.settingsControlsBody = UITheme.createLabel(controlsCard, {position = UDim2.fromOffset(12, 28), size = UDim2.new(1, -24, 1, -34), text = t("settings.controlsBody"), font = Fonts.Body, textSize = 12, textColor = Colors.TextMuted, wrapped = true, yAlign = Enum.TextYAlignment.Top})
 
@@ -1687,38 +1728,57 @@ do
 	local mapAdminModal = UITheme.createModal(lobby, {
 		name = "MapAdminOverlay",
 		title = t("admin.title"),
-		size = UDim2.fromOffset(720, 480),
+		size = UDim2.fromOffset(740, 480),
+		scaleSize = UDim2.fromScale(0.92, 0.88),
+		minSize = Vector2.new(320, 240),
 		accentColor = Colors.Amber,
 		zIndex = 32,
 	})
 	local mapAdminOverlay = mapAdminModal.backdrop
 
-	local adminLeftCol = UITheme.createCrimsonConsole(mapAdminModal.body, {name = "AdminFormColumn", position = UDim2.fromOffset(0, 0), size = UDim2.new(0.52, -6, 1, 0)})
-	local adminRightCol = UITheme.createCrimsonConsole(mapAdminModal.body, {name = "AdminActionsColumn", position = UDim2.new(0.52, 6, 0, 0), size = UDim2.new(0.48, -6, 1, 0)})
+	local adminLeftFrame = UITheme.createCrimsonConsole(mapAdminModal.body, {name = "AdminFormColumn", position = UDim2.fromOffset(0, 0), size = UDim2.new(0.52, -6, 1, 0)})
+	local adminLeftCol = Instance.new("ScrollingFrame")
+	adminLeftCol.Name = "AdminFormScroll"
+	adminLeftCol.Position = UDim2.fromOffset(0, 0)
+	adminLeftCol.Size = UDim2.fromScale(1, 1)
+	adminLeftCol.BackgroundTransparency = 1
+	adminLeftCol.BorderSizePixel = 0
+	adminLeftCol.ScrollBarThickness = 5
+	adminLeftCol.ScrollBarImageColor3 = Colors.CrimsonBorder
+	adminLeftCol.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	adminLeftCol.CanvasSize = UDim2.new(0, 0, 0, 0)
+	adminLeftCol.Parent = adminLeftFrame
 
-	UI.adminFieldIdLbl = UITheme.createLabel(adminLeftCol, {position = UDim2.fromOffset(10, 8), size = UDim2.new(1, -20, 0, 16), text = t("admin.fieldMapId"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
-	local mapIdBox = UITheme.createTextBox(adminLeftCol, {name = "MapId", position = UDim2.fromOffset(10, 26), size = UDim2.new(1, -20, 0, 34), text = "", placeholder = t("admin.mapIdPlaceholder")})
+	local adminRightFrame = UITheme.createCrimsonConsole(mapAdminModal.body, {name = "AdminActionsColumn", position = UDim2.new(0.52, 6, 0, 0), size = UDim2.new(0.48, -6, 1, 0)})
 
-	UI.adminFieldNameLbl = UITheme.createLabel(adminLeftCol, {position = UDim2.fromOffset(10, 68), size = UDim2.new(1, -20, 0, 16), text = t("admin.fieldMapName"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
-	local mapNameBox = UITheme.createTextBox(adminLeftCol, {name = "MapName", position = UDim2.fromOffset(10, 86), size = UDim2.new(1, -20, 0, 34), text = "", placeholder = t("admin.mapNamePlaceholder")})
+	UI.adminFieldIdLbl = UITheme.createLabel(adminLeftCol, {position = UDim2.fromOffset(10, 8), size = UDim2.new(1, -24, 0, 16), text = t("admin.fieldMapId"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
+	local mapIdBox = UITheme.createTextBox(adminLeftCol, {name = "MapId", position = UDim2.fromOffset(10, 26), size = UDim2.new(1, -24, 0, 34), text = "", placeholder = t("admin.mapIdPlaceholder")})
 
-	UI.adminFieldDescLbl = UITheme.createLabel(adminLeftCol, {position = UDim2.fromOffset(10, 128), size = UDim2.new(1, -20, 0, 16), text = t("admin.fieldMapDesc"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
-	local mapDescription = UITheme.createTextBox(adminLeftCol, {name = "MapDescription", position = UDim2.fromOffset(10, 146), size = UDim2.new(1, -20, 0, 74), text = "", placeholder = t("admin.mapDescPlaceholder"), multiLine = true, wrapped = true, yAlign = Enum.TextYAlignment.Top})
+	UI.adminFieldNameLbl = UITheme.createLabel(adminLeftCol, {position = UDim2.fromOffset(10, 68), size = UDim2.new(1, -24, 0, 16), text = t("admin.fieldMapName"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
+	local mapNameBox = UITheme.createTextBox(adminLeftCol, {name = "MapName", position = UDim2.fromOffset(10, 86), size = UDim2.new(1, -24, 0, 34), text = "", placeholder = t("admin.mapNamePlaceholder")})
 
-	UI.adminStatusHdr = UITheme.createLabel(adminLeftCol, {position = UDim2.fromOffset(10, 228), size = UDim2.new(1, -20, 0, 16), text = t("admin.statusHeader"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.Amber})
-	local adminStatusBox = UITheme.createCrimsonConsole(adminLeftCol, {name = "AdminStatusBox", position = UDim2.fromOffset(10, 246), size = UDim2.new(1, -20, 1, -256), strokeColor = Colors.BronzeLight})
+	UI.adminFieldDescLbl = UITheme.createLabel(adminLeftCol, {position = UDim2.fromOffset(10, 128), size = UDim2.new(1, -24, 0, 16), text = t("admin.fieldMapDesc"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
+	local mapDescription = UITheme.createTextBox(adminLeftCol, {name = "MapDescription", position = UDim2.fromOffset(10, 146), size = UDim2.new(1, -24, 0, 72), text = "", placeholder = t("admin.mapDescPlaceholder"), multiLine = true, wrapped = true, yAlign = Enum.TextYAlignment.Top})
+
+	UI.adminStatusHdr = UITheme.createLabel(adminLeftCol, {position = UDim2.fromOffset(10, 226), size = UDim2.new(1, -24, 0, 16), text = t("admin.statusHeader"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.Amber})
+	local adminStatusBox = UITheme.createCrimsonConsole(adminLeftCol, {name = "AdminStatusBox", position = UDim2.fromOffset(10, 244), size = UDim2.new(1, -24, 0, 92), strokeColor = Colors.BronzeLight})
 	local adminStatus = UITheme.createLabel(adminStatusBox, {name = "AdminStatus", position = UDim2.fromOffset(8, 6), size = UDim2.new(1, -16, 1, -12), text = t("admin.ready"), font = Fonts.Mono, textSize = 11, textColor = Colors.EmeraldBright, wrapped = true, yAlign = Enum.TextYAlignment.Top})
 
-	UI.adminActionsHdr = UITheme.createLabel(adminRightCol, {position = UDim2.fromOffset(10, 8), size = UDim2.new(1, -20, 0, 18), text = t("admin.actionsHeader"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
-	local adminGrid = Instance.new("Frame")
+	UI.adminActionsHdr = UITheme.createLabel(adminRightFrame, {position = UDim2.fromOffset(10, 8), size = UDim2.new(1, -20, 0, 18), text = t("admin.actionsHeader"), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
+	local adminGrid = Instance.new("ScrollingFrame")
 	adminGrid.Name = "AdminButtonGrid"
 	adminGrid.Position = UDim2.fromOffset(10, 30)
-	adminGrid.Size = UDim2.new(1, -20, 1, -40)
+	adminGrid.Size = UDim2.new(1, -20, 1, -36)
 	adminGrid.BackgroundTransparency = 1
-	adminGrid.Parent = adminRightCol
+	adminGrid.BorderSizePixel = 0
+	adminGrid.ScrollBarThickness = 5
+	adminGrid.ScrollBarImageColor3 = Colors.CrimsonBorder
+	adminGrid.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	adminGrid.CanvasSize = UDim2.new(0, 0, 0, 0)
+	adminGrid.Parent = adminRightFrame
 	local adminGridLayout = Instance.new("UIGridLayout")
-	adminGridLayout.CellSize = UDim2.new(0.5, -5, 0, 44)
-	adminGridLayout.CellPadding = UDim2.fromOffset(8, 8)
+	adminGridLayout.CellSize = UDim2.new(0.5, -6, 0, 42)
+	adminGridLayout.CellPadding = UDim2.fromOffset(6, 6)
 	adminGridLayout.Parent = adminGrid
 
 	local adminButtons: {[string]: TextButton} = {}
@@ -1803,7 +1863,10 @@ do
 	local passwordModal = UITheme.createModal(lobby, {
 		name = "PasswordOverlay",
 		title = t("password.title"),
-		size = UDim2.fromOffset(420, 206),
+		size = UDim2.fromOffset(420, 210),
+		scaleSize = UDim2.fromScale(0.86, 0.64),
+		minSize = Vector2.new(280, 180),
+		scrollableBody = true,
 		accentColor = Colors.CrimsonBright,
 		zIndex = 26,
 	})
@@ -1840,7 +1903,10 @@ do
 		title = t("roomError.title"),
 		titleName = "RoomErrorTitle",
 		titleColor = Color3.fromHex("#FCA5A5"),
-		size = UDim2.fromOffset(540, 286),
+		size = UDim2.fromOffset(540, 290),
+		scaleSize = UDim2.fromScale(0.90, 0.80),
+		minSize = Vector2.new(280, 200),
+		footerHeight = 62,
 		accentColor = Colors.CrimsonBright,
 		zIndex = 50,
 	})
@@ -1951,6 +2017,11 @@ do
 				end
 			end)
 		end
+	end
+
+	Fn.appendRichLine = function(log: Instance, text: string, hexColor: string?)
+		local color = if type(hexColor) == "string" and hexColor ~= "" then hexColor else "#E5E7EB"
+		appendRichLine(log, string.format('<font color="%s">%s</font>', color, escapeRichText(text)))
 	end
 
 	Fn.appendSystemChatLine = function(text: string, hexColor: string)
@@ -2167,14 +2238,33 @@ do
 		end, "secondary")
 	end
 
-	Fn.renderRoomRows = function(roomsList: {any})
-		clearListItems(UI.roomList)
+	Fn.renderRoomRows = function(roomsList: {any}, force: boolean?)
 		local ordered = table.clone(roomsList)
 		if S.customGamesTab == "popular" then
 			table.sort(ordered, function(a, b)
 				return (tonumber(a.occupied) or 0) > (tonumber(b.occupied) or 0)
 			end)
 		end
+
+		local sigParts = {S.customGamesTab, tostring(S.selectedRoomId or ""), Localization.getLanguage()}
+		for _, entry in ordered do
+			table.insert(sigParts, string.format(
+				"%s:%s:%s:%s:%s:%s",
+				tostring(entry.id),
+				tostring(entry.name),
+				tostring(entry.occupied),
+				tostring(entry.maxPlayers),
+				tostring(entry.map),
+				tostring(entry.hasPassword == true or entry.passwordPresent == true)
+			))
+		end
+		local sig = table.concat(sigParts, "|")
+		if force ~= true and sig == S.lastRoomsSig then
+			return
+		end
+		S.lastRoomsSig = sig
+
+		clearListItems(UI.roomList)
 
 		local roomCount = 0
 		for index, entry in ordered do
@@ -2267,16 +2357,18 @@ do
 end
 
 -- ============================================================================
--- SCREEN E: PRE-MATCH WAITING ROOM & TEXTCHATSERVICE DISCOVERY
+-- SCREEN E: AUTHENTIC STARCRAFT WAITING ROOM (3-DROPDOWN ROWS) & CHAT
 -- ============================================================================
 do
 	local waitingModal = UITheme.createModal(lobby, {
 		name = "WaitingRoom",
 		title = t("waiting.title"),
-		size = UDim2.fromOffset(920, 620),
+		size = UDim2.fromOffset(960, 620),
+		scaleSize = UDim2.fromScale(0.95, 0.92),
+		minSize = Vector2.new(320, 260),
 		accentColor = Colors.CrimsonBright,
-		headerHeight = 52,
-		footerHeight = 62,
+		headerHeight = 44,
+		footerHeight = 54,
 		zIndex = 30,
 	})
 	local waiting = waitingModal.backdrop
@@ -2284,21 +2376,35 @@ do
 	local waitingModeLabel = UITheme.createBadge(waitingModal.header, {
 		name = "WaitingMode",
 		anchorPoint = Vector2.new(1, 0.5),
-		position = UDim2.new(1, -54, 0.5, 0),
-		size = UDim2.fromOffset(260, 24),
+		position = UDim2.new(1, -48, 0.5, 0),
+		size = UDim2.new(0.42, 0, 0, 22),
 		text = t("waiting.modeMapBadge", {mode = "4:4", map = mapDisplayName("LostCanyon")}),
 		color = Colors.Amber,
 		textSize = 11,
 	})
+	local waitingModeConstraint = Instance.new("UISizeConstraint")
+	waitingModeConstraint.MaxSize = Vector2.new(260, 24)
+	waitingModeConstraint.MinSize = Vector2.new(90, 20)
+	waitingModeConstraint.Parent = waitingModeLabel
 
+	-- Left Column (~60%): Top Slot Panel + Bottom Waiting Room Chat
 	local waitingLeft = Instance.new("Frame")
 	waitingLeft.Name = "WaitingLeft"
 	waitingLeft.Position = UDim2.fromOffset(0, 0)
-	waitingLeft.Size = UDim2.new(0.58, -8, 1, 0)
+	waitingLeft.Size = UDim2.new(0.60, -6, 1, 0)
 	waitingLeft.BackgroundTransparency = 1
+	waitingLeft.Active = false
 	waitingLeft.Parent = waitingModal.body
 
-	local slotFrame = UITheme.createCrimsonConsole(waitingLeft, {name = "SlotList", position = UDim2.fromOffset(0, 0), size = UDim2.new(1, 0, 1, -110), topGlow = true})
+	local slotFrame = UITheme.createCrimsonConsole(waitingLeft, {
+		name = "SlotList",
+		position = UDim2.fromOffset(0, 0),
+		size = UDim2.new(1, 0, 0.62, -4),
+		backgroundColor = Colors.Void,
+		backgroundTransparency = 0.14,
+		strokeColor = Colors.CrimsonBorder,
+		topGlow = true,
+	})
 	local slotScroll = Instance.new("ScrollingFrame")
 	slotScroll.Name = "SlotScroll"
 	slotScroll.Position = UDim2.fromOffset(6, 6)
@@ -2310,28 +2416,200 @@ do
 	slotScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	slotScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 	slotScroll.Parent = slotFrame
-	Instance.new("UIListLayout", slotScroll).Padding = UDim.new(0, 4)
+	local slotListLayout = Instance.new("UIListLayout")
+	slotListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	slotListLayout.Padding = UDim.new(0, 3)
+	slotListLayout.Parent = slotScroll
 
-	local slotLabels = {}
+	local function makeTeamGroupHeader(name: string, textKey: string, layoutOrder: number): (Frame, TextLabel)
+		local bar = UITheme.createCrimsonConsole(slotScroll, {
+			name = name,
+			size = UDim2.new(1, -4, 0, 24),
+			backgroundColor = Color3.fromHex("#12090B"),
+			backgroundTransparency = 0.12,
+			strokeColor = Colors.CrimsonBorder,
+			layoutOrder = layoutOrder,
+		})
+		local lbl = UITheme.createLabel(bar, {
+			name = "HeaderText",
+			position = UDim2.fromOffset(8, 0),
+			size = UDim2.new(1, -16, 1, 0),
+			text = t(textKey),
+			font = Fonts.Heading,
+			textSize = 12,
+			textColor = Colors.EmeraldBright,
+		})
+		return bar, lbl
+	end
+
+	local homeTeamHeaderBar, homeTeamHeaderLbl = makeTeamGroupHeader("HomeTeamHeader", "waiting.homeTeam", 10)
+	local awayTeamHeaderBar, awayTeamHeaderLbl = makeTeamGroupHeader("AwayTeamHeader", "waiting.awayTeam", 50)
+
+	local waitingChatPanel = UITheme.createCrimsonConsole(waitingLeft, {
+		name = "WaitingChatPanel",
+		position = UDim2.new(0, 0, 0.62, 4),
+		size = UDim2.new(1, 0, 0.38, -4),
+		backgroundColor = Colors.Void,
+		backgroundTransparency = 0.14,
+		strokeColor = Colors.CrimsonBorder,
+	})
+	local waitingChatLog = Instance.new("ScrollingFrame")
+	waitingChatLog.Name = "WaitingChatLog"
+	waitingChatLog.Position = UDim2.fromOffset(8, 6)
+	waitingChatLog.Size = UDim2.new(1, -16, 1, -42)
+	waitingChatLog.BackgroundTransparency = 1
+	waitingChatLog.BorderSizePixel = 0
+	waitingChatLog.ScrollBarThickness = 4
+	waitingChatLog.ScrollBarImageColor3 = Colors.CrimsonBorder
+	waitingChatLog.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	waitingChatLog.CanvasSize = UDim2.new(0, 0, 0, 0)
+	waitingChatLog.Parent = waitingChatPanel
+	Instance.new("UIListLayout", waitingChatLog).Padding = UDim.new(0, 2)
+
+	local waitingChatBox = UITheme.createTextBox(waitingChatPanel, {
+		name = "WaitingChatInput",
+		anchorPoint = Vector2.new(0, 1),
+		position = UDim2.new(0, 8, 1, -5),
+		size = UDim2.new(1, -16, 0, 30),
+		placeholder = t("waiting.chatPlaceholder"),
+		textEditable = true,
+	})
+	waitingChatBox.FocusLost:Connect(function(enterPressed)
+		if enterPressed and waitingChatBox.Text ~= "" then
+			Fn.sendChatMessage(waitingChatBox.Text, waitingChatBox)
+		end
+	end)
+
+	-- 8 StarCraft 3-dropdown slot rows: [Slot/Player ▼] [Faction ▼] [Color ▼]
+	local slotRows = {}
+	local function nextSlotStateCycle(currentState: string): string
+		if currentState == "empty" then
+			return "ai"
+		elseif currentState == "ai" then
+			return "closed"
+		end
+		return "empty"
+	end
+
 	for index = 1, 8 do
-		local row = UITheme.createCrimsonConsole(slotScroll, {name = "Slot" .. tostring(index), size = UDim2.new(1, -4, 0, 44), backgroundColor = Colors.RowBase, strokeColor = Colors.Bronze, layoutOrder = index})
-		local teamStrip = Instance.new("Frame")
-		teamStrip.Name = "TeamAccent"
-		teamStrip.Position = UDim2.fromOffset(2, 4)
-		teamStrip.Size = UDim2.new(0, 4, 1, -8)
-		teamStrip.BackgroundColor3 = index <= 4 and Colors.Team1 or Colors.Team2
-		teamStrip.BorderSizePixel = 0
-		teamStrip.Parent = row
+		local row = Instance.new("Frame")
+		row.Name = "Slot" .. tostring(index)
+		row.Size = UDim2.new(1, -4, 0, 30)
+		row.BackgroundTransparency = 1
+		row.BorderSizePixel = 0
+		row.Active = false
+		row.LayoutOrder = 10 + index
+		row.Parent = slotScroll
 
-		UITheme.createLabel(row, {position = UDim2.fromOffset(12, 0), size = UDim2.fromOffset(24, 44), text = string.format("0%d", index), font = Fonts.Mono, textSize = 12, textColor = Colors.TextMuted, xAlign = Enum.TextXAlignment.Center})
-		local text = UITheme.createLabel(row, {name = "SlotText", position = UDim2.fromOffset(40, 2), size = UDim2.new(1, -206, 0, 22), text = t("waiting.emptySlot"), font = Fonts.Heading, textSize = 13, textColor = Colors.TextPrimary})
-		local subText = UITheme.createLabel(row, {name = "SlotSub", position = UDim2.fromOffset(40, 23), size = UDim2.new(1, -206, 0, 17), text = t("waiting.awaitingSlot"), font = Fonts.SemiBold, textSize = 10, textColor = Colors.TextMuted})
-		local readyBadge = UITheme.createBadge(row, {name = "ReadyBadge", anchorPoint = Vector2.new(1, 0.5), position = UDim2.new(1, -74, 0.5, 0), size = UDim2.fromOffset(78, 22), text = t("waiting.badgeStandby"), color = Colors.TextDim, textSize = 10})
+		-- 1. Slot / Player selector (~48%)
+		local playerBtn = UITheme.createButton(row, {
+			name = "SlotPlayerBtn",
+			position = UDim2.fromScale(0, 0),
+			size = UDim2.new(0.48, -3, 1, 0),
+			text = t("waiting.slotOpen") .. "  ▼",
+			style = "crimson",
+			font = Fonts.SemiBold,
+			textSize = 12,
+			xAlign = Enum.TextXAlignment.Left,
+			zIndex = 4,
+		})
+		local pPad = Instance.new("UIPadding")
+		pPad.PaddingLeft = UDim.new(0, 8)
+		pPad.PaddingRight = UDim.new(0, 6)
+		pPad.Parent = playerBtn
 
-		local kick = button(row, "Kick", t("waiting.kick"), UDim2.new(1, -8, 0.5, 0), UDim2.fromOffset(58, 28), function() end, "danger")
-		kick.AnchorPoint = Vector2.new(1, 0.5)
-		kick.TextSize = 11
+		local kick = UITheme.createButton(row, {
+			name = "Kick",
+			anchorPoint = Vector2.new(1, 0.5),
+			position = UDim2.new(0.48, -6, 0.5, 0),
+			size = UDim2.fromOffset(42, 22),
+			text = t("waiting.kick"),
+			style = "danger",
+			font = Fonts.Heading,
+			textSize = 10,
+			zIndex = 6,
+		})
 		kick.Visible = false
+
+		-- 2. Faction selector (~27%)
+		local factionBtn = UITheme.createButton(row, {
+			name = "SlotFactionBtn",
+			position = UDim2.new(0.48, 2, 0, 0),
+			size = UDim2.new(0.28, -4, 1, 0),
+			text = "-",
+			style = "crimson",
+			font = Fonts.SemiBold,
+			textSize = 11,
+			xAlign = Enum.TextXAlignment.Left,
+			zIndex = 4,
+		})
+		local fPad = Instance.new("UIPadding")
+		fPad.PaddingLeft = UDim.new(0, 6)
+		fPad.PaddingRight = UDim.new(0, 4)
+		fPad.Parent = factionBtn
+
+		-- 3. Color selector (~24%) with color swatch
+		local colorBtn = UITheme.createButton(row, {
+			name = "SlotColorBtn",
+			position = UDim2.new(0.76, 2, 0, 0),
+			size = UDim2.new(0.24, -2, 1, 0),
+			text = "",
+			style = "crimson",
+			font = Fonts.SemiBold,
+			textSize = 11,
+			xAlign = Enum.TextXAlignment.Left,
+			zIndex = 4,
+		})
+		local swatch = Instance.new("Frame")
+		swatch.Name = "ColorSwatch"
+		swatch.AnchorPoint = Vector2.new(0, 0.5)
+		swatch.Position = UDim2.new(0, 6, 0.5, 0)
+		swatch.Size = UDim2.fromOffset(12, 12)
+		swatch.BackgroundColor3 = WaitingRoom.getColor3(WaitingRoom.defaultColorForSlot(index))
+		swatch.BorderSizePixel = 0
+		swatch.Active = false
+		swatch.ZIndex = 5
+		swatch.Parent = colorBtn
+		local cPad = Instance.new("UIPadding")
+		cPad.PaddingLeft = UDim.new(0, 22)
+		cPad.PaddingRight = UDim.new(0, 4)
+		cPad.Parent = colorBtn
+
+		local slotInfo = {
+			index = index,
+			row = row,
+			playerBtn = playerBtn,
+			factionBtn = factionBtn,
+			colorBtn = colorBtn,
+			swatch = swatch,
+			kick = kick,
+			slotData = nil,
+		}
+
+		playerBtn.Activated:Connect(function()
+			local waitingRoomId = waiting:GetAttribute("RoomId")
+			local current = slotInfo.slotData
+			if not waitingRoomId or typeof(current) ~= "table" then return end
+			if current.state == "human" then
+				local uid = tostring(current.userId or "")
+				local rec = S.playerRecords[uid] or {wins = 0, losses = 0}
+				local displayName = tostring(current.name or t("lobby.chatCommanderFallback"))
+				Fn.appendRichLine(
+					waitingChatLog,
+					t("waiting.recordLine", {name = displayName, wins = rec.wins or 0, losses = rec.losses or 0}),
+					"#FACC15"
+				)
+			elseif waiting:GetAttribute("IsHost") == true then
+				local nextState = nextSlotStateCycle(tostring(current.state or "empty"))
+				RoomAction:FireServer({
+					type = "SetSlotState",
+					id = waitingRoomId,
+					slotIndex = index,
+					state = nextState,
+				})
+			end
+		end)
+
 		kick.Activated:Connect(function()
 			local targetUserId = kick:GetAttribute("TargetUserId")
 			local waitingRoomId = waiting:GetAttribute("RoomId")
@@ -2339,50 +2617,150 @@ do
 				RoomAction:FireServer({type = "Kick", id = waitingRoomId, targetUserId = targetUserId})
 			end
 		end)
-		slotLabels[index] = {row = row, teamStrip = teamStrip, text = text, subText = subText, readyBadge = readyBadge, kick = kick}
+
+		factionBtn.Activated:Connect(function()
+			local waitingRoomId = waiting:GetAttribute("RoomId")
+			local current = slotInfo.slotData
+			if not waitingRoomId or typeof(current) ~= "table" then return end
+			if current.state ~= "human" and current.state ~= "ai" then return end
+			local isHost = waiting:GetAttribute("IsHost") == true
+			local canEdit = (current.state == "human" and current.userId == player.UserId) or (current.state == "ai" and isHost)
+			if not canEdit then return end
+			RoomAction:FireServer({
+				type = "SetSlotRace",
+				id = waitingRoomId,
+				slotIndex = index,
+				race = "Terra Federation",
+			})
+			Fn.appendRichLine(waitingChatLog, t("waiting.lockedFactionHint"), "#A5B8D9")
+		end)
+
+		colorBtn.Activated:Connect(function()
+			local waitingRoomId = waiting:GetAttribute("RoomId")
+			local current = slotInfo.slotData
+			if not waitingRoomId or typeof(current) ~= "table" then return end
+			if current.state ~= "human" and current.state ~= "ai" then return end
+			local isHost = waiting:GetAttribute("IsHost") == true
+			local canEdit = (current.state == "human" and current.userId == player.UserId) or (current.state == "ai" and isHost)
+			if not canEdit then return end
+			local nextCol = WaitingRoom.nextColor(current.color or WaitingRoom.defaultColorForSlot(index))
+			RoomAction:FireServer({
+				type = "SetSlotColor",
+				id = waitingRoomId,
+				slotIndex = index,
+				color = nextCol,
+			})
+		end)
+
+		slotRows[index] = slotInfo
 	end
 
-	local deployControls = UITheme.createCrimsonConsole(waitingLeft, {name = "DeployControls", anchorPoint = Vector2.new(0, 1), position = UDim2.new(0, 0, 1, 0), size = UDim2.new(1, 0, 0, 102), backgroundColor = Colors.SteelDark, strokeColor = Colors.BronzeLight})
-	UI.raceLabel = UITheme.createLabel(deployControls, {name = "RaceChoices", position = UDim2.fromOffset(10, 6), size = UDim2.new(1, -20, 0, 18), text = t("waiting.raceChoices"), font = Fonts.SemiBold, textSize = 10, textColor = Colors.IceBlue})
+	-- Right Column (~40%): Square Map Preview + StarCraft Map Briefing Specs
+	local waitingRight = UITheme.createCrimsonConsole(waitingModal.body, {
+		name = "WaitingRight",
+		position = UDim2.new(0.60, 6, 0, 0),
+		size = UDim2.new(0.40, -6, 1, 0),
+		backgroundColor = Colors.Void,
+		backgroundTransparency = 0.14,
+		strokeColor = Colors.CrimsonBorder,
+		topGlow = true,
+	})
 
-	UI.team1Btn = button(deployControls, "Team1", t("waiting.team1"), UDim2.fromOffset(10, 30), UDim2.fromOffset(102, 52), function()
-		local waitingRoomId = waiting:GetAttribute("RoomId")
-		if waitingRoomId then RoomAction:FireServer({type = "SetTeam", id = waitingRoomId, team = 1}) end
-	end, "crimson")
+	local previewWrap = Instance.new("Frame")
+	previewWrap.Name = "WaitingPreviewWrap"
+	previewWrap.Position = UDim2.fromOffset(8, 8)
+	previewWrap.Size = UDim2.new(1, -16, 0.44, -8)
+	previewWrap.BackgroundTransparency = 1
+	previewWrap.Active = false
+	previewWrap.Parent = waitingRight
 
-	UI.team2Btn = button(deployControls, "Team2", t("waiting.team2Cycle"), UDim2.fromOffset(118, 30), UDim2.fromOffset(124, 52), function()
-		local waitingRoomId = waiting:GetAttribute("RoomId")
-		if waitingRoomId then
-			if waiting:GetAttribute("Mode") == "FFA" then
-				local currentTeam = waiting:GetAttribute("SelfTeam") or 1
-				local nextTeam = currentTeam >= 8 and 1 or currentTeam + 1
-				waiting:SetAttribute("SelfTeam", nextTeam)
-				RoomAction:FireServer({type = "SetTeam", id = waitingRoomId, team = nextTeam})
-			else
-				RoomAction:FireServer({type = "SetTeam", id = waitingRoomId, team = 2})
-			end
-		end
-	end, "crimson")
+	local waitingMapPreview = UITheme.createCrimsonConsole(previewWrap, {
+		name = "WaitingMapPreview",
+		anchorPoint = Vector2.new(0.5, 0.5),
+		position = UDim2.fromScale(0.5, 0.5),
+		size = UDim2.fromScale(1, 1),
+		strokeColor = Colors.BronzeLight,
+		clipsDescendants = true,
+	})
+	local squareConstraint = Instance.new("UIAspectRatioConstraint")
+	squareConstraint.AspectRatio = 1
+	squareConstraint.DominantAxis = Enum.DominantAxis.Height
+	squareConstraint.Parent = waitingMapPreview
+	UITheme.renderMapPreview(waitingMapPreview, resolveMapModule("LostCanyon"), {showFooter = false})
 
-	UI.selectTerraBtn = button(deployControls, "SelectTerra", t("waiting.selectTerra"), UDim2.fromOffset(248, 30), UDim2.new(1, -258, 0, 52), function()
-		local waitingRoomId = waiting:GetAttribute("RoomId")
-		if waitingRoomId then RoomAction:FireServer({type = "SetRace", id = waitingRoomId, race = "Terra Federation"}) end
-	end, "crimsonGreen")
+	local briefingScroll = Instance.new("ScrollingFrame")
+	briefingScroll.Name = "WaitingBriefingScroll"
+	briefingScroll.Position = UDim2.new(0, 8, 0.44, 4)
+	briefingScroll.Size = UDim2.new(1, -16, 0.56, -12)
+	briefingScroll.BackgroundTransparency = 1
+	briefingScroll.BorderSizePixel = 0
+	briefingScroll.ScrollBarThickness = 4
+	briefingScroll.ScrollBarImageColor3 = Colors.CrimsonBorder
+	briefingScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	briefingScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	briefingScroll.Parent = waitingRight
+	local briefLayout = Instance.new("UIListLayout")
+	briefLayout.Padding = UDim.new(0, 4)
+	briefLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	briefLayout.Parent = briefingScroll
 
-	local waitingRight = Instance.new("Frame")
-	waitingRight.Name = "WaitingRight"
-	waitingRight.Position = UDim2.new(0.58, 8, 0, 0)
-	waitingRight.Size = UDim2.new(0.42, -8, 1, 0)
-	waitingRight.BackgroundTransparency = 1
-	waitingRight.Parent = waitingModal.body
+	local function makeBriefRow(name: string, labelKey: string): (Frame, TextLabel, TextLabel)
+		local holder = Instance.new("Frame")
+		holder.Name = name
+		holder.Size = UDim2.new(1, -4, 0, 22)
+		holder.BackgroundTransparency = 1
+		holder.Active = false
+		holder.Parent = briefingScroll
 
-	local waitingMapPreview = UITheme.createCrimsonConsole(waitingRight, {name = "WaitingMapPreview", position = UDim2.fromOffset(0, 0), size = UDim2.new(1, 0, 0, 206), strokeColor = Colors.BronzeLight, clipsDescendants = true})
-	UITheme.renderMapPreview(waitingMapPreview, resolveMapModule("LostCanyon"))
+		local keyLbl = UITheme.createLabel(holder, {
+			name = "Key",
+			position = UDim2.fromOffset(4, 0),
+			size = UDim2.new(0.42, -4, 1, 0),
+			text = t(labelKey),
+			font = Fonts.SemiBold,
+			textSize = 11,
+			textColor = Colors.IceBlue,
+		})
+		local valLbl = UITheme.createLabel(holder, {
+			name = "Val",
+			position = UDim2.new(0.42, 4, 0, 0),
+			size = UDim2.new(0.58, -8, 1, 0),
+			text = "-",
+			font = Fonts.Heading,
+			textSize = 12,
+			textColor = Colors.TextPrimary,
+			xAlign = Enum.TextXAlignment.Right,
+		})
+		return holder, keyLbl, valLbl
+	end
 
-	local waitingSummaryBar = UITheme.createCrimsonConsole(waitingRight, {name = "WaitingSummary", position = UDim2.fromOffset(0, 214), size = UDim2.new(1, 0, 0, 54), backgroundColor = Colors.SteelDark})
-	local waitingReadySummary = UITheme.createLabel(waitingSummaryBar, {position = UDim2.fromOffset(10, 4), size = UDim2.new(1, -20, 0, 18), text = t("waiting.deployStatus", {ready = 0, occupied = 0}), font = Fonts.SemiBold, textSize = 11, textColor = Colors.EmeraldBright})
+	local _, briefGameNameKey, briefGameNameVal = makeBriefRow("BriefGameName", "waiting.briefGameName")
+	local briefPwdRow, briefPwdKey, briefPwdVal = makeBriefRow("BriefPassword", "waiting.briefPassword")
+	briefPwdRow.Visible = false
+	local _, briefMapNameKey, briefMapNameVal = makeBriefRow("BriefMapName", "waiting.briefMapName")
+	local _, briefGameTypeKey, briefGameTypeVal = makeBriefRow("BriefGameType", "waiting.briefGameType")
+	local _, briefTeamsKey, briefTeamsVal = makeBriefRow("BriefTeams", "waiting.briefTeams")
+	local _, briefMapSizeKey, briefMapSizeVal = makeBriefRow("BriefMapSize", "waiting.briefMapSize")
+	local _, briefSpeedKey, briefSpeedVal = makeBriefRow("BriefGameSpeed", "waiting.briefGameSpeed")
 
-	local hostMap = button(waitingSummaryBar, "HostMap", t("waiting.hostMap", {map = mapDisplayName("LostCanyon")}), UDim2.fromOffset(10, 24), UDim2.new(0.54, -14, 0, 24), function()
+	local waitingReadySummary = UITheme.createLabel(briefingScroll, {
+		name = "WaitingReadySummary",
+		size = UDim2.new(1, -8, 0, 20),
+		text = t("waiting.deployStatus", {ready = 0, occupied = 0}),
+		font = Fonts.SemiBold,
+		textSize = 11,
+		textColor = Colors.EmeraldBright,
+		xAlign = Enum.TextXAlignment.Center,
+	})
+
+	local hostControlsRow = Instance.new("Frame")
+	hostControlsRow.Name = "HostControlsRow"
+	hostControlsRow.Size = UDim2.new(1, -4, 0, 28)
+	hostControlsRow.BackgroundTransparency = 1
+	hostControlsRow.Active = false
+	hostControlsRow.Parent = briefingScroll
+
+	local hostMap = button(hostControlsRow, "HostMap", t("waiting.hostMap", {map = mapDisplayName("LostCanyon")}), UDim2.fromOffset(0, 0), UDim2.new(0.54, -3, 1, 0), function()
 		local waitingRoomId = waiting:GetAttribute("RoomId")
 		if waitingRoomId then
 			local mapCycle = getPublishedMapIds()
@@ -2396,7 +2774,7 @@ do
 	hostMap.TextSize = 11
 	hostMap.Visible = false
 
-	local hostMode = button(waitingSummaryBar, "HostMode", t("waiting.hostMode", {mode = "4:4"}), UDim2.new(0.54, 4, 0, 24), UDim2.new(0.46, -14, 0, 24), function()
+	local hostMode = button(hostControlsRow, "HostMode", t("waiting.hostMode", {mode = "4:4"}), UDim2.new(0.54, 3, 0, 0), UDim2.new(0.46, -3, 1, 0), function()
 		local waitingRoomId = waiting:GetAttribute("RoomId")
 		if waitingRoomId then
 			local modes = if waiting:GetAttribute("Map") == "Plains2v2" then {"2:2"} else {"1:1", "2:2", "3:3", "4:4", "FFA"}
@@ -2411,42 +2789,24 @@ do
 	hostMode.TextSize = 11
 	hostMode.Visible = false
 
-	local waitingChatPanel = UITheme.createCrimsonConsole(waitingRight, {name = "WaitingChatPanel", position = UDim2.fromOffset(0, 276), size = UDim2.new(1, 0, 1, -276)})
-	local waitingChatLog = Instance.new("ScrollingFrame")
-	waitingChatLog.Name = "WaitingChatLog"
-	waitingChatLog.Position = UDim2.fromOffset(8, 8)
-	waitingChatLog.Size = UDim2.new(1, -16, 1, -54)
-	waitingChatLog.BackgroundTransparency = 1
-	waitingChatLog.BorderSizePixel = 0
-	waitingChatLog.ScrollBarThickness = 4
-	waitingChatLog.ScrollBarImageColor3 = Colors.CrimsonBorder
-	waitingChatLog.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	waitingChatLog.CanvasSize = UDim2.new(0, 0, 0, 0)
-	waitingChatLog.Parent = waitingChatPanel
-	Instance.new("UIListLayout", waitingChatLog).Padding = UDim.new(0, 2)
-
-	local waitingChatBox = UITheme.createTextBox(waitingChatPanel, {
-		name = "WaitingChatInput",
-		anchorPoint = Vector2.new(0, 1),
-		position = UDim2.new(0, 8, 1, -8),
-		size = UDim2.new(1, -16, 0, 36),
-		placeholder = t("waiting.chatPlaceholder"),
-		textEditable = true,
-	})
-	waitingChatBox.FocusLost:Connect(function(enterPressed)
-		if enterPressed and waitingChatBox.Text ~= "" then
-			Fn.sendChatMessage(waitingChatBox.Text, waitingChatBox)
+	-- Footer: Left team-switch control | Right: [Start Game / Ready] + [Leave]
+	local switchTeamBtn = button(waitingModal.footer, "SwitchTeam", t("waiting.switchTeam"), UDim2.new(0, 12, 0.5, 0), UDim2.new(0.24, -8, 0, 38), function()
+		local waitingRoomId = waiting:GetAttribute("RoomId")
+		if not waitingRoomId then return end
+		local currentTeam = tonumber(waiting:GetAttribute("SelfTeam")) or 1
+		if waiting:GetAttribute("Mode") == "FFA" then
+			local nextTeam = currentTeam >= 8 and 1 or currentTeam + 1
+			RoomAction:FireServer({type = "SetTeam", id = waitingRoomId, team = nextTeam})
+		else
+			local nextTeam = currentTeam == 1 and 2 or 1
+			RoomAction:FireServer({type = "SetTeam", id = waitingRoomId, team = nextTeam})
 		end
-	end)
-
-	local closeWaitingBtn = button(waitingModal.footer, "CloseWaiting", t("waiting.leave"), UDim2.new(0, 16, 0.5, 0), UDim2.fromOffset(142, 44), function()
-		RoomAction:FireServer({type = "Leave"})
-		waiting.Visible = false
 	end, "crimson")
-	closeWaitingBtn.AnchorPoint = Vector2.new(0, 0.5)
+	switchTeamBtn.AnchorPoint = Vector2.new(0, 0.5)
+	switchTeamBtn.TextSize = 12
 
 	local readyButton: TextButton
-	readyButton = button(waitingModal.footer, "Ready", t("waiting.ready"), UDim2.new(1, -244, 0.5, 0), UDim2.fromOffset(152, 44), function()
+	readyButton = button(waitingModal.footer, "Ready", t("waiting.ready"), UDim2.new(0.74, -6, 0.5, 0), UDim2.new(0.32, -8, 0, 38), function()
 		local waitingRoomId = waiting:GetAttribute("RoomId")
 		local ready = not (waiting:GetAttribute("Ready") == true)
 		waiting:SetAttribute("Ready", ready)
@@ -2455,14 +2815,23 @@ do
 		if waitingRoomId then RoomAction:FireServer({type = "SetReady", id = waitingRoomId, ready = ready}) end
 	end, "crimsonGreen")
 	readyButton.AnchorPoint = Vector2.new(1, 0.5)
+	readyButton.TextSize = 13
 
-	local hostStart = button(waitingModal.footer, "HostStart", t("waiting.startMatch"), UDim2.new(1, -16, 0.5, 0), UDim2.fromOffset(216, 44), function()
+	local hostStart = button(waitingModal.footer, "HostStart", t("waiting.startMatch"), UDim2.new(0.74, -6, 0.5, 0), UDim2.new(0.32, -8, 0, 38), function()
 		local waitingRoomId = waiting:GetAttribute("RoomId")
 		if waitingRoomId then RoomAction:FireServer({type = "Start", id = waitingRoomId}) end
 	end, "amber")
 	hostStart.AnchorPoint = Vector2.new(1, 0.5)
-	hostStart.TextSize = 15
+	hostStart.TextSize = 14
 	hostStart.Visible = false
+
+	local closeWaitingBtn = button(waitingModal.footer, "CloseWaiting", t("waiting.leaveShort"), UDim2.new(1, -12, 0.5, 0), UDim2.new(0.24, -8, 0, 38), function()
+		S.lastCreatedRoomPassword = ""
+		RoomAction:FireServer({type = "Leave"})
+		waiting.Visible = false
+	end, "crimson")
+	closeWaitingBtn.AnchorPoint = Vector2.new(1, 0.5)
+	closeWaitingBtn.TextSize = 13
 
 	UI.waitingModal = waitingModal
 	UI.waiting = waiting
@@ -2471,6 +2840,7 @@ do
 	UI.closeWaitingBtn = closeWaitingBtn
 	UI.readyButton = readyButton
 	UI.hostStart = hostStart
+	UI.switchTeamBtn = switchTeamBtn
 
 	Fn.refreshChatStatusText = function()
 		UI.chatBox.PlaceholderText = t("lobby.chatInputPlaceholder")
@@ -2516,9 +2886,14 @@ do
 	end
 
 	Fn.applyWaitingRoom = function(state)
-		if typeof(state.waitingRoom) ~= "table" then
+		if typeof(state.records) == "table" then
+			S.playerRecords = state.records
+		end
+		if typeof(state.waitingRoom) ~= "table" or state.started == true then
 			waiting.Visible = false
-			S.lastWaitingState = nil
+			if typeof(state.waitingRoom) ~= "table" then
+				S.lastWaitingState = nil
+			end
 			return
 		end
 		S.lastWaitingState = state
@@ -2528,64 +2903,137 @@ do
 		waiting:SetAttribute("Map", waitingRoom.map)
 		waiting:SetAttribute("Mode", waitingRoom.mode)
 
+		local isHost = waitingRoom.hostUserId == player.UserId
+		waiting:SetAttribute("IsHost", isHost)
+
+		local mapModule = resolveMapModule(waitingRoom.map)
 		local mapDisp = mapDisplayName(waitingRoom.map)
 		local modeDisp = Localization.modeName(waitingRoom.mode)
+		local isTeamMode = waitingRoom.mode == "2:2" or waitingRoom.mode == "3:3" or waitingRoom.mode == "4:4"
+		local maxSlots = WaitingRoom.modeMaxSlots(waitingRoom.mode)
+		local teamSize = math.floor(maxSlots / 2)
+
 		UITheme.setBadgeTone(waitingModeLabel, t("waiting.modeMapBadge", {mode = modeDisp, map = mapDisp}), Colors.Amber)
+		UITheme.renderMapPreview(waitingMapPreview, mapModule, {showFooter = false})
+
+		-- Update briefing labels
+		briefGameNameKey.Text = t("waiting.briefGameName")
+		briefGameNameVal.Text = tostring(waitingRoom.roomName or state.name or "-")
+		briefPwdKey.Text = t("waiting.briefPassword")
+		briefPwdRow.Visible = isHost and waitingRoom.hasPassword == true
+		briefPwdVal.Text = if S.lastCreatedRoomPassword ~= "" then S.lastCreatedRoomPassword else "••••"
+		briefMapNameKey.Text = t("waiting.briefMapName")
+		briefMapNameVal.Text = mapDisp
+		briefGameTypeKey.Text = t("waiting.briefGameType")
+		briefGameTypeVal.Text = Localization.modeName(waitingRoom.gameType or "Standard")
+		briefTeamsKey.Text = t("waiting.briefTeams")
+		briefTeamsVal.Text = modeDisp
+		briefMapSizeKey.Text = t("waiting.briefMapSize")
+		local mW = mapModule and mapModule.MapSize and mapModule.MapSize.Width or 240
+		local mL = mapModule and mapModule.MapSize and mapModule.MapSize.Length or 240
+		briefMapSizeVal.Text = string.format("%dx%d", mW, mL)
+		briefSpeedKey.Text = t("waiting.briefGameSpeed")
+		briefSpeedVal.Text = Localization.speedName(waitingRoom.gameSpeed or state.speed or "Fastest")
+
 		hostMap.Text = t("waiting.hostMap", {map = mapDisp})
 		hostMode.Text = t("waiting.hostMode", {mode = modeDisp})
-		UITheme.renderMapPreview(waitingMapPreview, resolveMapModule(waitingRoom.map))
-
-		local isHost = waitingRoom.hostUserId == player.UserId
 		hostMap.Visible = isHost
 		hostMode.Visible = isHost
+		hostControlsRow.Visible = isHost
 		hostStart.Visible = isHost
+		readyButton.Visible = not isHost
+		switchTeamBtn.Text = t("waiting.switchTeam")
+		switchTeamBtn.Visible = waitingRoom.mode ~= "1:1"
+
+		-- Group headers: Home Team / Away Team for 2:2, 3:3, 4:4; Players for 1:1 / FFA
+		homeTeamHeaderLbl.Text = if isTeamMode then t("waiting.homeTeam") else t("waiting.playersHeader")
+		awayTeamHeaderLbl.Text = t("waiting.awayTeam")
+		awayTeamHeaderBar.Visible = isTeamMode
 
 		local occupiedCount = 0
 		local readyCount = 0
 		for index = 1, 8 do
 			local slot = waitingRoom.slots and waitingRoom.slots[index]
-			local slotView = slotLabels[index]
-			slotView.kick.Text = t("waiting.kick")
-			if typeof(slot) == "table" and slot.state ~= "empty" then
-				occupiedCount += 1
-				if slot.ready then readyCount += 1 end
-				local isSlotHost = slot.userId == waitingRoom.hostUserId
-				local hostMark = isSlotHost and t("waiting.hostTag") or ""
-				local teamNum = tonumber(slot.team) or 1
-				local slotDisplayName = if slot.state == "ai" then t("waiting.aiCommander") else tostring(slot.name or t("lobby.chatCommanderFallback"))
-				slotView.teamStrip.BackgroundColor3 = teamNum == 1 and Colors.Team1 or Colors.Team2
-				slotView.text.Text = slotDisplayName .. hostMark
-				slotView.text.TextColor3 = Colors.TextPrimary
-				slotView.subText.Text = t("waiting.slotSub", {race = Localization.factionName(slot.race or "Terra Federation"), team = t("waiting.teamLabel", {num = teamNum})})
-				UITheme.setBadgeTone(slotView.readyBadge, slot.ready and t("waiting.badgeReady") or t("waiting.badgeStandby"), slot.ready and Colors.EmeraldBright or Colors.Amber)
-				slotView.kick.Visible = isHost and slot.userId ~= player.UserId
-				slotView.kick:SetAttribute("TargetUserId", slot.userId)
-				if slot.userId == player.UserId then
-					waiting:SetAttribute("Ready", slot.ready == true)
-					waiting:SetAttribute("SelfTeam", teamNum)
-					readyButton.Text = slot.ready and t("waiting.readyDone") or t("waiting.ready")
-					UITheme.styleButton(readyButton, slot.ready and "success" or "crimsonGreen")
+			local info = slotRows[index]
+			info.slotData = slot
+			info.kick.Text = t("waiting.kick")
+
+			local visibleSlot = index <= maxSlots
+			info.row.Visible = visibleSlot
+			if visibleSlot then
+				if isTeamMode then
+					local slotTeam = (typeof(slot) == "table" and tonumber(slot.team)) or (index <= teamSize and 1 or 2)
+					info.row.LayoutOrder = (slotTeam == 1 and 10 or 50) + index
+				else
+					info.row.LayoutOrder = 10 + index
 				end
-			elseif typeof(slot) == "table" and slot.state == "closed" then
-				slotView.teamStrip.BackgroundColor3 = Colors.BevelRim
-				slotView.text.Text = t("waiting.closedSlot")
-				slotView.text.TextColor3 = Colors.TextDim
-				slotView.subText.Text = t("waiting.awaitingSlot")
-				UITheme.setBadgeTone(slotView.readyBadge, t("waiting.closedSlot"), Colors.TextDim)
-				slotView.kick.Visible = false
-			else
-				slotView.teamStrip.BackgroundColor3 = Colors.BevelRim
-				slotView.text.Text = t("waiting.emptySlot")
-				slotView.text.TextColor3 = Colors.TextDim
-				slotView.subText.Text = t("waiting.awaitingSlot")
-				UITheme.setBadgeTone(slotView.readyBadge, t("waiting.badgeEmpty"), Colors.TextDim)
-				slotView.kick.Visible = false
+
+				local slotState = typeof(slot) == "table" and tostring(slot.state or "empty") or "empty"
+				local slotColorKey = (typeof(slot) == "table" and slot.color) or WaitingRoom.defaultColorForSlot(index)
+				local slotColor3 = WaitingRoom.getColor3(slotColorKey)
+
+				if slotState == "human" then
+					occupiedCount += 1
+					if slot.ready then readyCount += 1 end
+					local isSlotHost = slot.userId == waitingRoom.hostUserId
+					local prefix = isSlotHost and "★ " or ""
+					local suffix = slot.ready and " ✓" or ""
+					info.playerBtn.Text = prefix .. tostring(slot.name or t("lobby.chatCommanderFallback")) .. suffix
+					info.playerBtn.TextColor3 = isSlotHost and Colors.Amber or Colors.EmeraldBright
+					info.factionBtn.Text = Localization.factionName(slot.race or "Terra Federation") .. " ▼"
+					info.factionBtn.TextColor3 = Colors.TextPrimary
+					info.swatch.Visible = true
+					info.swatch.BackgroundColor3 = slotColor3
+					info.colorBtn.Text = Localization.colorName(slotColorKey) .. " ▼"
+					info.colorBtn.TextColor3 = Colors.TextPrimary
+					info.kick.Visible = isHost and slot.userId ~= player.UserId
+					info.kick:SetAttribute("TargetUserId", slot.userId)
+					if slot.userId == player.UserId then
+						waiting:SetAttribute("Ready", slot.ready == true)
+						waiting:SetAttribute("SelfTeam", tonumber(slot.team) or 1)
+						readyButton.Text = slot.ready and t("waiting.readyDone") or t("waiting.ready")
+						UITheme.styleButton(readyButton, slot.ready and "success" or "crimsonGreen")
+					end
+				elseif slotState == "ai" then
+					occupiedCount += 1
+					readyCount += 1
+					info.playerBtn.Text = t("waiting.slotComputer") .. (isHost and "  ▼" or "")
+					info.playerBtn.TextColor3 = Colors.Cyan
+					info.factionBtn.Text = Localization.factionName(slot.race or "Terra Federation") .. (isHost and " ▼" or "")
+					info.factionBtn.TextColor3 = Colors.TextPrimary
+					info.swatch.Visible = true
+					info.swatch.BackgroundColor3 = slotColor3
+					info.colorBtn.Text = Localization.colorName(slotColorKey) .. (isHost and " ▼" or "")
+					info.colorBtn.TextColor3 = Colors.TextPrimary
+					info.kick.Visible = false
+				elseif slotState == "closed" then
+					info.playerBtn.Text = t("waiting.slotClosed") .. (isHost and "  ▼" or "")
+					info.playerBtn.TextColor3 = Colors.TextDim
+					info.factionBtn.Text = "-"
+					info.factionBtn.TextColor3 = Colors.TextDim
+					info.swatch.Visible = false
+					info.colorBtn.Text = "-"
+					info.colorBtn.TextColor3 = Colors.TextDim
+					info.kick.Visible = false
+				else
+					info.playerBtn.Text = t("waiting.slotOpen") .. (isHost and "  ▼" or "")
+					info.playerBtn.TextColor3 = Colors.EmeraldBright
+					info.factionBtn.Text = "-"
+					info.factionBtn.TextColor3 = Colors.TextDim
+					info.swatch.Visible = false
+					info.colorBtn.Text = "-"
+					info.colorBtn.TextColor3 = Colors.TextDim
+					info.kick.Visible = false
+				end
 			end
 		end
 		waitingReadySummary.Text = t("waiting.deployStatus", {ready = readyCount, occupied = occupiedCount})
 	end
 
 	RoomUpdate.OnClientEvent:Connect(function(state)
+		if typeof(state) == "table" and typeof(state.records) == "table" then
+			S.playerRecords = state.records
+		end
 		if typeof(state) == "table" and typeof(state.waitingRoom) == "table" then
 			Fn.applyWaitingRoom(state)
 		elseif typeof(state) == "table" and state.type == "MatchStarting" then
@@ -3575,10 +4023,16 @@ do
 	padButton("right", ">", UDim2.fromOffset(114, 60))
 
 	-- Match End Modal
-	local matchEndModal = UITheme.createModal(matchUi, {name = "MatchEndOverlay", title = t("match.completeTitle"), size = UDim2.fromOffset(440, 240), accentColor = Colors.Amber, zIndex = 55})
+	local matchEndModal = UITheme.createModal(matchUi, {name = "MatchEndOverlay", title = t("match.completeTitle"), size = UDim2.fromOffset(440, 240), scaleSize = UDim2.fromScale(0.86, 0.68), minSize = Vector2.new(280, 190), scrollableBody = true, accentColor = Colors.Amber, zIndex = 55})
 	UI.matchEndHeading = UITheme.createLabel(matchEndModal.body, {position = UDim2.fromOffset(0, 10), size = UDim2.new(1, 0, 0, 34), text = t("match.victory"), font = Fonts.Display, textSize = 28, textColor = Colors.EmeraldBright, xAlign = Enum.TextXAlignment.Center})
 	UI.matchEndDetails = UITheme.createLabel(matchEndModal.body, {position = UDim2.fromOffset(0, 52), size = UDim2.new(1, 0, 0, 44), text = t("match.endDetails", {elapsed = "00:00", reason = "-"}), font = Fonts.SemiBold, textSize = 13, textColor = Colors.TextMuted, xAlign = Enum.TextXAlignment.Center, wrapped = true})
-	local matchEndReturn = button(matchEndModal.footer, "ReturnToLobby", t("match.dismiss"), UDim2.new(0.5, 0, 0.5, 0), UDim2.fromOffset(168, 40), function() matchEndModal.backdrop.Visible = false end, "crimsonGreen")
+	local matchEndReturn = button(matchEndModal.footer, "ReturnToLobby", t("match.dismiss"), UDim2.new(0.5, 0, 0.5, 0), UDim2.fromOffset(168, 40), function()
+		matchEndModal.backdrop.Visible = false
+		matchUi.Visible = false
+		lobby.Visible = true
+		UI.waiting.Visible = false
+		LobbyRefresh:FireServer({query = "", emptyOnly = false})
+	end, "crimsonGreen")
 	matchEndReturn.AnchorPoint = Vector2.new(0.5, 0.5)
 
 	UI.mobileHud = mobileHud
@@ -3740,7 +4194,18 @@ do
 		Fn.refreshSelectionPanel()
 	end
 
-	local function applyCamera()
+	local function applyCamera(force: boolean?)
+		if not force
+			and S.lastCameraX == S.cameraPosition.X
+			and S.lastCameraY == S.cameraPosition.Y
+			and S.lastCameraZoom == S.cameraZoom
+			and matchCamera.CameraType == Enum.CameraType.Scriptable
+		then
+			return
+		end
+		S.lastCameraX = S.cameraPosition.X
+		S.lastCameraY = S.cameraPosition.Y
+		S.lastCameraZoom = S.cameraZoom
 		local zoomDistance = 78 / S.cameraZoom
 		local cameraHeight = 78 / S.cameraZoom
 		matchCamera.CameraType = Enum.CameraType.Scriptable
@@ -3909,6 +4374,7 @@ do
 	end)
 
 	UserInputService.InputEnded:Connect(function(input)
+		if not matchUi.Visible then return end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 and S.boxSelecting then
 			S.boxSelecting = false
 			UI.selectionBox.Visible = false
@@ -3955,29 +4421,47 @@ do
 		end
 	end)
 
+	local minimapBlipPool: {Frame} = {}
+	local function getMinimapBlip(index: number): Frame
+		local blip = minimapBlipPool[index]
+		if blip and blip.Parent == UI.minimapEntityLayer then
+			return blip
+		end
+		blip = Instance.new("Frame")
+		blip.Name = "MinimapBlip_" .. tostring(index)
+		blip.AnchorPoint = Vector2.new(0.5, 0.5)
+		blip.BorderSizePixel = 0
+		blip.Active = false
+		blip.ZIndex = 45
+		blip.Parent = UI.minimapEntityLayer
+		minimapBlipPool[index] = blip
+		return blip
+	end
+
 	local function refreshMinimapEntities()
-		clearListItems(UI.minimapEntityLayer)
 		local w = S.activeMapMetadata and S.activeMapMetadata.MapSize and tonumber(S.activeMapMetadata.MapSize.Width) or S.mapSize
 		local l = S.activeMapMetadata and S.activeMapMetadata.MapSize and tonumber(S.activeMapMetadata.MapSize.Length) or S.mapSize
 		local baseHp = 0
 		local baseMaxHp = 0
+		local usedBlips = 0
 
 		local matchFolder = workspace:FindFirstChild("StarfallMatch")
 		if matchFolder then
 			for _, child in matchFolder:GetChildren() do
 				if child:IsA("BasePart") and child:GetAttribute("Owner") ~= nil then
+					usedBlips += 1
 					local u = math.clamp((child.Position.X + w * 0.5) / w, 0, 1)
 					local v = math.clamp((child.Position.Z + l * 0.5) / l, 0, 1)
 					local isFriendly = child:GetAttribute("Owner") == player.UserId
 					local isBuilding = child:GetAttribute("Building") == true
-					local blip = Instance.new("Frame")
-					blip.AnchorPoint = Vector2.new(0.5, 0.5)
+					local slotColorAttr = child:GetAttribute("SlotColor")
+					local blip = getMinimapBlip(usedBlips)
 					blip.Position = UDim2.fromScale(u, v)
 					blip.Size = isBuilding and UDim2.fromOffset(7, 7) or UDim2.fromOffset(4, 4)
-					blip.BackgroundColor3 = isFriendly and Colors.EmeraldBright or Colors.Crimson
-					blip.BorderSizePixel = 0
-					blip.ZIndex = 45
-					blip.Parent = UI.minimapEntityLayer
+					blip.BackgroundColor3 = if type(slotColorAttr) == "string" and WaitingRoom.isValidColor(slotColorAttr)
+						then WaitingRoom.getColor3(slotColorAttr)
+						else (isFriendly and Colors.EmeraldBright or Colors.Crimson)
+					blip.Visible = true
 
 					if isFriendly and child:GetAttribute("Kind") == "Command Center" then
 						baseHp += tonumber(child:GetAttribute("Health")) or 0
@@ -3985,6 +4469,10 @@ do
 					end
 				end
 			end
+		end
+		for i = usedBlips + 1, #minimapBlipPool do
+			local blip = minimapBlipPool[i]
+			if blip then blip.Visible = false end
 		end
 
 		if baseMaxHp > 0 then
@@ -3999,7 +4487,29 @@ do
 		UI.minimapCameraRect.Size = UDim2.fromScale(viewScale, viewScale * 0.78)
 	end
 
+	local function computeSelectionSignature(): string
+		local count = #S.selectedEntities
+		if count == 0 then
+			return "0"
+		end
+		local parts = {tostring(count), Localization.getLanguage()}
+		for _, entity in S.selectedEntities do
+			if entity and entity.Parent then
+				table.insert(parts, string.format(
+					"%s:%d:%s:%d:%d",
+					entity.Name,
+					math.floor(tonumber(entity:GetAttribute("Health")) or 0),
+					tostring(entity:GetAttribute("CommandState") or ""),
+					math.floor((tonumber(entity:GetAttribute("ProductionProgress")) or 0) * 100),
+					math.floor((tonumber(entity:GetAttribute("ConstructionProgress")) or 0) * 100)
+				))
+			end
+		end
+		return table.concat(parts, ";")
+	end
+
 	RunService.RenderStepped:Connect(function(delta)
+		-- Strict lobby gate: ZERO camera math, ZERO raycasting, ZERO minimap/HUD work when not in an active match
 		if not matchUi.Visible then return end
 		local movement = Vector2.zero
 		local mouse = UserInputService:GetMouseLocation()
@@ -4025,19 +4535,29 @@ do
 			S.cameraPosition += movement.Unit * 34 * delta / S.cameraZoom
 			clampCamera()
 		end
-		applyCamera()
-		updateSelectionRings()
+		applyCamera(false)
+		if #S.selectedEntities > 0 or #selectionRingPool > 0 then
+			updateSelectionRings()
+		end
 
 		S.hudRefreshAccumulator += delta
 		if S.hudRefreshAccumulator >= 0.18 then
 			S.hudRefreshAccumulator = 0
 			if S.matchClockStart > 0 then
 				local clockStr = formatClock(os.clock() - S.matchClockStart)
-				UI.matchTimerLabel.Text = clockStr
-				UI.mobTimerLabel.Text = clockStr
+				if UI.matchTimerLabel.Text ~= clockStr then
+					UI.matchTimerLabel.Text = clockStr
+					UI.mobTimerLabel.Text = clockStr
+				end
 			end
 			refreshMinimapEntities()
-			if #S.selectedEntities > 0 then Fn.refreshSelectionPanel() end
+			if #S.selectedEntities > 0 then
+				local selSig = computeSelectionSignature()
+				if selSig ~= S.lastSelectionSig then
+					S.lastSelectionSig = selSig
+					Fn.refreshSelectionPanel()
+				end
+			end
 		end
 	end)
 
@@ -4071,9 +4591,19 @@ do
 			UITheme.renderMapPreview(UI.minimapTerrainLayer, S.activeMapMetadata, {showFooter = false, showSpawns = false})
 
 			S.cameraPosition = Vector2.new(0, 0)
+			local matchFolder = workspace:FindFirstChild("StarfallMatch")
+			if matchFolder then
+				for _, child in matchFolder:GetChildren() do
+					if child:IsA("BasePart") and child:GetAttribute("Owner") == player.UserId and child:GetAttribute("Kind") == "Command Center" then
+						S.cameraPosition = Vector2.new(child.Position.X, child.Position.Z)
+						break
+					end
+				end
+			end
 			S.cameraZoom = 1
+			clampCamera()
 			Fn.setDeviceLayout()
-			applyCamera()
+			applyCamera(true)
 			refreshMinimapEntities()
 		elseif update.type == "Resources" then
 			local minVal = tonumber(update.mineral) or 0
@@ -4194,7 +4724,7 @@ local function refreshLocalizedText()
 	UI.join.Text = S.selectedRoomEntry and t("custom.joinConfirm") or t("lobby.joinRoom")
 	UI.customCancelBtn.Text = t("custom.backCancel")
 	if S.selectedRoomEntry then Fn.selectRoomEntry(S.selectedRoomEntry) else UI.roomName.Text = t("lobby.noRoomSelected"); Fn.showDefaultBriefing() end
-	Fn.renderRoomRows(S.currentRoomsCache)
+	Fn.renderRoomRows(S.currentRoomsCache, true)
 
 	UI.createScreenTitle.Text = t("create.screenTitle")
 	UI.createTitleSub.Text = t("create.title")
@@ -4256,11 +4786,8 @@ local function refreshLocalizedText()
 	UI.roomErrorClose.Text = t("modal.close")
 
 	UI.waitingModal.titleLabel.Text = t("waiting.title")
-	UI.raceLabel.Text = t("waiting.raceChoices")
-	UI.team1Btn.Text = t("waiting.team1")
-	UI.team2Btn.Text = t("waiting.team2Cycle")
-	UI.selectTerraBtn.Text = t("waiting.selectTerra")
-	UI.closeWaitingBtn.Text = t("waiting.leave")
+	UI.switchTeamBtn.Text = t("waiting.switchTeam")
+	UI.closeWaitingBtn.Text = t("waiting.leaveShort")
 	UI.readyButton.Text = UI.waiting:GetAttribute("Ready") == true and t("waiting.readyDone") or t("waiting.ready")
 	UI.hostStart.Text = t("waiting.startMatch")
 	if S.lastWaitingState then Fn.applyWaitingRoom(S.lastWaitingState) end
@@ -4314,23 +4841,42 @@ Localization.onLanguageChanged(refreshLocalizedText)
 local function applyResponsiveLayout()
 	local viewport = workspace.CurrentCamera.ViewportSize
 	local topSafe = getTopSafeOffset()
-	local headerHeight = 68 + topSafe
+	local headerHeight = 60 + topSafe
 
 	UI.topBar.Size = UDim2.new(1, 0, 0, headerHeight)
 	UI.headerContent.Position = UDim2.fromOffset(0, topSafe)
-	UI.headerContent.Size = UDim2.new(1, 0, 0, 68)
-	screenStage.Position = UDim2.fromOffset(10, headerHeight + 8)
-	screenStage.Size = UDim2.new(1, -20, 1, -(headerHeight + 16))
+	UI.headerContent.Size = UDim2.new(1, 0, 0, 60)
+	screenStage.Position = UDim2.fromOffset(10, headerHeight + 6)
+	screenStage.Size = UDim2.new(1, -20, 1, -(headerHeight + 14))
+
+	-- Keep every modal strictly clamped inside topbar-safe viewport bounds (both X and Y)
+	-- Dialog sizes remain responsive Scale + UISizeConstraint (zero fixed-pixel overflow overrides!)
+	local modalSafeTop = math.max(48, topSafe + 8)
+	local allModals = {
+		UI.friendsModal,
+		UI.profileModal,
+		UI.settingsModal,
+		UI.mapAdminModal,
+		UI.passwordModal,
+		UI.roomErrorModal,
+		UI.waitingModal,
+		UI.matchEndModal,
+	}
+	for _, modal in allModals do
+		if modal and modal.safePadding then
+			modal.safePadding.PaddingTop = UDim.new(0, modalSafeTop)
+		end
+	end
 
 	if viewport.X < 740 then
-		UI.logoBadge.Size = UDim2.fromOffset(204, 46)
+		UI.logoBadge.Size = UDim2.fromOffset(204, 44)
 		UI.logoTitle.TextSize = 14
 		UI.marqueePanel.Visible = false
 
-		UI.bnetSidebar.Position = UDim2.fromOffset(8, 16)
-		UI.bnetSidebar.Size = UDim2.new(0, 108, 1, -24)
-		UI.channelChatPanel.Position = UDim2.fromOffset(122, 16)
-		UI.channelChatPanel.Size = UDim2.new(1, -130, 1, -24)
+		UI.bnetSidebar.Position = UDim2.fromOffset(8, 14)
+		UI.bnetSidebar.Size = UDim2.new(0, 108, 1, -22)
+		UI.channelChatPanel.Position = UDim2.fromOffset(122, 14)
+		UI.channelChatPanel.Size = UDim2.new(1, -130, 1, -22)
 		UI.rosterPanel.Visible = false
 
 		UI.left.Position = UDim2.fromOffset(10, 44)
@@ -4346,26 +4892,19 @@ local function applyResponsiveLayout()
 		UI.createMiniChat.Visible = false
 		UI.createActionBar.Position = UDim2.new(0, 10, 1, -10)
 		UI.createActionBar.Size = UDim2.new(1, -20, 0, 42)
-
-		UI.passwordModal.dialog.Size = UDim2.new(1, -20, 0, 200)
-		UI.settingsModal.dialog.Size = UDim2.new(1, -20, 0, 400)
-		UI.roomErrorModal.dialog.Size = UDim2.new(1, -20, 0, 270)
-		UI.waitingModal.dialog.Size = UDim2.new(1, -16, 1, -20)
-		UI.mapAdminModal.dialog.Size = UDim2.new(1, -20, 0, 470)
-		UI.friendsModal.dialog.Size = UDim2.new(1, -20, 0, 360)
 	elseif viewport.X < 1100 then
-		UI.logoBadge.Size = UDim2.fromOffset(248, 48)
+		UI.logoBadge.Size = UDim2.fromOffset(248, 44)
 		UI.logoTitle.TextSize = 16
 		UI.marqueePanel.Visible = true
 		UI.marqueePanel.Position = UDim2.new(0, 272, 0.5, 2)
-		UI.marqueePanel.Size = UDim2.new(1, -416, 0, 40)
+		UI.marqueePanel.Size = UDim2.new(1, -416, 0, 38)
 
-		UI.bnetSidebar.Position = UDim2.fromOffset(10, 18)
-		UI.bnetSidebar.Size = UDim2.new(0, 142, 1, -30)
+		UI.bnetSidebar.Position = UDim2.fromOffset(10, 16)
+		UI.bnetSidebar.Size = UDim2.new(0, 142, 1, -24)
 		UI.rosterPanel.Visible = true
-		UI.rosterPanel.Size = UDim2.new(0, 204, 1, -30)
-		UI.channelChatPanel.Position = UDim2.fromOffset(162, 18)
-		UI.channelChatPanel.Size = UDim2.new(1, -384, 1, -30)
+		UI.rosterPanel.Size = UDim2.new(0, 204, 1, -24)
+		UI.channelChatPanel.Position = UDim2.fromOffset(162, 16)
+		UI.channelChatPanel.Size = UDim2.new(1, -384, 1, -24)
 
 		UI.left.Position = UDim2.fromOffset(14, 46)
 		UI.left.Size = UDim2.new(0.62, -20, 1, -60)
@@ -4384,27 +4923,20 @@ local function applyResponsiveLayout()
 		UI.createMiniChat.Size = UDim2.new(0.60, -20, 0.32, -20)
 		UI.createActionBar.Position = UDim2.new(0.60, 6, 1, -14)
 		UI.createActionBar.Size = UDim2.new(0.40, -20, 0, 44)
-
-		UI.passwordModal.dialog.Size = UDim2.fromOffset(420, 206)
-		UI.settingsModal.dialog.Size = UDim2.fromOffset(520, 420)
-		UI.roomErrorModal.dialog.Size = UDim2.fromOffset(520, 286)
-		UI.waitingModal.dialog.Size = UDim2.new(1, -28, 0, 580)
-		UI.mapAdminModal.dialog.Size = UDim2.fromOffset(680, 470)
-		UI.friendsModal.dialog.Size = UDim2.fromOffset(460, 370)
 	else
-		UI.logoBadge.Size = UDim2.fromOffset(282, 50)
+		UI.logoBadge.Size = UDim2.fromOffset(282, 46)
 		UI.logoTitle.TextSize = 18
 		UI.marqueePanel.Visible = true
 		UI.marqueePanel.Position = UDim2.new(0, 308, 0.5, 2)
-		UI.marqueePanel.Size = UDim2.new(1, -460, 0, 42)
+		UI.marqueePanel.Size = UDim2.new(1, -460, 0, 40)
 
-		UI.bnetSidebar.Position = UDim2.fromOffset(12, 18)
-		UI.bnetSidebar.Size = UDim2.new(0, 174, 1, -30)
+		UI.bnetSidebar.Position = UDim2.fromOffset(12, 16)
+		UI.bnetSidebar.Size = UDim2.new(0, 174, 1, -24)
 		UI.rosterPanel.Visible = true
 		local rosterW = math.clamp(math.floor(viewport.X * 0.25), 240, 320)
-		UI.rosterPanel.Size = UDim2.new(0, rosterW, 1, -30)
-		UI.channelChatPanel.Position = UDim2.fromOffset(198, 18)
-		UI.channelChatPanel.Size = UDim2.new(1, -(222 + rosterW), 1, -30)
+		UI.rosterPanel.Size = UDim2.new(0, rosterW, 1, -24)
+		UI.channelChatPanel.Position = UDim2.fromOffset(198, 16)
+		UI.channelChatPanel.Size = UDim2.new(1, -(222 + rosterW), 1, -24)
 
 		UI.left.Position = UDim2.fromOffset(16, 46)
 		UI.left.Size = UDim2.new(0.64, -22, 1, -62)
@@ -4423,13 +4955,6 @@ local function applyResponsiveLayout()
 		UI.createMiniChat.Size = UDim2.new(0.61, -22, 0.32, -20)
 		UI.createActionBar.Position = UDim2.new(0.61, 6, 1, -16)
 		UI.createActionBar.Size = UDim2.new(0.39, -22, 0, 44)
-
-		UI.passwordModal.dialog.Size = UDim2.fromOffset(420, 206)
-		UI.settingsModal.dialog.Size = UDim2.fromOffset(520, 420)
-		UI.roomErrorModal.dialog.Size = UDim2.fromOffset(540, 286)
-		UI.waitingModal.dialog.Size = UDim2.fromOffset(920, 620)
-		UI.mapAdminModal.dialog.Size = UDim2.fromOffset(720, 480)
-		UI.friendsModal.dialog.Size = UDim2.fromOffset(480, 380)
 	end
 end
 

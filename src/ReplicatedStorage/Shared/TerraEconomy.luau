@@ -46,6 +46,14 @@ TerraEconomy.Buildings = table.freeze({
 		Supply = 0,
 		Size = table.freeze({X = 10, Y = 5, Z = 10}),
 	}),
+	["terra-supply-depot"] = table.freeze({
+		BuildingId = "terra-supply-depot",
+		Name = "Supply Depot",
+		Cost = 100,
+		BuildTime = 5,
+		Supply = 8,
+		Size = table.freeze({X = 8, Y = 4, Z = 8}),
+	}),
 })
 
 -- Stage 7 Barracks production hooks.

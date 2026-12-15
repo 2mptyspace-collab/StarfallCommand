@@ -30,6 +30,7 @@ local function makeDecorPart(parent, name, size, cframe, color, material, shape,
 	part.CanCollide = false
 	part.CanQuery = false
 	part.CanTouch = false
+	part.CastShadow = false
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
 	part.Parent = parent
@@ -131,7 +132,7 @@ local function decorateGasVent(gas: Part)
 	emitter.Name = "GasPlume"
 	emitter.Color = ColorSequence.new(Color3.fromRGB(16, 185, 129), Color3.fromRGB(110, 231, 183))
 	emitter.Lifetime = NumberRange.new(1.2, 2.0)
-	emitter.Rate = 8
+	emitter.Rate = 4
 	emitter.Speed = NumberRange.new(2.5, 4.5)
 	emitter.SpreadAngle = Vector2.new(18, 18)
 	emitter.Size = NumberSequence.new({

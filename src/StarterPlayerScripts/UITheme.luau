@@ -192,7 +192,7 @@ local function addMetallicGradient(parent: Instance, topColor: Color3, bottomCol
 	return gradient
 end
 
--- Crisp riveted corner bolts (4x4 metallic square studs)
+-- Crisp riveted corner bolts (4x4 metallic square studs, lightweight without per-rivet UIStroke)
 function UITheme.addRivets(parent: Instance, color: Color3?, inset: number?)
 	local rivetColor = color or UITheme.Colors.Rivet
 	local pad = inset or 5
@@ -213,41 +213,36 @@ function UITheme.addRivets(parent: Instance, color: Color3?, inset: number?)
 		stud.Active = false
 		stud.ZIndex = 1
 		stud.Parent = parent
-		addStroke(stud, UITheme.Colors.Void, 1, 0.15)
 	end
 end
 
--- Angled black/yellow industrial hazard-stripe accent bar along upper armor bevels
+-- Lightweight industrial black/yellow hazard accent bar (zero rotated/clipped child spam)
 function UITheme.createHazardStripeBar(parent: Instance, opts: {[string]: any}?)
 	local options = opts or {}
 	local bar = Instance.new("Frame")
 	bar.Name = options.name or "HazardStripeBar"
 	bar.AnchorPoint = options.anchorPoint or Vector2.zero
 	bar.Position = options.position or UDim2.fromOffset(0, 0)
-	bar.Size = options.size or UDim2.new(0, 140, 0, 8)
-	bar.BackgroundColor3 = Color3.fromHex("#141518")
+	bar.Size = options.size or UDim2.new(0, 120, 0, 6)
+	bar.BackgroundColor3 = Color3.fromHex("#18191D")
 	bar.BorderSizePixel = 0
-	bar.ClipsDescendants = true
 	bar.Active = false
 	bar.ZIndex = options.zIndex or 1
 	bar.Parent = parent
-	addStroke(bar, UITheme.Colors.Bronze, 1, 0.2)
 
-	local stripeCount = options.stripeCount or 12
-	local stripeSpacing = options.stripeSpacing or 14
-	for i = -1, stripeCount do
-		local stripe = Instance.new("Frame")
-		stripe.Name = "HazardDiag" .. tostring(i)
-		stripe.AnchorPoint = Vector2.new(0.5, 0.5)
-		stripe.Position = UDim2.new(0, i * stripeSpacing, 0.5, 0)
-		stripe.Size = UDim2.fromOffset(6, 26)
-		stripe.Rotation = 38
-		stripe.BackgroundColor3 = UITheme.Colors.HazardYellow
-		stripe.BackgroundTransparency = 0.18
-		stripe.BorderSizePixel = 0
-		stripe.Active = false
-		stripe.ZIndex = 1
-		stripe.Parent = bar
+	-- 3 crisp non-rotated hazard blocks preserve the industrial trim with minimal draw calls
+	local segCount = 3
+	for i = 0, segCount - 1 do
+		local block = Instance.new("Frame")
+		block.Name = "HazardSeg" .. tostring(i + 1)
+		block.Position = UDim2.new(i * 0.34 + 0.02, 0, 0, 1)
+		block.Size = UDim2.new(0.24, 0, 1, -2)
+		block.BackgroundColor3 = UITheme.Colors.HazardYellow
+		block.BackgroundTransparency = 0.2
+		block.BorderSizePixel = 0
+		block.Active = false
+		block.ZIndex = 1
+		block.Parent = bar
 	end
 
 	return bar
@@ -299,6 +294,7 @@ function UITheme.createArmorFrame(parent: Instance, opts: {[string]: any})
 	frame.BackgroundColor3 = Color3.new(1, 1, 1)
 	frame.BackgroundTransparency = opts.backgroundTransparency or 0
 	frame.BorderSizePixel = 0
+	frame.Active = opts.active == true
 	frame.ClipsDescendants = opts.clipsDescendants == true
 	if opts.zIndex then
 		frame.ZIndex = opts.zIndex
@@ -359,6 +355,7 @@ function UITheme.createCrimsonConsole(parent: Instance, opts: {[string]: any})
 	console.BackgroundColor3 = opts.backgroundColor or UITheme.Colors.Void
 	console.BackgroundTransparency = opts.backgroundTransparency or 0
 	console.BorderSizePixel = 0
+	console.Active = opts.active == true
 	console.ClipsDescendants = opts.clipsDescendants ~= false
 	if opts.zIndex then
 		console.ZIndex = opts.zIndex
@@ -403,11 +400,11 @@ function UITheme.createPingMeter(parent: Instance, bars: number?, opts: {[string
 	holder.Size = UDim2.fromOffset(totalW, barH + 4)
 	holder.BackgroundColor3 = Color3.fromHex("#040905")
 	holder.BorderSizePixel = 0
+	holder.Active = false
 	if options.zIndex then
 		holder.ZIndex = options.zIndex
 	end
 	holder.Parent = parent
-	addStroke(holder, Color3.fromHex("#194D28"), 1, 0.25)
 
 	local litColor = if activeBars >= 4
 		then UITheme.Colors.EmeraldBright
@@ -421,6 +418,7 @@ function UITheme.createPingMeter(parent: Instance, bars: number?, opts: {[string
 		seg.Size = UDim2.fromOffset(barW, barH)
 		seg.BackgroundColor3 = i <= activeBars and litColor or Color3.fromHex("#142419")
 		seg.BorderSizePixel = 0
+		seg.Active = false
 		if options.zIndex then
 			seg.ZIndex = options.zIndex + 1
 		end
@@ -570,6 +568,7 @@ function UITheme.createPanel(parent: Instance, opts: {[string]: any})
 	panel.BackgroundColor3 = if opts.gradient ~= false then Color3.new(1, 1, 1) else (opts.backgroundColor or UITheme.Colors.Slate)
 	panel.BackgroundTransparency = opts.backgroundTransparency or 0
 	panel.BorderSizePixel = 0
+	panel.Active = opts.active == true
 	panel.ClipsDescendants = opts.clipsDescendants == true
 	if opts.zIndex then
 		panel.ZIndex = opts.zIndex
@@ -622,6 +621,7 @@ function UITheme.createLabel(parent: Instance, opts: {[string]: any})
 		lbl.BackgroundColor3 = opts.backgroundColor
 	end
 	lbl.BorderSizePixel = 0
+	lbl.Active = false
 	lbl.Text = opts.text or ""
 	lbl.TextTransparency = 0
 	lbl.TextColor3 = opts.textColor or UITheme.Colors.TextPrimary
@@ -651,6 +651,7 @@ function UITheme.createSectionHeader(parent: Instance, opts: {[string]: any})
 	holder.BackgroundColor3 = Color3.fromHex("#131519")
 	holder.BackgroundTransparency = opts.transparent and 1 or 0.15
 	holder.BorderSizePixel = 0
+	holder.Active = false
 	holder.ZIndex = opts.zIndex or 2
 	holder.Parent = parent
 
@@ -659,10 +660,10 @@ function UITheme.createSectionHeader(parent: Instance, opts: {[string]: any})
 	pip.Name = "StatusPip"
 	pip.AnchorPoint = Vector2.new(0, 0.5)
 	pip.Position = UDim2.new(0, 10, 0.5, 0)
-	pip.Size = UDim2.fromOffset(6, 6)
+	pip.Size = UDim2.fromOffset(4, 12)
 	pip.BackgroundColor3 = pipColor
 	pip.BorderSizePixel = 0
-	pip.Rotation = 45
+	pip.Active = false
 	pip.Parent = holder
 
 	local title = UITheme.createLabel(holder, {
@@ -709,6 +710,7 @@ function UITheme.createBadge(parent: Instance, opts: {[string]: any})
 	badge.Size = opts.size or UDim2.fromOffset(82, 20)
 	badge.BackgroundColor3 = opts.bgColor or accent:Lerp(UITheme.Colors.Void, 0.82)
 	badge.BorderSizePixel = 0
+	badge.Active = false
 	badge.Text = opts.text or "STATUS"
 	badge.TextTransparency = 0
 	badge.TextColor3 = opts.textColor or accent:Lerp(Color3.new(1, 1, 1), 0.3)
@@ -929,55 +931,83 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	backdrop.BackgroundColor3 = UITheme.Colors.Void
 	backdrop.BackgroundTransparency = 0.35
 	backdrop.BorderSizePixel = 0
+	backdrop.ClipsDescendants = true
 	backdrop.Active = true
 	backdrop.Visible = false
 	backdrop.ZIndex = opts.zIndex or 25
 	backdrop.Parent = parent
 
+	-- Enforce topbar-safe viewport bounds so no modal ever overflows above or outside the screen
+	local safePadding = Instance.new("UIPadding")
+	safePadding.Name = "ModalSafePadding"
+	safePadding.PaddingTop = UDim.new(0, opts.safeTop or 52)
+	safePadding.PaddingBottom = UDim.new(0, 14)
+	safePadding.PaddingLeft = UDim.new(0, 14)
+	safePadding.PaddingRight = UDim.new(0, 14)
+	safePadding.Parent = backdrop
+
+	local requestedSize = opts.size or UDim2.fromOffset(540, 400)
+	local maxW = if typeof(opts.maxSize) == "Vector2" then opts.maxSize.X
+		elseif requestedSize.X.Offset > 0 then requestedSize.X.Offset
+		else 540
+	local maxH = if typeof(opts.maxSize) == "Vector2" then opts.maxSize.Y
+		elseif requestedSize.Y.Offset > 0 then requestedSize.Y.Offset
+		else 400
+	local minW = if typeof(opts.minSize) == "Vector2" then opts.minSize.X else math.min(280, maxW)
+	local minH = if typeof(opts.minSize) == "Vector2" then opts.minSize.Y else math.min(180, maxH)
+	local scaleSize = opts.scaleSize or UDim2.fromScale(0.92, 0.90)
+
 	local dialog = UITheme.createArmorFrame(backdrop, {
 		name = opts.dialogName or "Dialog",
 		anchorPoint = Vector2.new(0.5, 0.5),
 		position = UDim2.fromScale(0.5, 0.5),
-		size = opts.size or UDim2.fromOffset(540, 400),
+		size = scaleSize,
 		strokeColor = opts.accentColor or UITheme.Colors.BronzeLight,
 		strokeThickness = 2,
 		clipsDescendants = true,
 		hazardStripes = true,
 		rivets = true,
+		active = true,
 	})
-	dialog.Active = true
 
-	local headerHeight = opts.headerHeight or 48
-	local footerHeight = opts.footerHeight or 58
+	local sizeConstraint = Instance.new("UISizeConstraint")
+	sizeConstraint.Name = "ModalSizeConstraint"
+	sizeConstraint.MaxSize = Vector2.new(maxW, maxH)
+	sizeConstraint.MinSize = Vector2.new(minW, minH)
+	sizeConstraint.Parent = dialog
+
+	local headerHeight = opts.headerHeight or 44
+	local footerHeight = opts.footerHeight or 56
 
 	local header = Instance.new("Frame")
 	header.Name = "Header"
-	header.Position = UDim2.fromOffset(0, 10)
-	header.Size = UDim2.new(1, 0, 0, headerHeight - 8)
+	header.Position = UDim2.fromOffset(0, 8)
+	header.Size = UDim2.new(1, 0, 0, headerHeight - 6)
 	header.BackgroundColor3 = UITheme.Colors.SteelDark
 	header.BackgroundTransparency = 0.25
 	header.BorderSizePixel = 0
+	header.Active = false
 	header.ZIndex = 3
 	header.Parent = dialog
 
 	local pip = Instance.new("Frame")
 	pip.Name = "HeaderPip"
 	pip.AnchorPoint = Vector2.new(0, 0.5)
-	pip.Position = UDim2.new(0, 16, 0.5, 0)
-	pip.Size = UDim2.fromOffset(7, 7)
-	pip.Rotation = 45
+	pip.Position = UDim2.new(0, 14, 0.5, 0)
+	pip.Size = UDim2.fromOffset(4, 14)
 	pip.BackgroundColor3 = opts.accentColor or UITheme.Colors.CrimsonBright
 	pip.BorderSizePixel = 0
+	pip.Active = false
 	pip.ZIndex = 4
 	pip.Parent = header
 
 	local titleLabel = UITheme.createLabel(header, {
 		name = opts.titleName or "Title",
-		position = UDim2.fromOffset(32, 0),
-		size = UDim2.new(1, -90, 1, 0),
+		position = UDim2.fromOffset(26, 0),
+		size = UDim2.new(1, -84, 1, 0),
 		text = opts.title or Localization.t("modal.defaultTitle"),
 		font = UITheme.Fonts.Heading,
-		textSize = 16,
+		textSize = 15,
 		textColor = opts.titleColor or UITheme.Colors.IceBlue,
 		wrapped = true,
 		zIndex = 4,
@@ -986,8 +1016,8 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	local closeButton = UITheme.createButton(header, {
 		name = "HeaderClose",
 		anchorPoint = Vector2.new(1, 0.5),
-		position = UDim2.new(1, -12, 0.5, 0),
-		size = UDim2.fromOffset(30, 28),
+		position = UDim2.new(1, -10, 0.5, 0),
+		size = UDim2.fromOffset(30, 26),
 		text = "X",
 		style = "crimson",
 		textSize = 13,
@@ -1006,17 +1036,39 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	headerRule.Size = UDim2.new(1, 0, 0, 1)
 	headerRule.BackgroundColor3 = UITheme.Colors.CrimsonBorder
 	headerRule.BorderSizePixel = 0
+	headerRule.Active = false
 	headerRule.ZIndex = 4
 	headerRule.Parent = header
 
-	local body = Instance.new("Frame")
-	body.Name = "Body"
-	body.Position = UDim2.fromOffset(16, headerHeight + 10)
-	body.Size = UDim2.new(1, -32, 1, -(headerHeight + footerHeight + 20))
-	body.BackgroundTransparency = 1
-	body.BorderSizePixel = 0
-	body.ZIndex = 3
-	body.Parent = dialog
+	local body: GuiObject
+	if opts.scrollableBody == true then
+		local scrollBody = Instance.new("ScrollingFrame")
+		scrollBody.Name = "Body"
+		scrollBody.Position = UDim2.fromOffset(14, headerHeight + 8)
+		scrollBody.Size = UDim2.new(1, -28, 1, -(headerHeight + footerHeight + 16))
+		scrollBody.BackgroundTransparency = 1
+		scrollBody.BorderSizePixel = 0
+		scrollBody.ClipsDescendants = true
+		scrollBody.ScrollBarThickness = 5
+		scrollBody.ScrollBarImageColor3 = UITheme.Colors.CrimsonBorder
+		scrollBody.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		scrollBody.CanvasSize = UDim2.new(0, 0, 0, 0)
+		scrollBody.ZIndex = 3
+		scrollBody.Parent = dialog
+		body = scrollBody
+	else
+		local frameBody = Instance.new("Frame")
+		frameBody.Name = "Body"
+		frameBody.Position = UDim2.fromOffset(14, headerHeight + 8)
+		frameBody.Size = UDim2.new(1, -28, 1, -(headerHeight + footerHeight + 16))
+		frameBody.BackgroundTransparency = 1
+		frameBody.BorderSizePixel = 0
+		frameBody.ClipsDescendants = true
+		frameBody.Active = false
+		frameBody.ZIndex = 3
+		frameBody.Parent = dialog
+		body = frameBody
+	end
 
 	local footer = Instance.new("Frame")
 	footer.Name = "Footer"
@@ -1026,6 +1078,7 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	footer.BackgroundColor3 = UITheme.Colors.Void
 	footer.BackgroundTransparency = 0.2
 	footer.BorderSizePixel = 0
+	footer.Active = false
 	footer.ZIndex = 3
 	footer.Parent = dialog
 
@@ -1034,11 +1087,14 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	footerRule.Size = UDim2.new(1, 0, 0, 1)
 	footerRule.BackgroundColor3 = UITheme.Colors.CrimsonBorder
 	footerRule.BorderSizePixel = 0
+	footerRule.Active = false
 	footerRule.Parent = footer
 
 	return {
 		backdrop = backdrop,
+		safePadding = safePadding,
 		dialog = dialog,
+		sizeConstraint = sizeConstraint,
 		header = header,
 		titleLabel = titleLabel,
 		closeButton = closeButton,
@@ -1047,7 +1103,7 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	}
 end
 
--- Industrial Gunmetal / Weathered Iron Bulkhead Background (Battle.net Remastered tone)
+-- Industrial Gunmetal / Weathered Iron Bulkhead Background (lightweight, low-overdraw)
 function UITheme.createAtmosphericBackdrop(parent: Instance)
 	local bg = Instance.new("Frame")
 	bg.Name = "AtmosphericBackdrop"
@@ -1055,6 +1111,7 @@ function UITheme.createAtmosphericBackdrop(parent: Instance)
 	bg.Size = UDim2.fromScale(1, 1)
 	bg.BackgroundColor3 = Color3.new(1, 1, 1)
 	bg.BorderSizePixel = 0
+	bg.Active = false
 	bg.ZIndex = 0
 	bg.Parent = parent
 
@@ -1062,8 +1119,8 @@ function UITheme.createAtmosphericBackdrop(parent: Instance)
 	grad.Rotation = 120
 	grad.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromHex("#191B20")),
-		ColorSequenceKeypoint.new(0.42, Color3.fromHex("#111317")),
-		ColorSequenceKeypoint.new(0.74, Color3.fromHex("#191411")),
+		ColorSequenceKeypoint.new(0.45, Color3.fromHex("#111317")),
+		ColorSequenceKeypoint.new(0.78, Color3.fromHex("#181412")),
 		ColorSequenceKeypoint.new(1, Color3.fromHex("#0B0C0F")),
 	})
 	grad.Parent = bg
@@ -1075,41 +1132,29 @@ function UITheme.createAtmosphericBackdrop(parent: Instance)
 		ZIndex = 0,
 	})
 
-	-- Brushed bulkhead armor plate seams
-	local grid = Instance.new("Frame")
-	grid.Name = "ArmorPlateGrid"
-	grid.Size = UDim2.fromScale(1, 1)
-	grid.BackgroundTransparency = 1
-	grid.ZIndex = 1
-	grid.Parent = bg
-
-	for i = 1, 7 do
-		local vLine = Instance.new("Frame")
-		vLine.Position = UDim2.fromScale(i * 0.125, 0)
-		vLine.Size = UDim2.new(0, 1, 1, 0)
-		vLine.BackgroundColor3 = UITheme.Colors.Bronze
-		vLine.BackgroundTransparency = 0.72
-		vLine.BorderSizePixel = 0
-		vLine.Parent = grid
-	end
-	for i = 1, 4 do
+	-- Two lightweight horizontal bulkhead seams (replaces 11 full-screen alpha grid lines to prevent Studio cursor lag)
+	for i = 1, 2 do
 		local hLine = Instance.new("Frame")
-		hLine.Position = UDim2.fromScale(0, i * 0.2)
+		hLine.Name = "BulkheadSeam" .. tostring(i)
+		hLine.Position = UDim2.fromScale(0, i * 0.34)
 		hLine.Size = UDim2.new(1, 0, 0, 1)
 		hLine.BackgroundColor3 = UITheme.Colors.Bronze
-		hLine.BackgroundTransparency = 0.75
+		hLine.BackgroundTransparency = 0.78
 		hLine.BorderSizePixel = 0
-		hLine.Parent = grid
+		hLine.Active = false
+		hLine.ZIndex = 1
+		hLine.Parent = bg
 	end
 
-	-- Subtle crimson-rust industrial horizon band
+	-- Subtle 1px crimson-rust industrial horizon seam under header
 	local horizon = Instance.new("Frame")
 	horizon.Name = "HorizonGlow"
 	horizon.Position = UDim2.new(0, 0, 0, 74)
-	horizon.Size = UDim2.new(1, 0, 0, 2)
+	horizon.Size = UDim2.new(1, 0, 0, 1)
 	horizon.BackgroundColor3 = UITheme.Colors.CrimsonBorder
-	horizon.BackgroundTransparency = 0.4
+	horizon.BackgroundTransparency = 0.45
 	horizon.BorderSizePixel = 0
+	horizon.Active = false
 	horizon.ZIndex = 1
 	horizon.Parent = bg
 
@@ -1123,6 +1168,7 @@ function UITheme.createEmblem(parent: Instance, kind: string, accentColor: Color
 	holder.Size = UDim2.fromScale(1, 1)
 	holder.BackgroundTransparency = 1
 	holder.BorderSizePixel = 0
+	holder.Active = false
 	holder.Parent = parent
 
 	local categoryMap = {
@@ -1360,17 +1406,24 @@ function UITheme.createEmblem(parent: Instance, kind: string, accentColor: Color
 	return holder
 end
 
--- Tactical 2D Procedural Map Preview Renderer
+-- Tactical 2D Procedural Map Preview Renderer (cached by map+options+locale to avoid redundant rebuilds)
 function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[string]: any}?)
+	local options = opts or {}
+	local showFooter = options.showFooter ~= false
+	local showSpawns = options.showSpawns ~= false
+	local mapKey = if typeof(mapModule) == "table" then tostring(mapModule.MapId or mapModule.MapName or "map") else "nil"
+	local cacheKey = string.format("%s|%s|%s|%s", mapKey, tostring(showFooter), tostring(showSpawns), Localization.getLanguage())
+	local existingViewport = container:FindFirstChild("MapPreviewViewport")
+	if options.force ~= true and existingViewport and container:GetAttribute("RenderedMapPreviewKey") == cacheKey then
+		return existingViewport
+	end
+	container:SetAttribute("RenderedMapPreviewKey", cacheKey)
+
 	for _, child in container:GetChildren() do
 		if child:IsA("GuiObject") then
 			child:Destroy()
 		end
 	end
-
-	local options = opts or {}
-	local showFooter = options.showFooter ~= false
-	local showSpawns = options.showSpawns ~= false
 
 	local viewport = Instance.new("Frame")
 	viewport.Name = "MapPreviewViewport"
@@ -1378,6 +1431,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 	viewport.Size = UDim2.fromScale(1, 1)
 	viewport.BackgroundColor3 = Color3.fromHex("#09100E")
 	viewport.BorderSizePixel = 0
+	viewport.Active = false
 	viewport.ClipsDescendants = true
 	viewport.Parent = container
 	addCorner(viewport, 2)
@@ -1426,26 +1480,26 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 	end
 	viewport.BackgroundColor3 = baseTerrain
 
-	-- Subtle tactical radar coordinate grid
-	for i = 1, 3 do
-		local gx = Instance.new("Frame")
-		gx.Position = UDim2.fromScale(i * 0.25, 0)
-		gx.Size = UDim2.new(0, 1, 1, 0)
-		gx.BackgroundColor3 = UITheme.Colors.EmeraldBright
-		gx.BackgroundTransparency = 0.88
-		gx.BorderSizePixel = 0
-		gx.ZIndex = 2
-		gx.Parent = viewport
+	-- Subtle tactical radar coordinate crosshairs (lightweight 2 lines, Active = false)
+	local gx = Instance.new("Frame")
+	gx.Position = UDim2.fromScale(0.5, 0)
+	gx.Size = UDim2.new(0, 1, 1, 0)
+	gx.BackgroundColor3 = UITheme.Colors.EmeraldBright
+	gx.BackgroundTransparency = 0.88
+	gx.BorderSizePixel = 0
+	gx.Active = false
+	gx.ZIndex = 2
+	gx.Parent = viewport
 
-		local gy = Instance.new("Frame")
-		gy.Position = UDim2.fromScale(0, i * 0.25)
-		gy.Size = UDim2.new(1, 0, 0, 1)
-		gy.BackgroundColor3 = UITheme.Colors.EmeraldBright
-		gy.BackgroundTransparency = 0.88
-		gy.BorderSizePixel = 0
-		gy.ZIndex = 2
-		gy.Parent = viewport
-	end
+	local gy = Instance.new("Frame")
+	gy.Position = UDim2.fromScale(0, 0.5)
+	gy.Size = UDim2.new(1, 0, 0, 1)
+	gy.BackgroundColor3 = UITheme.Colors.EmeraldBright
+	gy.BackgroundTransparency = 0.88
+	gy.BorderSizePixel = 0
+	gy.Active = false
+	gy.ZIndex = 2
+	gy.Parent = viewport
 
 	local function toUV(x: number, z: number): (number, number)
 		return math.clamp((x + width * 0.5) / width, 0, 1),
@@ -1466,9 +1520,9 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				plate.BackgroundColor3 = Color3.fromHex("#3B3427")
 				plate.BackgroundTransparency = 0.35
 				plate.BorderSizePixel = 0
+				plate.Active = false
 				plate.ZIndex = 2
 				plate.Parent = viewport
-				addStroke(plate, UITheme.Colors.BronzeLight, 1, 0.5)
 			end
 		end
 	end
@@ -1490,9 +1544,9 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				block.Size = UDim2.fromScale(wScale, lScale)
 				block.BackgroundColor3 = Color3.fromHex("#2F2B26")
 				block.BorderSizePixel = 0
+				block.Active = false
 				block.ZIndex = 3
 				block.Parent = viewport
-				addStroke(block, Color3.fromHex("#5C5349"), 1, 0.25)
 			end
 		end
 	end
@@ -1510,14 +1564,14 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				ridge.Size = UDim2.fromScale(wScale, lScale)
 				ridge.BackgroundColor3 = Color3.fromHex("#4A443C")
 				ridge.BorderSizePixel = 0
+				ridge.Active = false
 				ridge.ZIndex = 3
 				ridge.Parent = viewport
-				addStroke(ridge, Color3.fromHex("#7D7366"), 1, 0.35)
 			end
 		end
 	end
 
-	-- Glowing cyan mineral clusters (classic StarCraft minimap mineral color!)
+	-- Glowing cyan mineral clusters (non-rotated lightweight dots)
 	if typeof(mapModule.MineralNodes) == "table" then
 		for _, node in mapModule.MineralNodes do
 			if typeof(node) == "table" and typeof(node.Position) == "table" then
@@ -1527,17 +1581,16 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				dot.AnchorPoint = Vector2.new(0.5, 0.5)
 				dot.Position = UDim2.fromScale(u, v)
 				dot.Size = UDim2.fromOffset(6, 6)
-				dot.Rotation = 45
 				dot.BackgroundColor3 = UITheme.Colors.Cyan
 				dot.BorderSizePixel = 0
+				dot.Active = false
 				dot.ZIndex = 4
 				dot.Parent = viewport
-				addStroke(dot, Color3.fromHex("#BAE6FD"), 1, 0.25)
 			end
 		end
 	end
 
-	-- Gas vents (glowing emerald circles)
+	-- Gas vents (glowing emerald markers)
 	if typeof(mapModule.GasNodes) == "table" then
 		for _, node in mapModule.GasNodes do
 			if typeof(node) == "table" and typeof(node.Position) == "table" then
@@ -1549,10 +1602,10 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				dot.Size = UDim2.fromOffset(6, 6)
 				dot.BackgroundColor3 = UITheme.Colors.EmeraldBright
 				dot.BorderSizePixel = 0
+				dot.Active = false
 				dot.ZIndex = 4
 				dot.Parent = viewport
-				addCorner(dot, 999)
-				addStroke(dot, Color3.fromHex("#BBF7D0"), 1, 0.25)
+				addCorner(dot, 3)
 			end
 		end
 	end
@@ -1569,6 +1622,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				marker.Size = UDim2.fromOffset(16, 16)
 				marker.BackgroundColor3 = teamColor:Lerp(UITheme.Colors.Void, 0.35)
 				marker.BorderSizePixel = 0
+				marker.Active = false
 				marker.Text = tostring(index)
 				marker.TextColor3 = Color3.new(1, 1, 1)
 				marker.Font = UITheme.Fonts.Mono
@@ -1576,7 +1630,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				marker.ZIndex = 5
 				marker.Parent = viewport
 				addCorner(marker, 2)
-				addStroke(marker, teamColor, 1.5, 0)
+				addStroke(marker, teamColor, 1, 0)
 			end
 		end
 	end
@@ -1590,6 +1644,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		footerBar.BackgroundColor3 = UITheme.Colors.Void
 		footerBar.BackgroundTransparency = 0.18
 		footerBar.BorderSizePixel = 0
+		footerBar.Active = false
 		footerBar.ZIndex = 6
 		footerBar.Parent = viewport
 
