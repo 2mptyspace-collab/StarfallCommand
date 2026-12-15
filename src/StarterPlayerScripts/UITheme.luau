@@ -1843,9 +1843,79 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 			math.clamp((z + length * 0.5) / length, 0, 1)
 	end
 
+	if typeof(mapModule.ImpassableAreas) == "table" then
+		for _, area in mapModule.ImpassableAreas do
+			if typeof(area) == "table" then
+				local xMin = tonumber(area.XMin) or 0
+				local xMax = tonumber(area.XMax) or 0
+				local zMin = tonumber(area.ZMin) or 0
+				local zMax = tonumber(area.ZMax) or 0
+				local u, v = toUV((xMin + xMax) * 0.5, (zMin + zMax) * 0.5)
+				local wScale = math.clamp(math.abs(xMax - xMin) / width, 0.03, 1)
+				local lScale = math.clamp(math.abs(zMax - zMin) / length, 0.03, 1)
+				local isChasm = area.Kind == "Chasm"
+				local block = Instance.new("Frame")
+				block.Name = if isChasm then "AbyssalChasm" else "Impassable"
+				block.AnchorPoint = Vector2.new(0.5, 0.5)
+				block.Position = UDim2.fromScale(u, v)
+				block.Size = UDim2.fromScale(wScale, lScale)
+				block.BackgroundColor3 = if isChasm then Color3.fromHex("#0D2645") else Color3.fromHex("#2F2B26")
+				block.BorderSizePixel = 0
+				block.Active = false
+				block.ZIndex = if isChasm then 2 else 3
+				block.Parent = viewport
+			end
+		end
+	end
+
+	-- High-ground plateaus (Main Bases, Central Temple, Corner Islands)
+	if typeof(mapModule.HighGroundAreas) == "table" then
+		for _, area in mapModule.HighGroundAreas do
+			if typeof(area) == "table" then
+				local xMin = tonumber(area.XMin) or 0
+				local xMax = tonumber(area.XMax) or 0
+				local zMin = tonumber(area.ZMin) or 0
+				local zMax = tonumber(area.ZMax) or 0
+				local u, v = toUV((xMin + xMax) * 0.5, (zMin + zMax) * 0.5)
+				local wScale = math.clamp(math.abs(xMax - xMin) / width, 0.04, 1)
+				local lScale = math.clamp(math.abs(zMax - zMin) / length, 0.04, 1)
+				local plate = Instance.new("Frame")
+				plate.Name = if area.Kind == "Island" then "IslandPlateau" elseif area.Kind == "CentralTemple" then "CentralTemplePlateau" else "HighGroundPlateau"
+				plate.AnchorPoint = Vector2.new(0.5, 0.5)
+				plate.Position = UDim2.fromScale(u, v)
+				plate.Size = UDim2.fromScale(wScale, lScale)
+				plate.BackgroundColor3 = if area.Kind == "CentralTemple"
+					then Color3.fromHex("#847966")
+					elseif area.Kind == "Island" then Color3.fromHex("#736B5D")
+					else Color3.fromHex("#7A7060")
+				plate.BorderSizePixel = 0
+				plate.Active = false
+				plate.ZIndex = 2
+				plate.Parent = viewport
+				addStroke(plate, Color3.fromHex("#B8AA92"), 1, 0.55)
+
+				if area.Kind == "CentralTemple" then
+					local ring = Instance.new("Frame")
+					ring.Name = "TempleCenterGlyph"
+					ring.AnchorPoint = Vector2.new(0.5, 0.5)
+					ring.Position = UDim2.fromScale(0.5, 0.5)
+					ring.Size = UDim2.fromScale(0.32, 0.32)
+					ring.BackgroundColor3 = UITheme.Colors.Cyan
+					ring.BackgroundTransparency = 0.62
+					ring.BorderSizePixel = 0
+					ring.Active = false
+					ring.ZIndex = 3
+					ring.Parent = plate
+					addCorner(ring, 99)
+					addStroke(ring, UITheme.Colors.Cyan, 1, 0.25)
+				end
+			end
+		end
+	end
+
 	if typeof(mapModule.NeutralAreas) == "table" then
 		for _, area in mapModule.NeutralAreas do
-			if typeof(area) == "table" and typeof(area.Position) == "table" then
+			if typeof(area) == "table" and typeof(area.Position) == "table" and area.Name ~= "CentralTemple" then
 				local u, v = toUV(tonumber(area.Position.X) or 0, tonumber(area.Position.Z) or 0)
 				local wScale = math.clamp((tonumber(area.Width) or 30) / width, 0.04, 1)
 				local lScale = math.clamp((tonumber(area.Length) or 30) / length, 0.04, 1)
@@ -1864,42 +1934,18 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		end
 	end
 
-	if typeof(mapModule.ImpassableAreas) == "table" then
-		for _, area in mapModule.ImpassableAreas do
-			if typeof(area) == "table" then
-				local xMin = tonumber(area.XMin) or 0
-				local xMax = tonumber(area.XMax) or 0
-				local zMin = tonumber(area.ZMin) or 0
-				local zMax = tonumber(area.ZMax) or 0
-				local u, v = toUV((xMin + xMax) * 0.5, (zMin + zMax) * 0.5)
-				local wScale = math.clamp(math.abs(xMax - xMin) / width, 0.03, 1)
-				local lScale = math.clamp(math.abs(zMax - zMin) / length, 0.03, 1)
-				local block = Instance.new("Frame")
-				block.Name = "Impassable"
-				block.AnchorPoint = Vector2.new(0.5, 0.5)
-				block.Position = UDim2.fromScale(u, v)
-				block.Size = UDim2.fromScale(wScale, lScale)
-				block.BackgroundColor3 = Color3.fromHex("#2F2B26")
-				block.BorderSizePixel = 0
-				block.Active = false
-				block.ZIndex = 3
-				block.Parent = viewport
-			end
-		end
-	end
-
 	if typeof(mapModule.Obstacles) == "table" then
 		for _, obs in mapModule.Obstacles do
 			if typeof(obs) == "table" and typeof(obs.Position) == "table" and typeof(obs.Size) == "table" then
 				local u, v = toUV(tonumber(obs.Position.X) or 0, tonumber(obs.Position.Z) or 0)
-				local wScale = math.clamp((tonumber(obs.Size.X) or 10) / width, 0.03, 1)
-				local lScale = math.clamp((tonumber(obs.Size.Z) or 10) / length, 0.03, 1)
+				local wScale = math.clamp((tonumber(obs.Size.X) or 10) / width, 0.02, 1)
+				local lScale = math.clamp((tonumber(obs.Size.Z) or 10) / length, 0.02, 1)
 				local ridge = Instance.new("Frame")
 				ridge.Name = "ObstacleRidge"
 				ridge.AnchorPoint = Vector2.new(0.5, 0.5)
 				ridge.Position = UDim2.fromScale(u, v)
 				ridge.Size = UDim2.fromScale(wScale, lScale)
-				ridge.BackgroundColor3 = Color3.fromHex("#4A443C")
+				ridge.BackgroundColor3 = Color3.fromHex("#3A342D")
 				ridge.BorderSizePixel = 0
 				ridge.Active = false
 				ridge.ZIndex = 3
@@ -1908,8 +1954,34 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		end
 	end
 
-	-- Glowing cyan mineral clusters (non-rotated lightweight dots)
+	-- Sloped ramps (bright choke ramp bridges drawn cleanly across cliff edges)
+	if typeof(mapModule.Ramps) == "table" then
+		for _, ramp in mapModule.Ramps do
+			if typeof(ramp) == "table" then
+				local xMin = tonumber(ramp.XMin) or 0
+				local xMax = tonumber(ramp.XMax) or 0
+				local zMin = tonumber(ramp.ZMin) or 0
+				local zMax = tonumber(ramp.ZMax) or 0
+				local u, v = toUV((xMin + xMax) * 0.5, (zMin + zMax) * 0.5)
+				local wScale = math.clamp(math.abs(xMax - xMin) / width, 0.03, 1)
+				local lScale = math.clamp(math.abs(zMax - zMin) / length, 0.03, 1)
+				local rampFrame = Instance.new("Frame")
+				rampFrame.Name = "TerrainRamp"
+				rampFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+				rampFrame.Position = UDim2.fromScale(u, v)
+				rampFrame.Size = UDim2.fromScale(wScale, lScale)
+				rampFrame.BackgroundColor3 = Color3.fromHex("#B6A88F")
+				rampFrame.BorderSizePixel = 0
+				rampFrame.Active = false
+				rampFrame.ZIndex = 3
+				rampFrame.Parent = viewport
+			end
+		end
+	end
+
+	-- Glowing cyan mineral clusters (compact dots for dense StarCraft mineral crescents)
 	if typeof(mapModule.MineralNodes) == "table" then
+		local dotDim = if #mapModule.MineralNodes > 20 then 4 else 6
 		for _, node in mapModule.MineralNodes do
 			if typeof(node) == "table" and typeof(node.Position) == "table" then
 				local u, v = toUV(tonumber(node.Position.X) or 0, tonumber(node.Position.Z) or 0)
@@ -1917,7 +1989,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				dot.Name = "MineralDot"
 				dot.AnchorPoint = Vector2.new(0.5, 0.5)
 				dot.Position = UDim2.fromScale(u, v)
-				dot.Size = UDim2.fromOffset(6, 6)
+				dot.Size = UDim2.fromOffset(dotDim, dotDim)
 				dot.BackgroundColor3 = UITheme.Colors.Cyan
 				dot.BorderSizePixel = 0
 				dot.Active = false
@@ -1929,6 +2001,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 
 	-- Gas vents (glowing emerald markers)
 	if typeof(mapModule.GasNodes) == "table" then
+		local gasDim = if #mapModule.GasNodes > 6 then 5 else 6
 		for _, node in mapModule.GasNodes do
 			if typeof(node) == "table" and typeof(node.Position) == "table" then
 				local u, v = toUV(tonumber(node.Position.X) or 0, tonumber(node.Position.Z) or 0)
@@ -1936,7 +2009,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				dot.Name = "GasDot"
 				dot.AnchorPoint = Vector2.new(0.5, 0.5)
 				dot.Position = UDim2.fromScale(u, v)
-				dot.Size = UDim2.fromOffset(6, 6)
+				dot.Size = UDim2.fromOffset(gasDim, gasDim)
 				dot.BackgroundColor3 = UITheme.Colors.EmeraldBright
 				dot.BorderSizePixel = 0
 				dot.Active = false

@@ -1912,6 +1912,8 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["create.mapSize"] = "크기: {w}x{l}",
 		["create.recommendedPlayers"] = "권장 플레이어: 1~{max}",
 		["create.mapDescDefault"] = "테라 연합 전술 전장 · 데이터 기반 공식 맵",
+		["map.lostTemple.name"] = "로스트 템플",
+		["map.lostTemple.desc"] = "4인 대칭 클래식 전장 · 12/3/6/9시 고지대 본진, 앞마당 멀티, 4방향 램프 중앙 신전 고지대, 공중 전용 4코너 섬 멀티",
 		["create.confirmHotkey"] = "확인 [O]",
 		["create.cancelHotkey"] = "취소 [C]",
 		["create.teamOption"] = "{mode} ({count}인)",
@@ -2385,6 +2387,8 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["create.mapSize"] = "Size: {w}x{l}",
 		["create.recommendedPlayers"] = "Recommended Players: 1-{max}",
 		["create.mapDescDefault"] = "Terra Federation Tactical Battlefield · Official Data Map",
+		["map.lostTemple.name"] = "Lost Temple",
+		["map.lostTemple.desc"] = "4-Player Symmetrical Classic · 12/3/6/9 o'clock high-ground main bases, natural expansions, 4-ramp central temple high ground, and 4 air-only corner island expansions.",
 		["create.confirmHotkey"] = "OK [O]",
 		["create.cancelHotkey"] = "Cancel [C]",
 		["create.teamOption"] = "{mode} ({count}P)",
@@ -2473,12 +2477,33 @@ local BUILDING_SHORTS: {[string]: {ko: string, en: string}} = {
 }
 
 local MAP_NAMES: {[string]: {ko: string, en: string}} = {
+	LostTemple = {ko = "로스트 템플", en = "LOST TEMPLE"},
+	["Lost Temple"] = {ko = "로스트 템플", en = "LOST TEMPLE"},
 	LostCanyon = {ko = "로스트 캐니언", en = "LOST CANYON"},
 	["Lost Canyon"] = {ko = "로스트 캐니언", en = "LOST CANYON"},
 	FastInfinite = {ko = "패스트 인피니트", en = "FAST INFINITE"},
 	["Fast Infinite"] = {ko = "패스트 인피니트", en = "FAST INFINITE"},
 	Plains2v2 = {ko = "평원 2v2", en = "PLAINS 2V2"},
 	["Plains 2v2"] = {ko = "평원 2v2", en = "PLAINS 2V2"},
+}
+
+local MAP_DESCRIPTIONS: {[string]: {ko: string, en: string}} = {
+	LostTemple = {
+		ko = "4인 대칭 클래식 전장 · 12/3/6/9시 고지대 본진, 앞마당 멀티, 4방향 램프 중앙 신전 고지대, 공중 전용 4코너 섬 멀티",
+		en = "4-Player Symmetrical Classic · 12/3/6/9 o'clock high-ground main bases, natural expansions, 4-ramp central temple high ground, and 4 air-only corner island expansions.",
+	},
+	LostCanyon = {
+		ko = "높은 능선과 좁은 협곡 길목, 중앙 가스 쟁탈전이 펼쳐지는 전장입니다.",
+		en = "High ridges, narrow crossings, contested gas.",
+	},
+	FastInfinite = {
+		ko = "넓은 개활지와 빠른 자원 확장이 가능한 대규모 전장입니다.",
+		en = "Open lanes and rapidly expanding resource fields.",
+	},
+	Plains2v2 = {
+		ko = "대칭형 2:2 평원 전장으로 네 개의 고정 시작 거점을 제공합니다.",
+		en = "An open 2v2 plains map with mirrored bases and four deterministic start positions.",
+	},
 }
 
 local MODE_NAMES: {[string]: {ko: string, en: string}} = {
@@ -2661,6 +2686,12 @@ function Localization.mapName(mapId: any): string
 	return lookup(MAP_NAMES, raw, raw)
 end
 
+function Localization.mapDescription(mapId: any, fallback: string?): string
+	local raw = tostring(mapId or "")
+	local fallbackText = if type(fallback) == "string" and fallback ~= "" then fallback else Localization.t("create.mapDescDefault")
+	return lookup(MAP_DESCRIPTIONS, raw, fallbackText)
+end
+
 function Localization.modeName(mode: any): string
 	local raw = tostring(mode or "")
 	return lookup(MODE_NAMES, raw, raw)
@@ -2755,9 +2786,11 @@ return table.freeze(Localization)
 
 local MapRegistry = {}
 MapRegistry.__index = MapRegistry
+MapRegistry.DEFAULT_MAP_ID = "LostTemple"
 
 local function listMapModules()
 	return {
+		"LostTemple",
 		"LostCanyon",
 		"FastInfinite",
 		"Plains2v2",
@@ -3045,6 +3078,12 @@ function MapRegistry:immutableSnapshot(mapId)
 	snapshot.SpawnPoints = table.clone(mapModule.SpawnPoints or mapModule.StartLocations)
 	snapshot.ImpassableAreas = table.clone(mapModule.ImpassableAreas)
 	snapshot.NeutralAreas = table.clone(mapModule.NeutralAreas)
+	if typeof(mapModule.HighGroundAreas) == "table" then
+		snapshot.HighGroundAreas = table.clone(mapModule.HighGroundAreas)
+	end
+	if typeof(mapModule.Ramps) == "table" then
+		snapshot.Ramps = table.clone(mapModule.Ramps)
+	end
 	snapshot.MapVersion = tonumber(mapModule.MapVersion) or 1
 	return snapshot, nil
 end
@@ -3167,6 +3206,56 @@ function MapRegistry:getMineralNode(mapId, x, z)
 	return nil
 end
 
+function MapRegistry:getElevation(mapId, x, z)
+	local mapModule = self:get(mapId)
+	if not mapModule then return 0 end
+	local px = tonumber(x)
+	local pz = tonumber(z)
+	local ground = tonumber(mapModule.Height and mapModule.Height.Ground) or 0
+	if not px or not pz then return ground end
+
+	if typeof(mapModule.Ramps) == "table" then
+		for _, ramp in mapModule.Ramps do
+			local xMin = tonumber(ramp.XMin)
+			local xMax = tonumber(ramp.XMax)
+			local zMin = tonumber(ramp.ZMin)
+			local zMax = tonumber(ramp.ZMax)
+			if xMin and xMax and zMin and zMax and px >= xMin and px <= xMax and pz >= zMin and pz <= zMax then
+				local lowH = tonumber(ramp.LowHeight) or ground
+				local highH = tonumber(ramp.HighHeight) or (tonumber(mapModule.Height and mapModule.Height.Base) or 8)
+				local axis = tostring(ramp.Axis or "Z")
+				local highSide = tonumber(ramp.HighSide) or 1
+				local t = 0
+				if axis == "X" then
+					local span = math.max(0.001, xMax - xMin)
+					t = math.clamp((px - xMin) / span, 0, 1)
+				else
+					local span = math.max(0.001, zMax - zMin)
+					t = math.clamp((pz - zMin) / span, 0, 1)
+				end
+				if highSide < 0 then
+					return highH + (lowH - highH) * t
+				end
+				return lowH + (highH - lowH) * t
+			end
+		end
+	end
+
+	if typeof(mapModule.HighGroundAreas) == "table" then
+		for _, area in mapModule.HighGroundAreas do
+			local xMin = tonumber(area.XMin)
+			local xMax = tonumber(area.XMax)
+			local zMin = tonumber(area.ZMin)
+			local zMax = tonumber(area.ZMax)
+			if xMin and xMax and zMin and zMax and px >= xMin and px <= xMax and pz >= zMin and pz <= zMax then
+				return tonumber(area.Height) or (tonumber(mapModule.Height and mapModule.Height.Base) or 8)
+			end
+		end
+	end
+
+	return ground
+end
+
 function MapRegistry:isResourcePosition(mapId, x, z)
 	local mapModule = self:requireValid(mapId)
 	for _, field in {"MineralNodes", "GasNodes"} do
@@ -3233,7 +3322,10 @@ local function applyTacticalLighting(terrainType: string?)
 		Lighting.ClockTime = 14.4
 		Lighting.GeographicLatitude = 36
 		Lighting.ShadowSoftness = 0.25
-		if terrainType == "Canyon" then
+		if terrainType == "Temple" then
+			Lighting.Ambient = Color3.fromRGB(54, 52, 48)
+			Lighting.OutdoorAmbient = Color3.fromRGB(108, 102, 90)
+		elseif terrainType == "Canyon" then
 			Lighting.Ambient = Color3.fromRGB(38, 46, 62)
 			Lighting.OutdoorAmbient = Color3.fromRGB(78, 86, 102)
 		else
@@ -3335,6 +3427,112 @@ local function decorateGasVent(gas: Part)
 	emitter.Parent = core
 end
 
+local function sampleMapElevation(mapModule, x: number, z: number): number
+	local ground = tonumber(mapModule.Height and mapModule.Height.Ground) or 0
+	if typeof(mapModule.HighGroundAreas) == "table" then
+		for _, area in mapModule.HighGroundAreas do
+			local xMin = tonumber(area.XMin)
+			local xMax = tonumber(area.XMax)
+			local zMin = tonumber(area.ZMin)
+			local zMax = tonumber(area.ZMax)
+			if xMin and xMax and zMin and zMax and x >= xMin and x <= xMax and z >= zMin and z <= zMax then
+				return tonumber(area.Height) or (tonumber(mapModule.Height and mapModule.Height.Base) or 8)
+			end
+		end
+	end
+	return ground
+end
+
+local function renderCentralTempleDetails(parent: Instance, cx: number, cz: number, topY: number)
+	local details = Instance.new("Folder")
+	details.Name = "CentralTempleDetails"
+	details.Parent = parent
+
+	-- 4 lightweight ancient temple corner obelisks/pillars (clear of all 4 N/E/S/W ramps)
+	local obeliskColor = Color3.fromRGB(98, 92, 82)
+	local trimColor = Color3.fromRGB(142, 134, 118)
+	local crystalColor = Color3.fromRGB(56, 215, 248)
+	local cornerOffsets = {
+		{-20, -20},
+		{20, -20},
+		{20, 20},
+		{-20, 20},
+	}
+	for idx, offset in cornerOffsets do
+		local ox = cx + offset[1]
+		local oz = cz + offset[2]
+		makeDecorPart(details, "TemplePlinth_" .. tostring(idx), Vector3.new(4.6, 1.2, 4.6), CFrame.new(ox, topY + 0.6, oz), trimColor, Enum.Material.Slate)
+		makeDecorPart(details, "TempleObelisk_" .. tostring(idx), Vector3.new(2.8, 9.2, 2.8), CFrame.new(ox, topY + 5.8, oz), obeliskColor, Enum.Material.Basalt)
+		makeDecorPart(details, "TempleCap_" .. tostring(idx), Vector3.new(3.4, 0.8, 3.4), CFrame.new(ox, topY + 10.6, oz), trimColor, Enum.Material.Slate)
+		makeDecorPart(details, "TempleCrystal_" .. tostring(idx), Vector3.new(1.5, 2.2, 1.5), CFrame.new(ox, topY + 12.1, oz) * CFrame.Angles(0, math.rad(45), 0), crystalColor, Enum.Material.Neon, Enum.PartType.Block, 0.12)
+	end
+
+	-- Subtle glowing cyan temple floor ring & altar inlay at center (0, 0) (CanCollide = false so pathing stays clean)
+	makeDecorPart(details, "TempleAltarRing", Vector3.new(0.16, 16, 16), CFrame.new(cx, topY + 0.08, cz) * CFrame.Angles(0, 0, math.rad(90)), crystalColor, Enum.Material.Neon, Enum.PartType.Cylinder, 0.42)
+	makeDecorPart(details, "TempleAltarCore", Vector3.new(0.20, 12.6, 12.6), CFrame.new(cx, topY + 0.10, cz) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(118, 112, 102), Enum.Material.Slate, Enum.PartType.Cylinder, 0)
+	makeDecorPart(details, "TempleInnerGlyph", Vector3.new(0.24, 4.4, 4.4), CFrame.new(cx, topY + 0.12, cz) * CFrame.Angles(0, 0, math.rad(90)), crystalColor, Enum.Material.Neon, Enum.PartType.Cylinder, 0.35)
+end
+
+local function renderTerrainRamps(parent: Instance, ramps: {any})
+	local rampFolder = Instance.new("Folder")
+	rampFolder.Name = "TerrainRamps"
+	rampFolder.Parent = parent
+
+	local rampColor = Color3.fromRGB(154, 144, 128)
+	local curbColor = Color3.fromRGB(96, 88, 76)
+	local treadColor = Color3.fromRGB(124, 116, 102)
+
+	for idx, ramp in ramps do
+		local xMin = tonumber(ramp.XMin) or 0
+		local xMax = tonumber(ramp.XMax) or 0
+		local zMin = tonumber(ramp.ZMin) or 0
+		local zMax = tonumber(ramp.ZMax) or 0
+		local lowH = tonumber(ramp.LowHeight) or 0
+		local highH = tonumber(ramp.HighHeight) or 8
+		local h = math.max(0.5, highH - lowH)
+		local axis = tostring(ramp.Axis or "Z")
+		local highSide = tonumber(ramp.HighSide) or 1
+
+		local cx = (xMin + xMax) * 0.5
+		local cz = (zMin + zMax) * 0.5
+		local spanX = math.max(2, xMax - xMin)
+		local spanZ = math.max(2, zMax - zMin)
+
+		local acrossWidth = if axis == "X" then spanZ else spanX
+		local slopeLength = if axis == "X" then spanX else spanZ
+		local highDir = if axis == "X"
+			then Vector3.new(highSide >= 0 and 1 or -1, 0, 0)
+			else Vector3.new(0, 0, highSide >= 0 and 1 or -1)
+
+		local center = Vector3.new(cx, lowH + h * 0.5, cz)
+		local wedgeCf = CFrame.lookAt(center, center - highDir)
+
+		local wedge = Instance.new("WedgePart")
+		wedge.Name = tostring(ramp.Name or ("Ramp_" .. tostring(idx)))
+		wedge.Size = Vector3.new(acrossWidth, h, slopeLength)
+		wedge.CFrame = wedgeCf
+		wedge.Color = rampColor
+		wedge.Material = Enum.Material.Concrete
+		wedge.Anchored = true
+		wedge.CanCollide = true
+		wedge.TopSurface = Enum.SurfaceType.Smooth
+		wedge.BottomSurface = Enum.SurfaceType.Smooth
+		wedge.Parent = rampFolder
+
+		-- Sloped visual edge trim curbs & subtle stone tread bars so choke points read cleanly
+		local hypLen = math.sqrt(slopeLength * slopeLength + h * h)
+		local slopeAngle = math.atan2(h, slopeLength)
+		local slopedBaseCf = wedgeCf * CFrame.Angles(slopeAngle, 0, 0)
+		local curbOffset = acrossWidth * 0.5 - 0.55
+		makeDecorPart(rampFolder, "RampCurbL_" .. tostring(idx), Vector3.new(1.1, 0.55, hypLen + 0.4), slopedBaseCf * CFrame.new(-curbOffset, 0.25, 0), curbColor, Enum.Material.Basalt)
+		makeDecorPart(rampFolder, "RampCurbR_" .. tostring(idx), Vector3.new(1.1, 0.55, hypLen + 0.4), slopedBaseCf * CFrame.new(curbOffset, 0.25, 0), curbColor, Enum.Material.Basalt)
+		for stepIdx = -1, 1 do
+			local stepZ = stepIdx * (hypLen * 0.28)
+			makeDecorPart(rampFolder, "RampTread_" .. tostring(idx) .. "_" .. tostring(stepIdx + 2), Vector3.new(acrossWidth - 2.6, 0.14, 0.9), slopedBaseCf * CFrame.new(0, 0.08, stepZ), treadColor, Enum.Material.Slate)
+		end
+	end
+end
+
 function MapRenderer.renderWorld(parent, mapModule)
 	if typeof(parent) ~= "Instance" or typeof(mapModule) ~= "table" then
 		error("MapRenderer requires a parent and validated map data")
@@ -3344,11 +3542,16 @@ function MapRenderer.renderWorld(parent, mapModule)
 
 	local size = mapModule.MapSize
 	local terrainType = tostring(mapModule.Terrain or "Plain")
-	local groundColor = if terrainType == "Canyon"
-		then Color3.fromRGB(58, 64, 62)
+	local isTemple = terrainType == "Temple"
+	local groundColor = if isTemple
+		then Color3.fromRGB(142, 122, 92)
+		elseif terrainType == "Canyon" then Color3.fromRGB(58, 64, 62)
 		elseif terrainType == "Plains" then Color3.fromRGB(48, 68, 60)
 		else Color3.fromRGB(46, 64, 58)
-	local groundMaterial = if terrainType == "Canyon" then Enum.Material.Slate else Enum.Material.Concrete
+	local groundMaterial = if isTemple
+		then Enum.Material.Sand
+		elseif terrainType == "Canyon" then Enum.Material.Slate
+		else Enum.Material.Concrete
 
 	makePart(parent, "Ground", Vector3.new(size.Width, 2, size.Length), Vector3.new(0, -1, 0), groundColor, groundMaterial, true)
 
@@ -3358,26 +3561,119 @@ function MapRenderer.renderWorld(parent, mapModule)
 	borderFolder.Parent = parent
 	local halfW = size.Width * 0.5
 	local halfL = size.Length * 0.5
-	local borderColor = Color3.fromRGB(24, 34, 48)
+	local borderColor = if isTemple then Color3.fromRGB(42, 38, 34) else Color3.fromRGB(24, 34, 48)
 	makeDecorPart(borderFolder, "NorthRim", Vector3.new(size.Width + 12, 3, 6), CFrame.new(0, 0.2, -halfL - 3), borderColor, Enum.Material.Metal)
 	makeDecorPart(borderFolder, "SouthRim", Vector3.new(size.Width + 12, 3, 6), CFrame.new(0, 0.2, halfL + 3), borderColor, Enum.Material.Metal)
 	makeDecorPart(borderFolder, "WestRim", Vector3.new(6, 3, size.Length), CFrame.new(-halfW - 3, 0.2, 0), borderColor, Enum.Material.Metal)
 	makeDecorPart(borderFolder, "EastRim", Vector3.new(6, 3, size.Length), CFrame.new(halfW + 3, 0.2, 0), borderColor, Enum.Material.Metal)
 
-	-- Elevated impassable plateaus (if defined)
+	-- High-ground plateaus (Main Bases, Central Temple, Corner Islands)
+	if typeof(mapModule.HighGroundAreas) == "table" and #mapModule.HighGroundAreas > 0 then
+		local plateausFolder = Instance.new("Folder")
+		plateausFolder.Name = "HighGroundPlateaus"
+		plateausFolder.Parent = parent
+		for idx, area in mapModule.HighGroundAreas do
+			local xMin = tonumber(area.XMin) or 0
+			local xMax = tonumber(area.XMax) or 0
+			local zMin = tonumber(area.ZMin) or 0
+			local zMax = tonumber(area.ZMax) or 0
+			local w = math.max(2, xMax - xMin)
+			local l = math.max(2, zMax - zMin)
+			local h = math.max(2, tonumber(area.Height) or 8)
+			local cx = (xMin + xMax) * 0.5
+			local cz = (zMin + zMax) * 0.5
+			local topColor = if area.Kind == "CentralTemple"
+				then Color3.fromRGB(144, 136, 122)
+				elseif area.Kind == "Island" then Color3.fromRGB(128, 122, 108)
+				else Color3.fromRGB(134, 124, 108)
+
+			local baseH = math.max(1, h - 0.8)
+			local cliffBase = makePart(
+				plateausFolder,
+				tostring(area.Name or ("HighGround_" .. tostring(idx))),
+				Vector3.new(w, baseH, l),
+				Vector3.new(cx, baseH * 0.5, cz),
+				Color3.fromRGB(86, 78, 68),
+				Enum.Material.Basalt,
+				true
+			)
+			-- Stepped temple stone deck finishing cleanly at Y = h
+			makePart(
+				plateausFolder,
+				tostring(area.Name or ("HighGround_" .. tostring(idx))) .. "_Deck",
+				Vector3.new(math.max(2, w - 1.2), 0.8, math.max(2, l - 1.2)),
+				Vector3.new(cx, h - 0.4, cz),
+				topColor,
+				Enum.Material.Slate,
+				true
+			)
+			-- Crisp stepped cliff mid-ledge trim
+			makeDecorPart(
+				cliffBase,
+				"CliffStep",
+				Vector3.new(w + 1.2, 0.7, l + 1.2),
+				CFrame.new(cx, h * 0.45, cz),
+				Color3.fromRGB(70, 64, 56),
+				Enum.Material.Basalt
+			)
+			if area.Kind == "CentralTemple" then
+				renderCentralTempleDetails(plateausFolder, cx, cz, h)
+			end
+		end
+	end
+
+	-- Sloped stone ramps connecting low ground and high ground
+	if typeof(mapModule.Ramps) == "table" and #mapModule.Ramps > 0 then
+		renderTerrainRamps(parent, mapModule.Ramps)
+	end
+
+	-- Elevated impassable plateaus OR sunken abyssal chasms (air-only island dividers)
 	if typeof(mapModule.ImpassableAreas) == "table" then
 		for idx, area in mapModule.ImpassableAreas do
 			local w = math.max(2, (tonumber(area.XMax) or 0) - (tonumber(area.XMin) or 0))
 			local l = math.max(2, (tonumber(area.ZMax) or 0) - (tonumber(area.ZMin) or 0))
-			local h = math.max(4, tonumber(area.Height) or 6)
 			local cx = ((tonumber(area.XMin) or 0) + (tonumber(area.XMax) or 0)) * 0.5
 			local cz = ((tonumber(area.ZMin) or 0) + (tonumber(area.ZMax) or 0)) * 0.5
-			local rock = makePart(parent, "ImpassablePlateau_" .. tostring(idx), Vector3.new(w, h, l), Vector3.new(cx, h * 0.5, cz), Color3.fromRGB(64, 68, 74), Enum.Material.Basalt, true)
-			makeDecorPart(rock, "PlateauCap", Vector3.new(math.max(1, w - 2), 0.7, math.max(1, l - 2)), CFrame.new(cx, h + 0.35, cz), Color3.fromRGB(92, 100, 110), Enum.Material.Slate)
+			if area.Kind == "Chasm" then
+				local chasm = makePart(
+					parent,
+					tostring(area.Name or ("AbyssalChasm_" .. tostring(idx))),
+					Vector3.new(w, 1.2, l),
+					Vector3.new(cx, -0.45, cz),
+					Color3.fromRGB(10, 28, 54),
+					Enum.Material.Slate,
+					true
+				)
+				makeDecorPart(
+					chasm,
+					"AbyssalWater",
+					Vector3.new(w, 0.25, l),
+					CFrame.new(cx, 0.08, cz),
+					Color3.fromRGB(16, 56, 98),
+					Enum.Material.Glass,
+					Enum.PartType.Block,
+					0.28
+				)
+				makeDecorPart(
+					chasm,
+					"ChasmRim",
+					Vector3.new(w + 0.8, 0.4, l + 0.8),
+					CFrame.new(cx, -0.08, cz),
+					Color3.fromRGB(48, 44, 40),
+					Enum.Material.Basalt
+				)
+			else
+				local h = math.max(4, tonumber(area.Height) or 6)
+				local rock = makePart(parent, "ImpassablePlateau_" .. tostring(idx), Vector3.new(w, h, l), Vector3.new(cx, h * 0.5, cz), Color3.fromRGB(64, 68, 74), Enum.Material.Basalt, true)
+				makeDecorPart(rock, "PlateauCap", Vector3.new(math.max(1, w - 2), 0.7, math.max(1, l - 2)), CFrame.new(cx, h + 0.35, cz), Color3.fromRGB(92, 100, 110), Enum.Material.Slate)
+			end
 		end
 	end
 
-	-- High-contrast ridges & obstacles with beveled plateau caps
+	-- High-contrast ridges & cliff obstacles with beveled plateau caps
+	local obstacleColor = if isTemple then Color3.fromRGB(82, 74, 64) else Color3.fromRGB(78, 82, 86)
+	local obstacleCapColor = if isTemple then Color3.fromRGB(126, 118, 104) else Color3.fromRGB(108, 114, 122)
+	local obstacleTrimColor = if isTemple then Color3.fromRGB(62, 56, 48) else Color3.fromRGB(42, 52, 64)
 	for _, obstacle in mapModule.Obstacles do
 		local position = obstacle.Position
 		local dimensions = obstacle.Size
@@ -3386,7 +3682,7 @@ function MapRenderer.renderWorld(parent, mapModule)
 			obstacle.Name or "Obstacle",
 			Vector3.new(dimensions.X, dimensions.Y, dimensions.Z),
 			Vector3.new(position.X, position.Y, position.Z),
-			Color3.fromRGB(78, 82, 86),
+			obstacleColor,
 			Enum.Material.Basalt,
 			true
 		)
@@ -3396,7 +3692,7 @@ function MapRenderer.renderWorld(parent, mapModule)
 			"RidgeCap",
 			Vector3.new(math.max(2, dimensions.X - 2.4), 0.8, math.max(2, dimensions.Z - 2.4)),
 			CFrame.new(position.X, topY + 0.35, position.Z),
-			Color3.fromRGB(108, 114, 122),
+			obstacleCapColor,
 			Enum.Material.Slate
 		)
 		makeDecorPart(
@@ -3404,8 +3700,8 @@ function MapRenderer.renderWorld(parent, mapModule)
 			"RidgeTrim",
 			Vector3.new(dimensions.X + 0.6, 0.35, dimensions.Z + 0.6),
 			CFrame.new(position.X, position.Y - dimensions.Y * 0.5 + 0.4, position.Z),
-			Color3.fromRGB(42, 52, 64),
-			Enum.Material.Metal
+			obstacleTrimColor,
+			if isTemple then Enum.Material.Basalt else Enum.Material.Metal
 		)
 	end
 
@@ -3430,27 +3726,30 @@ function MapRenderer.renderWorld(parent, mapModule)
 
 	-- Neutral contested tactical landing zones
 	for _, area in mapModule.NeutralAreas do
+		local neutralColor = if isTemple then Color3.fromRGB(122, 114, 100) else Color3.fromRGB(64, 78, 72)
 		local neutral = makePart(
 			parent,
 			area.Name or "NeutralArea",
-			Vector3.new(area.Width, 0.5, area.Length),
-			Vector3.new(area.Position.X, (area.Position.Y or 0) + 0.05, area.Position.Z),
-			Color3.fromRGB(64, 78, 72),
-			Enum.Material.Concrete,
+			Vector3.new(area.Width, 0.25, area.Length),
+			Vector3.new(area.Position.X, (area.Position.Y or 0) + 0.04, area.Position.Z),
+			neutralColor,
+			if isTemple then Enum.Material.Slate else Enum.Material.Concrete,
 			false
 		)
 		neutral.CanQuery = false
-		makeDecorPart(
-			neutral,
-			"SectorRing",
-			Vector3.new(area.Width * 0.85, 0.12, area.Length * 0.85),
-			CFrame.new(area.Position.X, (area.Position.Y or 0) + 0.34, area.Position.Z),
-			Color3.fromRGB(48, 66, 84),
-			Enum.Material.Metal
-		)
+		if not isTemple then
+			makeDecorPart(
+				neutral,
+				"SectorRing",
+				Vector3.new(area.Width * 0.85, 0.12, area.Length * 0.85),
+				CFrame.new(area.Position.X, (area.Position.Y or 0) + 0.34, area.Position.Z),
+				Color3.fromRGB(48, 66, 84),
+				Enum.Material.Metal
+			)
+		end
 	end
 
-	-- Subtle metallic deployment pads under StartLocations
+	-- Subtle metallic deployment pads under StartLocations (elevation-aware)
 	if typeof(mapModule.StartLocations) == "table" then
 		local padsFolder = Instance.new("Folder")
 		padsFolder.Name = "DeploymentPads"
@@ -3458,10 +3757,11 @@ function MapRenderer.renderWorld(parent, mapModule)
 		for index, spawn in mapModule.StartLocations do
 			if typeof(spawn) == "table" and typeof(spawn.Position) == "table" then
 				local p = spawn.Position
+				local padY = sampleMapElevation(mapModule, tonumber(p.X) or 0, tonumber(p.Z) or 0)
 				local teamColor = if spawn.Team == 1 then Color3.fromRGB(56, 189, 248) else Color3.fromRGB(249, 115, 22)
-				makeDecorPart(padsFolder, "Pad_" .. tostring(index), Vector3.new(20, 0.25, 20), CFrame.new(p.X + 4, 0.14, p.Z), Color3.fromRGB(34, 44, 58), Enum.Material.DiamondPlate)
-				makeDecorPart(padsFolder, "PadGlow_" .. tostring(index), Vector3.new(20.4, 0.16, 0.5), CFrame.new(p.X + 4, 0.22, p.Z - 10), teamColor, Enum.Material.Neon)
-				makeDecorPart(padsFolder, "PadGlowB_" .. tostring(index), Vector3.new(20.4, 0.16, 0.5), CFrame.new(p.X + 4, 0.22, p.Z + 10), teamColor, Enum.Material.Neon)
+				makeDecorPart(padsFolder, "Pad_" .. tostring(index), Vector3.new(20, 0.25, 20), CFrame.new(p.X + 4, padY + 0.14, p.Z), Color3.fromRGB(34, 44, 58), Enum.Material.DiamondPlate)
+				makeDecorPart(padsFolder, "PadGlow_" .. tostring(index), Vector3.new(20.4, 0.16, 0.5), CFrame.new(p.X + 4, padY + 0.22, p.Z - 10), teamColor, Enum.Material.Neon)
+				makeDecorPart(padsFolder, "PadGlowB_" .. tostring(index), Vector3.new(20.4, 0.16, 0.5), CFrame.new(p.X + 4, padY + 0.22, p.Z + 10), teamColor, Enum.Material.Neon)
 			end
 		end
 	end
@@ -3480,6 +3780,8 @@ function MapRenderer.toRuntimeMetadata(mapModule)
 		GameModes = table.clone(mapModule.GameModes),
 		MinimapData = table.clone(mapModule.MinimapData),
 		StartLocations = table.clone(mapModule.StartLocations),
+		HighGroundAreas = table.clone(mapModule.HighGroundAreas or {}),
+		Ramps = table.clone(mapModule.Ramps or {}),
 		Obstacles = table.clone(mapModule.Obstacles or {}),
 		ImpassableAreas = table.clone(mapModule.ImpassableAreas or {}),
 		NeutralAreas = table.clone(mapModule.NeutralAreas or {}),
@@ -3609,6 +3911,264 @@ return table.freeze(MapRenderer)
         </Item>
         <Item class="ModuleScript" referent="18">
           <Properties>
+            <string name="Name">LostTemple</string>
+            <string name="Source"><![CDATA[-- Starfall Command Official 4-Player Symmetrical RTS Map: Lost Temple (로스트 템플)
+-- Classic StarCraft-inspired 4-player tactical battlefield (280 x 280):
+--   * 4 symmetrical high-ground Main Base Plateaus (12:00 N, 3:00 E, 6:00 S, 9:00 W)
+--     each with 1 narrow choke ramp, curved 7-patch mineral crescent, and 1 gas geyser.
+--   * 4 low-ground Natural Expansions (앞마당 멀티) right outside each main choke ramp
+--     with 6 mineral patches and 1 gas geyser.
+--   * Central Temple High-Ground Plateau at (0, 0) with 4 symmetrical N/E/S/W ramps
+--     activating the high-ground combat hit-chance bonus, encircled by wide flanking lanes.
+--   * 4 raised Corner Island Expansions (NE, SE, SW, NW) isolated by impassable abyssal
+--     chasms (air-only access for Dropship/Valkyrie/Battlecruiser) with rich minerals & gas.
+
+local HIGH_Y = 8
+
+local function frozenPoint(x: number, y: number, z: number)
+	return table.freeze({X = x, Y = y, Z = z})
+end
+
+local function frozenObstacle(name: string, x: number, y: number, z: number, sx: number, sy: number, sz: number)
+	return table.freeze({
+		Name = name,
+		Position = frozenPoint(x, y, z),
+		Size = frozenPoint(sx, sy, sz),
+		Passable = false,
+	})
+end
+
+local function frozenRect(xMin: number, xMax: number, zMin: number, zMax: number, height: number, kind: string?, name: string?)
+	return table.freeze({
+		Name = name,
+		Kind = kind,
+		XMin = xMin,
+		XMax = xMax,
+		ZMin = zMin,
+		ZMax = zMax,
+		Height = height,
+	})
+end
+
+local function frozenRamp(name: string, xMin: number, xMax: number, zMin: number, zMax: number, axis: string, highSide: number)
+	return table.freeze({
+		Name = name,
+		XMin = xMin,
+		XMax = xMax,
+		ZMin = zMin,
+		ZMax = zMax,
+		LowHeight = 0,
+		HighHeight = HIGH_Y,
+		Axis = axis,
+		HighSide = highSide,
+	})
+end
+
+local function frozenNode(x: number, y: number, z: number, amount: number)
+	return table.freeze({
+		Position = frozenPoint(x, y, z),
+		Amount = amount,
+	})
+end
+
+-- Helper to rotate a 2D point clockwise by 90*quarterTurns degrees (Y-up, +X East, +Z South)
+local function rotateCW(x: number, z: number, quarterTurns: number): (number, number)
+	local q = quarterTurns % 4
+	if q == 1 then
+		return -z, x
+	elseif q == 2 then
+		return -x, -z
+	elseif q == 3 then
+		return z, -x
+	end
+	return x, z
+end
+
+local mineralNodes = {}
+local gasNodes = {}
+
+-- 1. Four symmetrical Main Base curved mineral crescents (7 patches each = 28) + 1 Gas each (4)
+local northMainMinerals = {
+	{-22, -118},
+	{-15, -122},
+	{-8, -125},
+	{0, -126},
+	{8, -125},
+	{15, -122},
+	{22, -118},
+}
+for quarter = 0, 3 do
+	for _, pt in northMainMinerals do
+		local rx, rz = rotateCW(pt[1], pt[2], quarter)
+		table.insert(mineralNodes, frozenNode(rx, HIGH_Y + 1, rz, 1500))
+	end
+	local gx, gz = rotateCW(-24, -106, quarter)
+	table.insert(gasNodes, frozenNode(gx, HIGH_Y + 1.5, gz, 2000))
+end
+
+-- 2. Four symmetrical Natural Expansions right outside each Main Ramp (6 patches each = 24) + 1 Gas each (4)
+local northNaturalMinerals = {
+	{42, -74},
+	{47, -70},
+	{50, -64},
+	{50, -58},
+	{46, -53},
+	{40, -50},
+}
+for quarter = 0, 3 do
+	for _, pt in northNaturalMinerals do
+		local rx, rz = rotateCW(pt[1], pt[2], quarter)
+		table.insert(mineralNodes, frozenNode(rx, 1, rz, 1500))
+	end
+	local gx, gz = rotateCW(28, -74, quarter)
+	table.insert(gasNodes, frozenNode(gx, 1.5, gz, 2000))
+end
+
+-- 3. Four symmetrical Corner Island rich expansions (6 patches each = 24) + 1 Gas each (4)
+local neIslandMinerals = {
+	{116, -130},
+	{122, -128},
+	{127, -125},
+	{130, -120},
+	{130, -114},
+	{127, -108},
+}
+for quarter = 0, 3 do
+	for _, pt in neIslandMinerals do
+		local rx, rz = rotateCW(pt[1], pt[2], quarter)
+		table.insert(mineralNodes, frozenNode(rx, HIGH_Y + 1, rz, 1800))
+	end
+	local gx, gz = rotateCW(106, -128, quarter)
+	table.insert(gasNodes, frozenNode(gx, HIGH_Y + 1.5, gz, 2500))
+end
+
+return table.freeze({
+	MapId = "LostTemple",
+	Version = "1.0.0",
+	MapName = "Lost Temple",
+	Description = "Classic 4-player symmetrical temple battlefield with 4 high-ground main plateaus, natural expansions, a 4-ramp central temple high ground, and 4 air-only corner island expansions.",
+	MapSize = table.freeze({Width = 280, Length = 280}),
+	Terrain = "Temple",
+	Height = table.freeze({Ground = 0, Base = HIGH_Y, Ridge = 10, Chasm = -6}),
+	WalkableAreas = table.freeze({
+		table.freeze({XMin = -140, XMax = 140, ZMin = -140, ZMax = 140, Height = 0}),
+	}),
+	HighGroundAreas = table.freeze({
+		-- 4 Main Base Plateaus (12:00 North, 3:00 East, 6:00 South, 9:00 West)
+		frozenRect(-36, 36, -134, -86, HIGH_Y, "MainBase", "NorthMainPlateau"),
+		frozenRect(86, 134, -36, 36, HIGH_Y, "MainBase", "EastMainPlateau"),
+		frozenRect(-36, 36, 86, 134, HIGH_Y, "MainBase", "SouthMainPlateau"),
+		frozenRect(-134, -86, -36, 36, HIGH_Y, "MainBase", "WestMainPlateau"),
+		-- Central Temple High-Ground Plateau
+		frozenRect(-30, 30, -30, 30, HIGH_Y, "CentralTemple", "CentralTemplePlateau"),
+		-- 4 Corner Island Expansions (NE, SE, SW, NW)
+		frozenRect(98, 136, -136, -98, HIGH_Y, "Island", "NEIslandPlateau"),
+		frozenRect(98, 136, 98, 136, HIGH_Y, "Island", "SEIslandPlateau"),
+		frozenRect(-136, -98, 98, 136, HIGH_Y, "Island", "SWIslandPlateau"),
+		frozenRect(-136, -98, -136, -98, HIGH_Y, "Island", "NWIslandPlateau"),
+	}),
+	Ramps = table.freeze({
+		-- 4 Main Base Choke Ramps (16 studs wide -> grid columns -6, 0, +6 open)
+		frozenRamp("NorthMainRamp", -8, 8, -88, -74, "Z", -1),
+		frozenRamp("EastMainRamp", 74, 88, -8, 8, "X", 1),
+		frozenRamp("SouthMainRamp", -8, 8, 74, 88, "Z", 1),
+		frozenRamp("WestMainRamp", -88, -74, -8, 8, "X", -1),
+		-- 4 Central Temple Ramps (N, E, S, W)
+		frozenRamp("TempleNorthRamp", -8, 8, -42, -28, "Z", 1),
+		frozenRamp("TempleEastRamp", 28, 42, -8, 8, "X", -1),
+		frozenRamp("TempleSouthRamp", -8, 8, 28, 42, "Z", -1),
+		frozenRamp("TempleWestRamp", -42, -28, -8, 8, "X", 1),
+	}),
+	-- Impassable deep abyssal chasms separating the 4 corner islands from mainland ground pathing
+	ImpassableAreas = table.freeze({
+		-- NE Chasm L-Moat
+		frozenRect(80, 96, -140, -80, -6, "Chasm", "NEChasmWest"),
+		frozenRect(96, 140, -96, -80, -6, "Chasm", "NEChasmSouth"),
+		-- SE Chasm L-Moat
+		frozenRect(80, 96, 80, 140, -6, "Chasm", "SEChasmWest"),
+		frozenRect(96, 140, 80, 96, -6, "Chasm", "SEChasmNorth"),
+		-- SW Chasm L-Moat
+		frozenRect(-96, -80, 80, 140, -6, "Chasm", "SWChasmEast"),
+		frozenRect(-140, -96, 80, 96, -6, "Chasm", "SWChasmNorth"),
+		-- NW Chasm L-Moat
+		frozenRect(-96, -80, -140, -80, -6, "Chasm", "NWChasmEast"),
+		frozenRect(-140, -96, -96, -80, -6, "Chasm", "NWChasmSouth"),
+	}),
+	-- Cliff walls enclosing each Main Base Plateau & Central Temple Plateau (ramps remain open)
+	Obstacles = table.freeze({
+		-- 12:00 North Main Base cliffs
+		frozenObstacle("NorthBaseWestCliff", -37, 4, -108, 6, HIGH_Y, 52),
+		frozenObstacle("NorthBaseEastCliff", 37, 4, -108, 6, HIGH_Y, 52),
+		frozenObstacle("NorthBaseSouthWestCliff", -21, 4, -85, 26, HIGH_Y, 6),
+		frozenObstacle("NorthBaseSouthEastCliff", 21, 4, -85, 26, HIGH_Y, 6),
+		-- 6:00 South Main Base cliffs
+		frozenObstacle("SouthBaseWestCliff", -37, 4, 108, 6, HIGH_Y, 52),
+		frozenObstacle("SouthBaseEastCliff", 37, 4, 108, 6, HIGH_Y, 52),
+		frozenObstacle("SouthBaseNorthWestCliff", -21, 4, 85, 26, HIGH_Y, 6),
+		frozenObstacle("SouthBaseNorthEastCliff", 21, 4, 85, 26, HIGH_Y, 6),
+		-- 3:00 East Main Base cliffs
+		frozenObstacle("EastBaseNorthCliff", 108, 4, -37, 52, HIGH_Y, 6),
+		frozenObstacle("EastBaseSouthCliff", 108, 4, 37, 52, HIGH_Y, 6),
+		frozenObstacle("EastBaseWestNorthCliff", 85, 4, -21, 6, HIGH_Y, 26),
+		frozenObstacle("EastBaseWestSouthCliff", 85, 4, 21, 6, HIGH_Y, 26),
+		-- 9:00 West Main Base cliffs
+		frozenObstacle("WestBaseNorthCliff", -108, 4, -37, 52, HIGH_Y, 6),
+		frozenObstacle("WestBaseSouthCliff", -108, 4, 37, 52, HIGH_Y, 6),
+		frozenObstacle("WestBaseEastNorthCliff", -85, 4, -21, 6, HIGH_Y, 26),
+		frozenObstacle("WestBaseEastSouthCliff", -85, 4, 21, 6, HIGH_Y, 26),
+		-- Central Temple 4 corner cliff bastions (4 symmetrical N/E/S/W ramps open at [-8, 8])
+		frozenObstacle("TempleNWNorthCliff", -20, 4, -29, 24, HIGH_Y, 6),
+		frozenObstacle("TempleNWWestCliff", -29, 4, -17, 6, HIGH_Y, 18),
+		frozenObstacle("TempleNENorthCliff", 20, 4, -29, 24, HIGH_Y, 6),
+		frozenObstacle("TempleNEEastCliff", 29, 4, -17, 6, HIGH_Y, 18),
+		frozenObstacle("TempleSESouthCliff", 20, 4, 29, 24, HIGH_Y, 6),
+		frozenObstacle("TempleSEEastCliff", 29, 4, 17, 6, HIGH_Y, 18),
+		frozenObstacle("TempleSWSouthCliff", -20, 4, 29, 24, HIGH_Y, 6),
+		frozenObstacle("TempleSWWestCliff", -29, 4, 17, 6, HIGH_Y, 18),
+	}),
+	MineralNodes = table.freeze(mineralNodes),
+	GasNodes = table.freeze(gasNodes),
+	StartLocations = table.freeze({
+		-- 12:00 North (Team 1, Slot 1)
+		table.freeze({Team = 1, Slot = 1, Position = frozenPoint(-4, HIGH_Y, -104)}),
+		-- 3:00 East (Team 1, Slot 2)
+		table.freeze({Team = 1, Slot = 2, Position = frozenPoint(100, HIGH_Y, 0)}),
+		-- 6:00 South (Team 2, Slot 1)
+		table.freeze({Team = 2, Slot = 1, Position = frozenPoint(-4, HIGH_Y, 104)}),
+		-- 9:00 West (Team 2, Slot 2)
+		table.freeze({Team = 2, Slot = 2, Position = frozenPoint(-110, HIGH_Y, 0)}),
+	}),
+	NeutralAreas = table.freeze({
+		table.freeze({Name = "CentralTemple", Position = frozenPoint(0, HIGH_Y, 0), Width = 52, Length = 52, Height = HIGH_Y}),
+	}),
+	MaxPlayers = 4,
+	GameModes = table.freeze({"1:1", "2:2", "FFA"}),
+	MinimapData = table.freeze({
+		Width = 128,
+		Height = 128,
+		Projection = "centered-bounds",
+		TerrainColor = "#8E7A5C",
+		BlockedColor = "#3A352E",
+		HighGroundColor = "#7B7263",
+		RampColor = "#A89B84",
+		ChasmColor = "#0D2645",
+		SpawnColorTeam1 = "#5AB0FF",
+		SpawnColorTeam2 = "#FF7A66",
+	}),
+	minPlayers = 2,
+	maxPlayers = 4,
+	modes = table.freeze({"1:1", "2:2", "FFA"}),
+	size = 280,
+	id = "LostTemple",
+	name = "Lost Temple",
+	preview = "rbxassetid://0",
+	terrain = "temple",
+})
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="19">
+          <Properties>
             <string name="Name">Plains2v2</string>
             <string name="Source"><![CDATA[return table.freeze({
 	MapId = "Plains2v2",
@@ -3671,7 +4231,7 @@ return table.freeze(MapRenderer)
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="19">
+      <Item class="ModuleScript" referent="20">
         <Properties>
           <string name="Name">MatchOutcomes</string>
           <string name="Source"><![CDATA[local MatchOutcomes = {}
@@ -3733,7 +4293,7 @@ return table.freeze(MatchOutcomes)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="20">
+      <Item class="ModuleScript" referent="21">
         <Properties>
           <string name="Name">Synchronization</string>
           <string name="Source"><![CDATA[local Synchronization = {}
@@ -3866,7 +4426,7 @@ return table.freeze(Synchronization)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="21">
+      <Item class="ModuleScript" referent="22">
         <Properties>
           <string name="Name">TerraEconomy</string>
           <string name="Source"><![CDATA[local TerraEconomy = {}
@@ -3967,7 +4527,7 @@ return table.freeze(TerraEconomy)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="22">
+      <Item class="ModuleScript" referent="23">
         <Properties>
           <string name="Name">TerraUnits</string>
           <string name="Source"><![CDATA[local TerraEconomy = require(script.Parent:WaitForChild("TerraEconomy"))
@@ -4132,7 +4692,7 @@ return table.freeze(TerraUnits)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="23">
+      <Item class="ModuleScript" referent="24">
         <Properties>
           <string name="Name">UnitPathSystem</string>
           <string name="Source"><![CDATA[local UnitPathSystem = {}
@@ -4233,7 +4793,7 @@ return table.freeze(UnitPathSystem)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="24">
+      <Item class="ModuleScript" referent="25">
         <Properties>
           <string name="Name">WaitingRoom</string>
           <string name="Source"><![CDATA[local WaitingRoom = {}
@@ -4765,15 +5325,15 @@ return table.freeze(WaitingRoom)
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="25">
+  <Item class="ServerScriptService" referent="26">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="26">
+    <Item class="Folder" referent="27">
       <Properties>
         <string name="Name">StarfallServer</string>
       </Properties>
-      <Item class="ModuleScript" referent="27">
+      <Item class="ModuleScript" referent="28">
         <Properties>
           <string name="Name">AICommander</string>
           <string name="Source"><![CDATA[-- Server-Authoritative AI Commander for Solo & Mixed Human+AI Skirmish Matches.
@@ -4811,9 +5371,10 @@ local PLACEMENT_OFFSETS = {
 
 local function findPlacementNear(ctx, mapId: string, anchorPos: Vector3, size: Vector3): Vector3?
 	for _, offset in PLACEMENT_OFFSETS do
-		local candidate = Vector3.new(anchorPos.X + offset.X, 3, anchorPos.Z + offset.Z)
+		local candidate = Vector3.new(anchorPos.X + offset.X, anchorPos.Y, anchorPos.Z + offset.Z)
 		local clamped = ctx.clampMapPosition(mapId, candidate)
-		local finalPos = Vector3.new(clamped.X, 3, clamped.Z)
+		local groundY = ctx.mapRegistry:getElevation(mapId, clamped.X, clamped.Z)
+		local finalPos = Vector3.new(clamped.X, groundY + 3, clamped.Z)
 		local ok = ctx.canPlaceBuilding(mapId, finalPos, size)
 		if ok then
 			return finalPos
@@ -5089,7 +5650,7 @@ return table.freeze(AICommander)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="28">
+      <Item class="ModuleScript" referent="29">
         <Properties>
           <string name="Name">AdminAllowlist</string>
           <string name="Source"><![CDATA[-- Server-only administrator allowlist. Numeric Roblox UserIds only.
@@ -5100,7 +5661,7 @@ return table.freeze({
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="29">
+      <Item class="Script" referent="30">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -5246,8 +5807,8 @@ local function makeRoom(id: string, name: string)
 	return {
 		id = id,
 		name = name,
-		map = "LostCanyon",
-		mode = "4:4",
+		map = "LostTemple",
+		mode = "2:2",
 		hostUserId = nil,
 		waitingRoom = nil,
 		players = {},
@@ -5734,15 +6295,17 @@ local function buildWorld(mapId: string)
 			local position = startLocation and startLocation.Position or table.freeze({X = slot.team == 1 and -70 or 70, Y = 4, Z = slot.team == 1 and -70 or 70})
 			local x = position.X
 			local z = position.Z
+			local baseGroundY = MapRegistry:getElevation(mapId, x + 7, z)
+			local workerGroundY = MapRegistry:getElevation(mapId, x - 2, z)
 			local isAiSlot = slot.type == "ai"
 			local owner = if not isAiSlot then Players:GetPlayerByUserId(slot.userId) else nil
 			local ownerId = if owner then owner.UserId else (tonumber(slot.userId) or -i)
 			local slotColor = slot.color or WaitingRoom.defaultColorForSlot(i)
 			playerResources[ownerId] = {minerals = 500, gas = 150, reservedSupply = 0}
-			createEntity(owner, isAiSlot, slot.faction, "Command Center", Vector3.new(x + 7, 3, z), true, slot.team, slotColor, ownerId)
-			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, 4, z - 4), false, slot.team, slotColor, ownerId)
-			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, 4, z), false, slot.team, slotColor, ownerId)
-			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, 4, z + 4), false, slot.team, slotColor, ownerId)
+			createEntity(owner, isAiSlot, slot.faction, "Command Center", Vector3.new(x + 7, baseGroundY + 3, z), true, slot.team, slotColor, ownerId)
+			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, workerGroundY + 4, z - 4), false, slot.team, slotColor, ownerId)
+			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, workerGroundY + 4, z), false, slot.team, slotColor, ownerId)
+			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, workerGroundY + 4, z + 4), false, slot.team, slotColor, ownerId)
 		end
 	end
 
@@ -6429,11 +6992,13 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 			return
 		end
 		if gatherTrips[worker] then cancelGather(worker, true) end
-		local position = Vector3.new(
-			math.clamp(action.position.X, -110, 110),
-			3,
-			math.clamp(action.position.Z, -110, 110)
-		)
+		local buildBounds = MapRegistry:getBounds(room.map)
+		local halfBuildX = math.max(20, (tonumber(buildBounds.Width) or 220) * 0.5 - 8)
+		local halfBuildZ = math.max(20, (tonumber(buildBounds.Length) or 220) * 0.5 - 8)
+		local bx = math.clamp(action.position.X, -halfBuildX, halfBuildX)
+		local bz = math.clamp(action.position.Z, -halfBuildZ, halfBuildZ)
+		local buildGroundY = MapRegistry:getElevation(room.map, bx, bz)
+		local position = Vector3.new(bx, buildGroundY + 3, bz)
 		local size = Vector3.new(buildingSpec.Size.X, buildingSpec.Size.Y, buildingSpec.Size.Z)
 		local canPlace, placementError = canPlaceBuilding(room.map, position, size)
 		if not canPlace then
@@ -7014,7 +7579,14 @@ RunService.Heartbeat:Connect(function(delta)
 			if job.elapsed >= job.duration then
 				job.producer:SetAttribute("ProductionActive", false)
 				job.producer:SetAttribute("ProductionProgress", 1)
-				local spawnPosition = job.producer.Position + Vector3.new(10, 3, 0)
+				local spawnX = job.producer.Position.X + 10
+				local spawnZ = job.producer.Position.Z
+				local spawnGroundY = MapRegistry:getElevation(room.map, spawnX, spawnZ)
+				local spawnedSpec = job.unitId and TerraUnits.get(job.unitId) or nil
+				local spawnY = if spawnedSpec and spawnedSpec.UnitType == "Aircraft"
+					then math.max(6, spawnGroundY + 6)
+					else spawnGroundY + 4
+				local spawnPosition = Vector3.new(spawnX, spawnY, spawnZ)
 				createEntity(job.player, job.ai == true, job.faction, job.unitName or "Worker", spawnPosition, false, job.team, job.colorKey, jobOwnerId)
 				local resources = jobOwnerId and playerResources[jobOwnerId] or nil
 				if resources then
@@ -7118,9 +7690,10 @@ RunService.Heartbeat:Connect(function(delta)
 						data.pathIndex = 1
 						data.repathCooldown = 0.6
 					else
+						local nextGroundY = MapRegistry:getElevation(room.map, nextPosition.X, nextPosition.Z)
 						local targetPos = if movementType == "Aircraft"
-							then Vector3.new(nextPosition.X, 6, nextPosition.Z)
-							else Vector3.new(nextPosition.X, part.Position.Y, nextPosition.Z)
+							then Vector3.new(nextPosition.X, math.max(6, nextGroundY + 6), nextPosition.Z)
+							else Vector3.new(nextPosition.X, nextGroundY + 4, nextPosition.Z)
 						moveEntityPart(part, targetPos, flatOffset)
 					end
 				end
@@ -7153,9 +7726,10 @@ RunService.Heartbeat:Connect(function(delta)
 						local candidate = partA.Position + push
 						if dataA.movementType == "Aircraft"
 							or not UnitPathSystem.isBlockedDestination(MapRegistry, room.map, candidate, "Ground") then
+							local sepGroundY = MapRegistry:getElevation(room.map, candidate.X, candidate.Z)
 							local sepPos = if dataA.movementType == "Aircraft"
-								then Vector3.new(candidate.X, 6, candidate.Z)
-								else Vector3.new(candidate.X, partA.Position.Y, candidate.Z)
+								then Vector3.new(candidate.X, math.max(6, sepGroundY + 6), candidate.Z)
+								else Vector3.new(candidate.X, sepGroundY + 4, candidate.Z)
 							moveEntityPart(partA, sepPos)
 						end
 					end
@@ -7359,7 +7933,7 @@ Players.PlayerAdded:Connect(function(player)
 			return TeleportService:GetLocalPlayerTeleportData()
 		end)
 		if ok and typeof(result) == "table" then teleportData = result end
-		local mapId = typeof(teleportData) == "table" and teleportData.map or "LostCanyon"
+		local mapId = typeof(teleportData) == "table" and teleportData.map or "LostTemple"
 		if typeof(teleportData) == "table" and typeof(teleportData.mapSnapshot) == "table" then
 			local installed, installError = MapRegistry:installSnapshot(teleportData.mapSnapshot)
 			if not installed then
@@ -7513,7 +8087,7 @@ task.defer(publishRoom)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="30">
+      <Item class="ModuleScript" referent="31">
         <Properties>
           <string name="Name">MapAdminService</string>
           <string name="Source"><![CDATA[local HttpService = game:GetService("HttpService")
@@ -7961,7 +8535,7 @@ return table.freeze(MapAdminService)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="31">
+      <Item class="ModuleScript" referent="32">
         <Properties>
           <string name="Name">PasswordCrypto</string>
           <string name="Source"><![CDATA[-- Server-only pure-Luau cryptographic password hashing (RFC/FIPS SHA-256, HMAC-SHA256, PBKDF2-HMAC-SHA256)
@@ -8205,7 +8779,7 @@ return table.freeze(PasswordCrypto)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="32">
+      <Item class="ModuleScript" referent="33">
         <Properties>
           <string name="Name">RoomManager</string>
           <string name="Source"><![CDATA[local HttpService = game:GetService("HttpService")
@@ -8603,7 +9177,7 @@ function RoomManager:create(player, args, options)
 	local maxPlayers = tonumber(args.maxPlayers) or 8
 	maxPlayers = math.floor(math.clamp(maxPlayers, 2, 8))
 	local map = tostring(args.map or "")
-	if map == "" then map = "LostCanyon" end
+	if map == "" then map = "LostTemple" end
 	local mapModule, mapError = MapRegistry:getPublished(map)
 	if not mapModule then return {ok = false, error = Localization.localizeServerReason(mapError)} end
 	local mapSnapshot, snapshotError = publishedMapSnapshot(map)
@@ -9107,10 +9681,22 @@ function RoomManager:updateHostSettings(player, roomId, args)
 				old.map = args.map
 				old.mapVersion = tonumber(snapshot.MapVersion) or 1
 				old.mapSnapshot = snapshot
-				old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, old.map, "4:4")
+				old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, old.map, "2:2")
 				old.waitingRoom.map = args.map
-				if args.map == "Plains2v2" then
-					old.waitingRoom.mode = "2:2"
+				local targetMap = MapRegistry:getPublished(args.map)
+				if targetMap then
+					local supported = false
+					for _, supportedMode in targetMap.GameModes do
+						if supportedMode == old.waitingRoom.mode then
+							supported = true
+							break
+						end
+					end
+					if not supported then
+						local fallbackMode = if table.find(targetMap.GameModes, "2:2") then "2:2" else (targetMap.GameModes[1] or "1:1")
+						WaitingRoom.applyModeLayout(old.waitingRoom, fallbackMode, targetMap.MaxPlayers)
+					end
+					old.maxPlayers = math.min(tonumber(old.maxPlayers) or targetMap.MaxPlayers, targetMap.MaxPlayers)
 				end
 				updated = true
 			end
@@ -9350,11 +9936,20 @@ function RoomManager:setHostMap(player, roomId, mapId)
 	record, err = self:_updateRoom(roomId, function(old)
 		if typeof(old) ~= "table" or old.status == "starting" then return old end
 		if old.hostUserId ~= player.UserId then return old end
-		old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, mapId, "4:4")
+		old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, mapId, "2:2")
 		old.waitingRoom.map = mapId
-		if mapId == "Plains2v2" then
-			WaitingRoom.applyModeLayout(old.waitingRoom, "2:2", mapModule.MaxPlayers)
+		local modeSupported = false
+		for _, supportedMode in mapModule.GameModes do
+			if supportedMode == old.waitingRoom.mode then
+				modeSupported = true
+				break
+			end
 		end
+		if not modeSupported then
+			local fallbackMode = if table.find(mapModule.GameModes, "2:2") then "2:2" else (mapModule.GameModes[1] or "1:1")
+			WaitingRoom.applyModeLayout(old.waitingRoom, fallbackMode, mapModule.MaxPlayers)
+		end
+		old.maxPlayers = math.min(WaitingRoom.modeMaxSlots(old.waitingRoom.mode), mapModule.MaxPlayers)
 		old.map = mapId
 		old.mapVersion = tonumber(mapSnapshot.MapVersion) or 1
 		old.mapSnapshot = mapSnapshot
@@ -9486,7 +10081,7 @@ return RoomManager
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="33">
+      <Item class="ModuleScript" referent="34">
         <Properties>
           <string name="Name">ServerRole</string>
           <string name="Source"><![CDATA[local ServerRole = {}
@@ -9525,19 +10120,19 @@ return ServerRole
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="34">
+  <Item class="StarterPlayer" referent="35">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="35">
+    <Item class="StarterPlayerScripts" referent="36">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="36">
+      <Item class="Folder" referent="37">
         <Properties>
           <string name="Name">StarfallClient</string>
         </Properties>
-        <Item class="LocalScript" referent="37">
+        <Item class="LocalScript" referent="38">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[local Players = game:GetService("Players")
@@ -9657,16 +10252,16 @@ local S: {[string]: any} = {
 	selectedHostUserId = nil,
 	lastRoomErrorState = false,
 	createVisibility = "public",
-	createMap = "LostCanyon",
+	createMap = "LostTemple",
 	createMode = "Standard",
-	createMax = 8,
-	createWaitingMode = "4:4",
+	createMax = 4,
+	createWaitingMode = "2:2",
 	createSpeedIndex = 3,
 	chatUnavailable = false,
 	lastWaitingState = nil,
 	cameraPosition = Vector2.new(0, 0),
 	cameraZoom = 1,
-	mapSize = 220,
+	mapSize = 280,
 	activeMapMetadata = nil,
 	matchClockStart = 0,
 	selectedEntities = {},
@@ -9724,30 +10319,38 @@ local function localizedActionLabel(actionName: string?): string
 end
 
 local function resolveMapModule(mapId: any)
-	local id = tostring(mapId or "LostCanyon")
+	local id = tostring(mapId or "LostTemple")
 	local mod = MapRegistry:get(id)
 	if mod then
 		return mod
 	end
-	return MapRegistry:get("LostCanyon")
+	return MapRegistry:get("LostTemple") or MapRegistry:get("LostCanyon")
 end
 
-S.activeMapMetadata = resolveMapModule("LostCanyon")
+S.activeMapMetadata = resolveMapModule("LostTemple")
 
 local function getPublishedMapIds(): {string}
 	local ids: {string} = {}
+	local hasLostTemple = false
 	local ok, published = pcall(function()
 		return MapRegistry:listPublished()
 	end)
 	if ok and typeof(published) == "table" and #published > 0 then
 		for _, entry in published do
 			if typeof(entry) == "table" and type(entry.MapId) == "string" then
-				table.insert(ids, entry.MapId)
+				if entry.MapId == "LostTemple" then
+					hasLostTemple = true
+				else
+					table.insert(ids, entry.MapId)
+				end
 			end
 		end
 	end
+	if hasLostTemple then
+		table.insert(ids, 1, "LostTemple")
+	end
 	if #ids == 0 then
-		return {"LostCanyon", "FastInfinite", "Plains2v2"}
+		return {"LostTemple", "LostCanyon", "FastInfinite", "Plains2v2"}
 	end
 	return ids
 end
@@ -10804,7 +11407,7 @@ do
 	previewConstraint.MinSize = Vector2.new(100, 72)
 	previewConstraint.MaxSize = Vector2.new(420, 148)
 	previewConstraint.Parent = preview
-	UITheme.renderMapPreview(preview, resolveMapModule("LostCanyon"))
+	UITheme.renderMapPreview(preview, resolveMapModule("LostTemple"))
 
 	local roomDetails = Instance.new("ScrollingFrame")
 	roomDetails.Name = "RoomDetails"
@@ -11083,11 +11686,28 @@ do
 			end
 		end
 		S.createMap = nextId
-		if S.createMap == "Plains2v2" then
-			S.createMax = 4
-			S.createWaitingMode = "2:2"
+		local selectedMapMod = resolveMapModule(S.createMap)
+		if selectedMapMod then
+			local mapMax = tonumber(selectedMapMod.MaxPlayers) or 8
+			local supportedModes = typeof(selectedMapMod.GameModes) == "table" and selectedMapMod.GameModes or {"1:1", "2:2", "3:3", "4:4", "FFA"}
+			local currentSupported = false
+			for _, m in supportedModes do
+				if m == S.createWaitingMode then
+					currentSupported = true
+					break
+				end
+			end
+			if not currentSupported then
+				S.createWaitingMode = if table.find(supportedModes, "2:2") then "2:2" else (supportedModes[1] or "1:1")
+			end
+			local modeCap = if S.createWaitingMode == "1:1" then 2
+				elseif S.createWaitingMode == "2:2" then 4
+				elseif S.createWaitingMode == "3:3" then 6
+				elseif S.createWaitingMode == "4:4" then 8
+				else mapMax
+			S.createMax = math.min(modeCap, mapMax)
 			if UI.maxButton then
-				UI.maxButton.Text = t("create.teamOption", {mode = Localization.modeName("2:2"), count = 4}) .. "   ▼"
+				UI.maxButton.Text = t("create.teamOption", {mode = Localization.modeName(S.createWaitingMode), count = S.createMax}) .. "   ▼"
 			end
 		end
 		mapButton.Text = mapDisplayName(S.createMap) .. "   ▼"
@@ -11106,10 +11726,27 @@ do
 	local _, createFieldTeamLbl, teamSlot = makeFormRow("RowTeamCap", "create.fieldTeamCap", 34)
 	local maxButton: TextButton
 	maxButton = button(teamSlot, "MaxPlayers", t("create.teamOption", {mode = Localization.modeName(S.createWaitingMode), count = S.createMax}) .. "   ▼", UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), function()
-		local nextPreset = TEAM_PRESETS[1]
-		for index, preset in TEAM_PRESETS do
+		local selectedMapMod = resolveMapModule(S.createMap)
+		local mapMax = selectedMapMod and tonumber(selectedMapMod.MaxPlayers) or 8
+		local supportedModes = selectedMapMod and typeof(selectedMapMod.GameModes) == "table" and selectedMapMod.GameModes or nil
+		local allowedPresets = {}
+		for _, preset in TEAM_PRESETS do
+			local allowed = true
+			if supportedModes then
+				allowed = table.find(supportedModes, preset.mode) ~= nil
+			end
+			if allowed then
+				local cap = if preset.mode == "FFA" then mapMax else math.min(preset.max, mapMax)
+				table.insert(allowedPresets, {mode = preset.mode, max = cap})
+			end
+		end
+		if #allowedPresets == 0 then
+			allowedPresets = TEAM_PRESETS
+		end
+		local nextPreset = allowedPresets[1]
+		for index, preset in allowedPresets do
 			if preset.mode == S.createWaitingMode then
-				nextPreset = TEAM_PRESETS[index + 1] or TEAM_PRESETS[1]
+				nextPreset = allowedPresets[index + 1] or allowedPresets[1]
 				break
 			end
 		end
@@ -11209,12 +11846,10 @@ do
 		local mapMod = resolveMapModule(S.createMap)
 		UITheme.renderMapPreview(createPreviewBox, mapMod)
 		createMapTitleLabel.Text = mapDisplayName(S.createMap)
-		local desc = (mapMod and type(mapMod.Description) == "string" and mapMod.Description ~= "")
-			and mapMod.Description or t("create.mapDescDefault")
-		createMapDescLabel.Text = desc
-		local sz = mapMod and mapMod.MapSize or {Width = 220, Length = 220}
-		local maxP = mapMod and tonumber(mapMod.MaxPlayers) or 8
-		createMapSpecsLabel.Text = t("create.mapSize", {w = sz.Width or 220, l = sz.Length or 220})
+		createMapDescLabel.Text = Localization.mapDescription(S.createMap, mapMod and mapMod.Description)
+		local sz = mapMod and mapMod.MapSize or {Width = 280, Length = 280}
+		local maxP = mapMod and tonumber(mapMod.MaxPlayers) or 4
+		createMapSpecsLabel.Text = t("create.mapSize", {w = sz.Width or 280, l = sz.Length or 280})
 			.. "\n" .. t("create.recommendedPlayers", {max = maxP})
 	end
 	Fn.updateCreateMapBriefing()
@@ -11998,12 +12633,12 @@ do
 	Fn.showDefaultBriefing = function()
 		clearListItems(UI.roomDetails)
 		UI.inlinePwdPanel.Visible = false
-		local featured = resolveMapModule("LostCanyon")
-		local mapSz = featured and featured.MapSize or {Width = 220, Length = 220}
+		local featured = resolveMapModule("LostTemple")
+		local mapSz = featured and featured.MapSize or {Width = 280, Length = 280}
 		UITheme.renderMapPreview(UI.preview, featured)
-		addBriefingLine(t("custom.briefMapName"), mapDisplayName(featured and featured.MapId or "LostCanyon"), Colors.IceBlue)
-		addBriefingLine(t("custom.briefPlayers"), t("lobby.maxPlayersVal", {count = featured and featured.MaxPlayers or 8}))
-		addBriefingLine(t("custom.briefSize"), string.format("%dx%d", mapSz.Width or 220, mapSz.Length or 220))
+		addBriefingLine(t("custom.briefMapName"), mapDisplayName(featured and featured.MapId or "LostTemple"), Colors.IceBlue)
+		addBriefingLine(t("custom.briefPlayers"), t("lobby.maxPlayersVal", {count = featured and featured.MaxPlayers or 4}))
+		addBriefingLine(t("custom.briefSize"), string.format("%dx%d", mapSz.Width or 280, mapSz.Length or 280))
 		addBriefingLine(t("custom.briefSpeed"), t("create.speedFastest"), Colors.EmeraldBright)
 		addBriefingLine(t("lobby.statusLabel"), t("lobby.selectOrCreate"), Colors.Amber)
 	end
@@ -12042,7 +12677,7 @@ do
 				RoomAction:FireServer({
 					type = "UpdateSettings",
 					id = S.selectedRoomId,
-					map = entry.map == "LostCanyon" and "FastInfinite" or "LostCanyon",
+					map = entry.map == "LostTemple" and "LostCanyon" or "LostTemple",
 					mode = entry.mode == "Standard" and "Skirmish" or "Standard",
 				})
 			end, "crimson")
@@ -12210,7 +12845,7 @@ do
 		anchorPoint = Vector2.new(1, 0.5),
 		position = UDim2.new(1, -46, 0.5, 0),
 		size = UDim2.new(0.42, 0, 0, 22),
-		text = t("waiting.modeMapBadge", {mode = "4:4", map = mapDisplayName("LostCanyon")}),
+		text = t("waiting.modeMapBadge", {mode = "2:2", map = mapDisplayName("LostTemple")}),
 		color = Colors.Amber,
 		textSize = 11,
 	})
@@ -12547,7 +13182,7 @@ do
 	squareConstraint.AspectRatio = 1
 	squareConstraint.DominantAxis = Enum.DominantAxis.Height
 	squareConstraint.Parent = waitingMapPreview
-	UITheme.renderMapPreview(waitingMapPreview, resolveMapModule("LostCanyon"), {showFooter = false})
+	UITheme.renderMapPreview(waitingMapPreview, resolveMapModule("LostTemple"), {showFooter = false})
 
 	local briefingScroll = Instance.new("ScrollingFrame")
 	briefingScroll.Name = "WaitingBriefingScroll"
@@ -12622,7 +13257,7 @@ do
 	hostControlsRow.Active = false
 	hostControlsRow.Parent = briefingScroll
 
-	local hostMap = button(hostControlsRow, "HostMap", t("waiting.hostMap", {map = mapDisplayName("LostCanyon")}), UDim2.fromOffset(0, 0), UDim2.new(0.54, -3, 1, 0), function()
+	local hostMap = button(hostControlsRow, "HostMap", t("waiting.hostMap", {map = mapDisplayName("LostTemple")}), UDim2.fromOffset(0, 0), UDim2.new(0.54, -3, 1, 0), function()
 		local waitingRoomId = waiting:GetAttribute("RoomId")
 		if waitingRoomId then
 			local mapCycle = getPublishedMapIds()
@@ -12636,12 +13271,14 @@ do
 	hostMap.TextSize = 11
 	hostMap.Visible = false
 
-	local hostMode = button(hostControlsRow, "HostMode", t("waiting.hostMode", {mode = "4:4"}), UDim2.new(0.54, 3, 0, 0), UDim2.new(0.46, -3, 1, 0), function()
+	local hostMode = button(hostControlsRow, "HostMode", t("waiting.hostMode", {mode = "2:2"}), UDim2.new(0.54, 3, 0, 0), UDim2.new(0.46, -3, 1, 0), function()
 		local waitingRoomId = waiting:GetAttribute("RoomId")
 		if waitingRoomId then
-			local modes = if waiting:GetAttribute("Map") == "Plains2v2" then {"2:2"} else {"1:1", "2:2", "3:3", "4:4", "FFA"}
-			local current = waiting:GetAttribute("Mode") or "4:4"
-			local nextMode = "1:1"
+			local mapMod = resolveMapModule(waiting:GetAttribute("Map"))
+			local modes = (mapMod and typeof(mapMod.GameModes) == "table" and #mapMod.GameModes > 0)
+				and mapMod.GameModes or {"1:1", "2:2", "FFA"}
+			local current = waiting:GetAttribute("Mode") or modes[1]
+			local nextMode = modes[1]
 			for index, mode in modes do
 				if mode == current then nextMode = modes[index + 1] or modes[1]; break end
 			end
@@ -13018,7 +13655,7 @@ end
 -- PC Top Bars, Selection Marquee & Bottom 3-Part Console
 do
 	local matchInfoPill = UITheme.createArmorFrame(matchUi, {name = "MatchInfoPill", position = UDim2.fromOffset(12, 48), size = UDim2.fromOffset(264, 40), hazardStripes = false, rivets = false, useFrameArt = false, zIndex = 42})
-	UI.matchMapLabel = UITheme.createLabel(matchInfoPill, {name = "MatchMapName", position = UDim2.fromOffset(12, 3), size = UDim2.new(1, -110, 0, 18), text = mapDisplayName("LostCanyon"), font = Fonts.Heading, textSize = 13, textColor = Colors.IceBlue})
+	UI.matchMapLabel = UITheme.createLabel(matchInfoPill, {name = "MatchMapName", position = UDim2.fromOffset(12, 3), size = UDim2.new(1, -110, 0, 18), text = mapDisplayName("LostTemple"), font = Fonts.Heading, textSize = 13, textColor = Colors.IceBlue})
 	UI.matchModePill = UITheme.createLabel(matchInfoPill, {name = "MatchModeTag", position = UDim2.fromOffset(12, 21), size = UDim2.new(1, -110, 0, 15), text = t("hud.modePill", {mode = "4:4"}), font = Fonts.SemiBold, textSize = 10, textColor = Colors.TextMuted})
 	local matchTimerLabel = UITheme.createBadge(matchInfoPill, {name = "MatchTimer", anchorPoint = Vector2.new(1, 0.5), position = UDim2.new(1, -10, 0.5, 0), size = UDim2.fromOffset(66, 26), text = "00:00", color = Colors.EmeraldBright, textSize = 13})
 	matchTimerLabel.Font = Fonts.Mono
@@ -14304,7 +14941,9 @@ do
 		local color = if kind == "attack" then Colors.Crimson elseif kind == "gather" then Colors.Cyan else Colors.EmeraldBright
 		slot.ring.Color = color
 		slot.core.Color = color
-		slot.pos = Vector3.new(pos.X, 0.3, pos.Z)
+		local mapId = S.activeMapMetadata and S.activeMapMetadata.MapId or "LostTemple"
+		local beaconY = MapRegistry:getElevation(mapId, pos.X, pos.Z) + 0.3
+		slot.pos = Vector3.new(pos.X, beaconY, pos.Z)
 		slot.kind = kind
 		slot.elapsed = 0
 		slot.duration = kind == "attack" and 0.48 or 0.38
@@ -14420,7 +15059,7 @@ do
 					slot.ring.Transparency = 0.22 + alpha * 0.78
 					local coreScale = math.max(0.35, 1.4 * (1 - alpha))
 					slot.core.Size = Vector3.new(coreScale, 0.18, coreScale)
-					slot.core.CFrame = CFrame.new(slot.pos.X, 0.42 + (1 - alpha) * 1.1, slot.pos.Z) * CFrame.Angles(0, math.rad(45 + alpha * 90), 0)
+					slot.core.CFrame = CFrame.new(slot.pos.X, slot.pos.Y + 0.12 + (1 - alpha) * 1.1, slot.pos.Z) * CFrame.Angles(0, math.rad(45 + alpha * 90), 0)
 					slot.core.Transparency = 0.15 + alpha * 0.85
 				end
 			end
@@ -14475,15 +15114,17 @@ do
 	local function updateSelectionRings()
 		local visibleCount = 0
 		if matchUi.Visible then
+			local activeMapId = S.activeMapMetadata and S.activeMapMetadata.MapId or "LostTemple"
 			-- Friendly selected units/buildings: classic bright StarCraft green rings
 			for _, entity in S.selectedEntities do
 				if entity and entity.Parent then
 					visibleCount += 1
 					local ring = getSelectionRing(visibleCount)
 					local radius = entity:GetAttribute("Building") == true and 13.5 or 4.8
+					local groundY = MapRegistry:getElevation(activeMapId, entity.Position.X, entity.Position.Z)
 					ring.Color = Colors.EmeraldBright
 					ring.Size = Vector3.new(0.18, radius, radius)
-					ring.CFrame = CFrame.new(entity.Position.X, 0.25, entity.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
+					ring.CFrame = CFrame.new(entity.Position.X, groundY + 0.25, entity.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
 					ring.Transparency = 0.28
 				end
 			end
@@ -14492,9 +15133,10 @@ do
 				visibleCount += 1
 				local ring = getSelectionRing(visibleCount)
 				local radius = S.targetHighlightEntity:GetAttribute("Building") == true and 13.8 or 5.2
+				local targetGroundY = MapRegistry:getElevation(activeMapId, S.targetHighlightEntity.Position.X, S.targetHighlightEntity.Position.Z)
 				ring.Color = S.targetHighlightColor or Colors.Crimson
 				ring.Size = Vector3.new(0.20, radius, radius)
-				ring.CFrame = CFrame.new(S.targetHighlightEntity.Position.X, 0.28, S.targetHighlightEntity.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
+				ring.CFrame = CFrame.new(S.targetHighlightEntity.Position.X, targetGroundY + 0.28, S.targetHighlightEntity.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
 				ring.Transparency = 0.22
 			end
 		end
@@ -15029,7 +15671,7 @@ do
 			S.activeMapMetadata = if typeof(mapData) == "table" then mapData else resolveMapModule(update.map)
 			S.mapSize = typeof(S.activeMapMetadata) == "table" and typeof(S.activeMapMetadata.MapSize) == "table" and tonumber(S.activeMapMetadata.MapSize.Width) or 220
 
-			UI.matchMapLabel.Text = mapDisplayName(S.activeMapMetadata and S.activeMapMetadata.MapId or update.map or "LostCanyon")
+			UI.matchMapLabel.Text = mapDisplayName(S.activeMapMetadata and S.activeMapMetadata.MapId or update.map or "LostTemple")
 			UI.matchModePill.Text = t("hud.modePill", {mode = Localization.modeName(update.mode or "4:4")})
 			UITheme.renderMapPreview(UI.minimapTerrainLayer, S.activeMapMetadata, {showFooter = false, showSpawns = false})
 
@@ -15435,7 +16077,7 @@ applyResponsiveLayout()
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="39">
           <Properties>
             <string name="Name">UITheme</string>
             <string name="Source"><![CDATA[-- Terran Federation Battle.net Industrial Armor & Crimson Console UI Theme
@@ -17283,9 +17925,79 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 			math.clamp((z + length * 0.5) / length, 0, 1)
 	end
 
+	if typeof(mapModule.ImpassableAreas) == "table" then
+		for _, area in mapModule.ImpassableAreas do
+			if typeof(area) == "table" then
+				local xMin = tonumber(area.XMin) or 0
+				local xMax = tonumber(area.XMax) or 0
+				local zMin = tonumber(area.ZMin) or 0
+				local zMax = tonumber(area.ZMax) or 0
+				local u, v = toUV((xMin + xMax) * 0.5, (zMin + zMax) * 0.5)
+				local wScale = math.clamp(math.abs(xMax - xMin) / width, 0.03, 1)
+				local lScale = math.clamp(math.abs(zMax - zMin) / length, 0.03, 1)
+				local isChasm = area.Kind == "Chasm"
+				local block = Instance.new("Frame")
+				block.Name = if isChasm then "AbyssalChasm" else "Impassable"
+				block.AnchorPoint = Vector2.new(0.5, 0.5)
+				block.Position = UDim2.fromScale(u, v)
+				block.Size = UDim2.fromScale(wScale, lScale)
+				block.BackgroundColor3 = if isChasm then Color3.fromHex("#0D2645") else Color3.fromHex("#2F2B26")
+				block.BorderSizePixel = 0
+				block.Active = false
+				block.ZIndex = if isChasm then 2 else 3
+				block.Parent = viewport
+			end
+		end
+	end
+
+	-- High-ground plateaus (Main Bases, Central Temple, Corner Islands)
+	if typeof(mapModule.HighGroundAreas) == "table" then
+		for _, area in mapModule.HighGroundAreas do
+			if typeof(area) == "table" then
+				local xMin = tonumber(area.XMin) or 0
+				local xMax = tonumber(area.XMax) or 0
+				local zMin = tonumber(area.ZMin) or 0
+				local zMax = tonumber(area.ZMax) or 0
+				local u, v = toUV((xMin + xMax) * 0.5, (zMin + zMax) * 0.5)
+				local wScale = math.clamp(math.abs(xMax - xMin) / width, 0.04, 1)
+				local lScale = math.clamp(math.abs(zMax - zMin) / length, 0.04, 1)
+				local plate = Instance.new("Frame")
+				plate.Name = if area.Kind == "Island" then "IslandPlateau" elseif area.Kind == "CentralTemple" then "CentralTemplePlateau" else "HighGroundPlateau"
+				plate.AnchorPoint = Vector2.new(0.5, 0.5)
+				plate.Position = UDim2.fromScale(u, v)
+				plate.Size = UDim2.fromScale(wScale, lScale)
+				plate.BackgroundColor3 = if area.Kind == "CentralTemple"
+					then Color3.fromHex("#847966")
+					elseif area.Kind == "Island" then Color3.fromHex("#736B5D")
+					else Color3.fromHex("#7A7060")
+				plate.BorderSizePixel = 0
+				plate.Active = false
+				plate.ZIndex = 2
+				plate.Parent = viewport
+				addStroke(plate, Color3.fromHex("#B8AA92"), 1, 0.55)
+
+				if area.Kind == "CentralTemple" then
+					local ring = Instance.new("Frame")
+					ring.Name = "TempleCenterGlyph"
+					ring.AnchorPoint = Vector2.new(0.5, 0.5)
+					ring.Position = UDim2.fromScale(0.5, 0.5)
+					ring.Size = UDim2.fromScale(0.32, 0.32)
+					ring.BackgroundColor3 = UITheme.Colors.Cyan
+					ring.BackgroundTransparency = 0.62
+					ring.BorderSizePixel = 0
+					ring.Active = false
+					ring.ZIndex = 3
+					ring.Parent = plate
+					addCorner(ring, 99)
+					addStroke(ring, UITheme.Colors.Cyan, 1, 0.25)
+				end
+			end
+		end
+	end
+
 	if typeof(mapModule.NeutralAreas) == "table" then
 		for _, area in mapModule.NeutralAreas do
-			if typeof(area) == "table" and typeof(area.Position) == "table" then
+			if typeof(area) == "table" and typeof(area.Position) == "table" and area.Name ~= "CentralTemple" then
 				local u, v = toUV(tonumber(area.Position.X) or 0, tonumber(area.Position.Z) or 0)
 				local wScale = math.clamp((tonumber(area.Width) or 30) / width, 0.04, 1)
 				local lScale = math.clamp((tonumber(area.Length) or 30) / length, 0.04, 1)
@@ -17304,42 +18016,18 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		end
 	end
 
-	if typeof(mapModule.ImpassableAreas) == "table" then
-		for _, area in mapModule.ImpassableAreas do
-			if typeof(area) == "table" then
-				local xMin = tonumber(area.XMin) or 0
-				local xMax = tonumber(area.XMax) or 0
-				local zMin = tonumber(area.ZMin) or 0
-				local zMax = tonumber(area.ZMax) or 0
-				local u, v = toUV((xMin + xMax) * 0.5, (zMin + zMax) * 0.5)
-				local wScale = math.clamp(math.abs(xMax - xMin) / width, 0.03, 1)
-				local lScale = math.clamp(math.abs(zMax - zMin) / length, 0.03, 1)
-				local block = Instance.new("Frame")
-				block.Name = "Impassable"
-				block.AnchorPoint = Vector2.new(0.5, 0.5)
-				block.Position = UDim2.fromScale(u, v)
-				block.Size = UDim2.fromScale(wScale, lScale)
-				block.BackgroundColor3 = Color3.fromHex("#2F2B26")
-				block.BorderSizePixel = 0
-				block.Active = false
-				block.ZIndex = 3
-				block.Parent = viewport
-			end
-		end
-	end
-
 	if typeof(mapModule.Obstacles) == "table" then
 		for _, obs in mapModule.Obstacles do
 			if typeof(obs) == "table" and typeof(obs.Position) == "table" and typeof(obs.Size) == "table" then
 				local u, v = toUV(tonumber(obs.Position.X) or 0, tonumber(obs.Position.Z) or 0)
-				local wScale = math.clamp((tonumber(obs.Size.X) or 10) / width, 0.03, 1)
-				local lScale = math.clamp((tonumber(obs.Size.Z) or 10) / length, 0.03, 1)
+				local wScale = math.clamp((tonumber(obs.Size.X) or 10) / width, 0.02, 1)
+				local lScale = math.clamp((tonumber(obs.Size.Z) or 10) / length, 0.02, 1)
 				local ridge = Instance.new("Frame")
 				ridge.Name = "ObstacleRidge"
 				ridge.AnchorPoint = Vector2.new(0.5, 0.5)
 				ridge.Position = UDim2.fromScale(u, v)
 				ridge.Size = UDim2.fromScale(wScale, lScale)
-				ridge.BackgroundColor3 = Color3.fromHex("#4A443C")
+				ridge.BackgroundColor3 = Color3.fromHex("#3A342D")
 				ridge.BorderSizePixel = 0
 				ridge.Active = false
 				ridge.ZIndex = 3
@@ -17348,8 +18036,34 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		end
 	end
 
-	-- Glowing cyan mineral clusters (non-rotated lightweight dots)
+	-- Sloped ramps (bright choke ramp bridges drawn cleanly across cliff edges)
+	if typeof(mapModule.Ramps) == "table" then
+		for _, ramp in mapModule.Ramps do
+			if typeof(ramp) == "table" then
+				local xMin = tonumber(ramp.XMin) or 0
+				local xMax = tonumber(ramp.XMax) or 0
+				local zMin = tonumber(ramp.ZMin) or 0
+				local zMax = tonumber(ramp.ZMax) or 0
+				local u, v = toUV((xMin + xMax) * 0.5, (zMin + zMax) * 0.5)
+				local wScale = math.clamp(math.abs(xMax - xMin) / width, 0.03, 1)
+				local lScale = math.clamp(math.abs(zMax - zMin) / length, 0.03, 1)
+				local rampFrame = Instance.new("Frame")
+				rampFrame.Name = "TerrainRamp"
+				rampFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+				rampFrame.Position = UDim2.fromScale(u, v)
+				rampFrame.Size = UDim2.fromScale(wScale, lScale)
+				rampFrame.BackgroundColor3 = Color3.fromHex("#B6A88F")
+				rampFrame.BorderSizePixel = 0
+				rampFrame.Active = false
+				rampFrame.ZIndex = 3
+				rampFrame.Parent = viewport
+			end
+		end
+	end
+
+	-- Glowing cyan mineral clusters (compact dots for dense StarCraft mineral crescents)
 	if typeof(mapModule.MineralNodes) == "table" then
+		local dotDim = if #mapModule.MineralNodes > 20 then 4 else 6
 		for _, node in mapModule.MineralNodes do
 			if typeof(node) == "table" and typeof(node.Position) == "table" then
 				local u, v = toUV(tonumber(node.Position.X) or 0, tonumber(node.Position.Z) or 0)
@@ -17357,7 +18071,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				dot.Name = "MineralDot"
 				dot.AnchorPoint = Vector2.new(0.5, 0.5)
 				dot.Position = UDim2.fromScale(u, v)
-				dot.Size = UDim2.fromOffset(6, 6)
+				dot.Size = UDim2.fromOffset(dotDim, dotDim)
 				dot.BackgroundColor3 = UITheme.Colors.Cyan
 				dot.BorderSizePixel = 0
 				dot.Active = false
@@ -17369,6 +18083,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 
 	-- Gas vents (glowing emerald markers)
 	if typeof(mapModule.GasNodes) == "table" then
+		local gasDim = if #mapModule.GasNodes > 6 then 5 else 6
 		for _, node in mapModule.GasNodes do
 			if typeof(node) == "table" and typeof(node.Position) == "table" then
 				local u, v = toUV(tonumber(node.Position.X) or 0, tonumber(node.Position.Z) or 0)
@@ -17376,7 +18091,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				dot.Name = "GasDot"
 				dot.AnchorPoint = Vector2.new(0.5, 0.5)
 				dot.Position = UDim2.fromScale(u, v)
-				dot.Size = UDim2.fromOffset(6, 6)
+				dot.Size = UDim2.fromOffset(gasDim, gasDim)
 				dot.BackgroundColor3 = UITheme.Colors.EmeraldBright
 				dot.BorderSizePixel = 0
 				dot.Active = false
@@ -17777,7 +18492,7 @@ return table.freeze(UITheme)
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="39">
+  <Item class="Workspace" referent="40">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>

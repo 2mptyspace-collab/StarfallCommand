@@ -33,9 +33,10 @@ local PLACEMENT_OFFSETS = {
 
 local function findPlacementNear(ctx, mapId: string, anchorPos: Vector3, size: Vector3): Vector3?
 	for _, offset in PLACEMENT_OFFSETS do
-		local candidate = Vector3.new(anchorPos.X + offset.X, 3, anchorPos.Z + offset.Z)
+		local candidate = Vector3.new(anchorPos.X + offset.X, anchorPos.Y, anchorPos.Z + offset.Z)
 		local clamped = ctx.clampMapPosition(mapId, candidate)
-		local finalPos = Vector3.new(clamped.X, 3, clamped.Z)
+		local groundY = ctx.mapRegistry:getElevation(mapId, clamped.X, clamped.Z)
+		local finalPos = Vector3.new(clamped.X, groundY + 3, clamped.Z)
 		local ok = ctx.canPlaceBuilding(mapId, finalPos, size)
 		if ok then
 			return finalPos

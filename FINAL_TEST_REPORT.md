@@ -61,6 +61,25 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
 
+### 공식 4인 대칭 기본 맵 `LostTemple` (`로스트 템플`) 구축 및 3D/2D 고지대·램프·섬 멀티 렌더링(소스/빌드/정적 검증 기준, Studio 런타임 재검증 대기)
+
+소유자 요청에 따라 클래식 StarCraft 로스트 템플 스타일의 4인 대칭 공식 기본 맵 `LostTemple` (`로스트 템플`, 280×280, `MaxPlayers = 4`, `1:1`/`2:2`/`FFA` 및 AI 스커미시 지원)을 신규 구현하고 프로젝트 전역의 기본 맵으로 설정했다.
+
+1. **데이터 중심 맵 정의 (`src\ReplicatedStorage\Shared\Maps\LostTemple.luau`, `MapRegistry.luau`)**:
+   - **지형 구성**: 12시·3시·6시·9시 4개 대칭 본진 고지대(`Height = 8`, 각 16스터드 초크 램프 1개 + 7패치 곡선 미네랄 크레센트 + 가스 1개), 각 본진 램프 외곽 4개 저지대 앞마당 멀티(각 6패치 미네랄 + 가스 1개), 중심 `(0, 0)` 4방향 램프 중앙 신전 고지대(`Height = 8`, `Combat.hitChance` 고지대 보너스 활성화) 및 외곽 우회로, 16스터드 심연 협곡(`ImpassableAreas`, `Kind = "Chasm"`)으로 지상 경로가 차단된 4개 외곽 코너 섬 멀티(NE/SE/SW/NW, 공중 유닛 전용 진입, 각 고수율 미네랄 6패치 + 가스 1개)로 구성했다. 총 `MineralNodes = 76`, `GasNodes = 12`, `Obstacles = 24`, `ImpassableAreas = 8`, `HighGroundAreas = 9`, `Ramps = 8`.
+   - **`MapRegistry.luau`**: `LostTemple`을 최우선 공식 맵(`DEFAULT_MAP_ID = "LostTemple"`)으로 등록하고 기존 `LostCanyon`/`FastInfinite`/`Plains2v2`를 유지했다. `immutableSnapshot`에 `HighGroundAreas`/`Ramps` 복사와 데이터 기반 `MapRegistry:getElevation(mapId, x, z)`를 추가했다.
+2. **전역 기본 맵 전환 및 고도 연동 (`RoomManager.luau`, `Main.server.luau`, `AICommander.luau`, `Main.client.luau`, `Localization.luau`)**:
+   - `RoomManager.luau`, `Main.server.luau`, `Main.client.luau`의 기본 맵을 `LostTemple`(기본 `2:2`, 최대 4인)로 전환하고, 방 생성·대기실의 맵/모드 전환을 각 맵의 `GameModes`/`MaxPlayers` 기반 동적 필터링으로 개선했다.
+   - `Localization.luau`에 `로스트 템플`/`LOST TEMPLE` 이름 및 한/영 전술 설명(`Localization.mapDescription`, `ko`/`en` 426개 키 100% 1:1 일치)을 추가했다.
+   - 서버 스폰·건설(동적 `MapRegistry:getBounds` 클램핑)·생산·지상/공중 이동·AI 건설(`AICommander.luau`)과 클라이언트 명령 비콘(`OrderBeacon_`)·선택 링(`SelectionRing_`)이 `MapRegistry:getElevation`을 따르도록 연동했다.
+3. **3D 전장 및 2D 미리보기/전술 미니맵 시각 업그레이드 (`MapRenderer.luau`, `UITheme.luau`)**:
+   - `MapRenderer.luau`에 3단 지형 팔레트·재질(저지대 사막 `Sand`, 경사 `WedgePart` `Concrete` 램프 + 연석/트림, 고지대 `Basalt`/`Slate` 계단식 절벽, 중앙 신전 4코너 오벨리스크 + 중앙 시안 발광 제단 링 `CanCollide = false`, 외곽 4섬 심연 수면 협곡 `AbyssalWater`)과 고도 연동 `DeploymentPads`를 구현했다.
+   - `UITheme.renderMapPreview`에 고지대·중앙 신전·램프·심연 협곡·코너 섬·76개 미네랄 크레센트·12개 가스·4개 스폰 렌더링을 확장해 2D 로비/생성/대기실 미리보기와 인게임 전술 미니맵 양쪽에서 즉시 식별 가능하게 했다.
+4. **정적 감사 · 경로 검증 · 회귀 검사 · 빌드 결과**:
+   - 전체 37개 `.luau` 감사: 구분자·블록 균형 오류 0건, 모호 구문 0건, `src/` `:GetDebugId(` 0건, 최대 동시 지역 변수 `Main.client.luau` 120 / `Main.server.luau` 110(한도 180/200 미만), `Localization.luau` `ko`/`en` 426개 키 100% 일치.
+   - `LostTemple` 기하·BFS 시뮬레이션: 자원/스폰/커맨드 센터/일꾼 충돌·겹침 0건, 4개 본진↔중앙 신전↔타 본진 6×6 그리드 BFS 상호 도달 100%, 4개 코너 섬 지상 BFS 100% 차단(섬 내부 착륙/건설 가능) 확인.
+   - `tests\smoke_check.ps1`(신규 `LostTemple` 단언 32건 + 기존 31종 커스텀 Asset ID 검증 포함) 및 `.\build-place.ps1` 모두 종료 코드 0 통과를 확인했다. (Roblox Studio 실플레이·Android 실기기·멀티플레이 런타임 테스트는 미실행 상태이므로 11단계는 계속 미검증 상태다.)
+
 ### 전용 `순찰(Patrol)` 2D 명령 아이콘 31번째 에셋 연동(소스/빌드 검증 기준, Studio 런타임 재검증 대기)
 
 소유자가 업로드한 전용 `순찰` 명령 아이콘 `sf_Patrol` (`rbxassetid://119786132951894`)을 프로젝트 전역에 연동해 총 31종 커스텀 2D 에셋 체계를 완성했다.

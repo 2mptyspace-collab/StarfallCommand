@@ -140,8 +140,8 @@ local function makeRoom(id: string, name: string)
 	return {
 		id = id,
 		name = name,
-		map = "LostCanyon",
-		mode = "4:4",
+		map = "LostTemple",
+		mode = "2:2",
 		hostUserId = nil,
 		waitingRoom = nil,
 		players = {},
@@ -628,15 +628,17 @@ local function buildWorld(mapId: string)
 			local position = startLocation and startLocation.Position or table.freeze({X = slot.team == 1 and -70 or 70, Y = 4, Z = slot.team == 1 and -70 or 70})
 			local x = position.X
 			local z = position.Z
+			local baseGroundY = MapRegistry:getElevation(mapId, x + 7, z)
+			local workerGroundY = MapRegistry:getElevation(mapId, x - 2, z)
 			local isAiSlot = slot.type == "ai"
 			local owner = if not isAiSlot then Players:GetPlayerByUserId(slot.userId) else nil
 			local ownerId = if owner then owner.UserId else (tonumber(slot.userId) or -i)
 			local slotColor = slot.color or WaitingRoom.defaultColorForSlot(i)
 			playerResources[ownerId] = {minerals = 500, gas = 150, reservedSupply = 0}
-			createEntity(owner, isAiSlot, slot.faction, "Command Center", Vector3.new(x + 7, 3, z), true, slot.team, slotColor, ownerId)
-			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, 4, z - 4), false, slot.team, slotColor, ownerId)
-			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, 4, z), false, slot.team, slotColor, ownerId)
-			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, 4, z + 4), false, slot.team, slotColor, ownerId)
+			createEntity(owner, isAiSlot, slot.faction, "Command Center", Vector3.new(x + 7, baseGroundY + 3, z), true, slot.team, slotColor, ownerId)
+			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, workerGroundY + 4, z - 4), false, slot.team, slotColor, ownerId)
+			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, workerGroundY + 4, z), false, slot.team, slotColor, ownerId)
+			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, workerGroundY + 4, z + 4), false, slot.team, slotColor, ownerId)
 		end
 	end
 
@@ -1323,11 +1325,13 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 			return
 		end
 		if gatherTrips[worker] then cancelGather(worker, true) end
-		local position = Vector3.new(
-			math.clamp(action.position.X, -110, 110),
-			3,
-			math.clamp(action.position.Z, -110, 110)
-		)
+		local buildBounds = MapRegistry:getBounds(room.map)
+		local halfBuildX = math.max(20, (tonumber(buildBounds.Width) or 220) * 0.5 - 8)
+		local halfBuildZ = math.max(20, (tonumber(buildBounds.Length) or 220) * 0.5 - 8)
+		local bx = math.clamp(action.position.X, -halfBuildX, halfBuildX)
+		local bz = math.clamp(action.position.Z, -halfBuildZ, halfBuildZ)
+		local buildGroundY = MapRegistry:getElevation(room.map, bx, bz)
+		local position = Vector3.new(bx, buildGroundY + 3, bz)
 		local size = Vector3.new(buildingSpec.Size.X, buildingSpec.Size.Y, buildingSpec.Size.Z)
 		local canPlace, placementError = canPlaceBuilding(room.map, position, size)
 		if not canPlace then
@@ -1908,7 +1912,14 @@ RunService.Heartbeat:Connect(function(delta)
 			if job.elapsed >= job.duration then
 				job.producer:SetAttribute("ProductionActive", false)
 				job.producer:SetAttribute("ProductionProgress", 1)
-				local spawnPosition = job.producer.Position + Vector3.new(10, 3, 0)
+				local spawnX = job.producer.Position.X + 10
+				local spawnZ = job.producer.Position.Z
+				local spawnGroundY = MapRegistry:getElevation(room.map, spawnX, spawnZ)
+				local spawnedSpec = job.unitId and TerraUnits.get(job.unitId) or nil
+				local spawnY = if spawnedSpec and spawnedSpec.UnitType == "Aircraft"
+					then math.max(6, spawnGroundY + 6)
+					else spawnGroundY + 4
+				local spawnPosition = Vector3.new(spawnX, spawnY, spawnZ)
 				createEntity(job.player, job.ai == true, job.faction, job.unitName or "Worker", spawnPosition, false, job.team, job.colorKey, jobOwnerId)
 				local resources = jobOwnerId and playerResources[jobOwnerId] or nil
 				if resources then
@@ -2012,9 +2023,10 @@ RunService.Heartbeat:Connect(function(delta)
 						data.pathIndex = 1
 						data.repathCooldown = 0.6
 					else
+						local nextGroundY = MapRegistry:getElevation(room.map, nextPosition.X, nextPosition.Z)
 						local targetPos = if movementType == "Aircraft"
-							then Vector3.new(nextPosition.X, 6, nextPosition.Z)
-							else Vector3.new(nextPosition.X, part.Position.Y, nextPosition.Z)
+							then Vector3.new(nextPosition.X, math.max(6, nextGroundY + 6), nextPosition.Z)
+							else Vector3.new(nextPosition.X, nextGroundY + 4, nextPosition.Z)
 						moveEntityPart(part, targetPos, flatOffset)
 					end
 				end
@@ -2047,9 +2059,10 @@ RunService.Heartbeat:Connect(function(delta)
 						local candidate = partA.Position + push
 						if dataA.movementType == "Aircraft"
 							or not UnitPathSystem.isBlockedDestination(MapRegistry, room.map, candidate, "Ground") then
+							local sepGroundY = MapRegistry:getElevation(room.map, candidate.X, candidate.Z)
 							local sepPos = if dataA.movementType == "Aircraft"
-								then Vector3.new(candidate.X, 6, candidate.Z)
-								else Vector3.new(candidate.X, partA.Position.Y, candidate.Z)
+								then Vector3.new(candidate.X, math.max(6, sepGroundY + 6), candidate.Z)
+								else Vector3.new(candidate.X, sepGroundY + 4, candidate.Z)
 							moveEntityPart(partA, sepPos)
 						end
 					end
@@ -2253,7 +2266,7 @@ Players.PlayerAdded:Connect(function(player)
 			return TeleportService:GetLocalPlayerTeleportData()
 		end)
 		if ok and typeof(result) == "table" then teleportData = result end
-		local mapId = typeof(teleportData) == "table" and teleportData.map or "LostCanyon"
+		local mapId = typeof(teleportData) == "table" and teleportData.map or "LostTemple"
 		if typeof(teleportData) == "table" and typeof(teleportData.mapSnapshot) == "table" then
 			local installed, installError = MapRegistry:installSnapshot(teleportData.mapSnapshot)
 			if not installed then

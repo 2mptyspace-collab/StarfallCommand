@@ -440,6 +440,8 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["create.mapSize"] = "크기: {w}x{l}",
 		["create.recommendedPlayers"] = "권장 플레이어: 1~{max}",
 		["create.mapDescDefault"] = "테라 연합 전술 전장 · 데이터 기반 공식 맵",
+		["map.lostTemple.name"] = "로스트 템플",
+		["map.lostTemple.desc"] = "4인 대칭 클래식 전장 · 12/3/6/9시 고지대 본진, 앞마당 멀티, 4방향 램프 중앙 신전 고지대, 공중 전용 4코너 섬 멀티",
 		["create.confirmHotkey"] = "확인 [O]",
 		["create.cancelHotkey"] = "취소 [C]",
 		["create.teamOption"] = "{mode} ({count}인)",
@@ -913,6 +915,8 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["create.mapSize"] = "Size: {w}x{l}",
 		["create.recommendedPlayers"] = "Recommended Players: 1-{max}",
 		["create.mapDescDefault"] = "Terra Federation Tactical Battlefield · Official Data Map",
+		["map.lostTemple.name"] = "Lost Temple",
+		["map.lostTemple.desc"] = "4-Player Symmetrical Classic · 12/3/6/9 o'clock high-ground main bases, natural expansions, 4-ramp central temple high ground, and 4 air-only corner island expansions.",
 		["create.confirmHotkey"] = "OK [O]",
 		["create.cancelHotkey"] = "Cancel [C]",
 		["create.teamOption"] = "{mode} ({count}P)",
@@ -1001,12 +1005,33 @@ local BUILDING_SHORTS: {[string]: {ko: string, en: string}} = {
 }
 
 local MAP_NAMES: {[string]: {ko: string, en: string}} = {
+	LostTemple = {ko = "로스트 템플", en = "LOST TEMPLE"},
+	["Lost Temple"] = {ko = "로스트 템플", en = "LOST TEMPLE"},
 	LostCanyon = {ko = "로스트 캐니언", en = "LOST CANYON"},
 	["Lost Canyon"] = {ko = "로스트 캐니언", en = "LOST CANYON"},
 	FastInfinite = {ko = "패스트 인피니트", en = "FAST INFINITE"},
 	["Fast Infinite"] = {ko = "패스트 인피니트", en = "FAST INFINITE"},
 	Plains2v2 = {ko = "평원 2v2", en = "PLAINS 2V2"},
 	["Plains 2v2"] = {ko = "평원 2v2", en = "PLAINS 2V2"},
+}
+
+local MAP_DESCRIPTIONS: {[string]: {ko: string, en: string}} = {
+	LostTemple = {
+		ko = "4인 대칭 클래식 전장 · 12/3/6/9시 고지대 본진, 앞마당 멀티, 4방향 램프 중앙 신전 고지대, 공중 전용 4코너 섬 멀티",
+		en = "4-Player Symmetrical Classic · 12/3/6/9 o'clock high-ground main bases, natural expansions, 4-ramp central temple high ground, and 4 air-only corner island expansions.",
+	},
+	LostCanyon = {
+		ko = "높은 능선과 좁은 협곡 길목, 중앙 가스 쟁탈전이 펼쳐지는 전장입니다.",
+		en = "High ridges, narrow crossings, contested gas.",
+	},
+	FastInfinite = {
+		ko = "넓은 개활지와 빠른 자원 확장이 가능한 대규모 전장입니다.",
+		en = "Open lanes and rapidly expanding resource fields.",
+	},
+	Plains2v2 = {
+		ko = "대칭형 2:2 평원 전장으로 네 개의 고정 시작 거점을 제공합니다.",
+		en = "An open 2v2 plains map with mirrored bases and four deterministic start positions.",
+	},
 }
 
 local MODE_NAMES: {[string]: {ko: string, en: string}} = {
@@ -1187,6 +1212,12 @@ end
 function Localization.mapName(mapId: any): string
 	local raw = tostring(mapId or "")
 	return lookup(MAP_NAMES, raw, raw)
+end
+
+function Localization.mapDescription(mapId: any, fallback: string?): string
+	local raw = tostring(mapId or "")
+	local fallbackText = if type(fallback) == "string" and fallback ~= "" then fallback else Localization.t("create.mapDescDefault")
+	return lookup(MAP_DESCRIPTIONS, raw, fallbackText)
 end
 
 function Localization.modeName(mode: any): string

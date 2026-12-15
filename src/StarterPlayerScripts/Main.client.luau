@@ -115,16 +115,16 @@ local S: {[string]: any} = {
 	selectedHostUserId = nil,
 	lastRoomErrorState = false,
 	createVisibility = "public",
-	createMap = "LostCanyon",
+	createMap = "LostTemple",
 	createMode = "Standard",
-	createMax = 8,
-	createWaitingMode = "4:4",
+	createMax = 4,
+	createWaitingMode = "2:2",
 	createSpeedIndex = 3,
 	chatUnavailable = false,
 	lastWaitingState = nil,
 	cameraPosition = Vector2.new(0, 0),
 	cameraZoom = 1,
-	mapSize = 220,
+	mapSize = 280,
 	activeMapMetadata = nil,
 	matchClockStart = 0,
 	selectedEntities = {},
@@ -182,30 +182,38 @@ local function localizedActionLabel(actionName: string?): string
 end
 
 local function resolveMapModule(mapId: any)
-	local id = tostring(mapId or "LostCanyon")
+	local id = tostring(mapId or "LostTemple")
 	local mod = MapRegistry:get(id)
 	if mod then
 		return mod
 	end
-	return MapRegistry:get("LostCanyon")
+	return MapRegistry:get("LostTemple") or MapRegistry:get("LostCanyon")
 end
 
-S.activeMapMetadata = resolveMapModule("LostCanyon")
+S.activeMapMetadata = resolveMapModule("LostTemple")
 
 local function getPublishedMapIds(): {string}
 	local ids: {string} = {}
+	local hasLostTemple = false
 	local ok, published = pcall(function()
 		return MapRegistry:listPublished()
 	end)
 	if ok and typeof(published) == "table" and #published > 0 then
 		for _, entry in published do
 			if typeof(entry) == "table" and type(entry.MapId) == "string" then
-				table.insert(ids, entry.MapId)
+				if entry.MapId == "LostTemple" then
+					hasLostTemple = true
+				else
+					table.insert(ids, entry.MapId)
+				end
 			end
 		end
 	end
+	if hasLostTemple then
+		table.insert(ids, 1, "LostTemple")
+	end
 	if #ids == 0 then
-		return {"LostCanyon", "FastInfinite", "Plains2v2"}
+		return {"LostTemple", "LostCanyon", "FastInfinite", "Plains2v2"}
 	end
 	return ids
 end
@@ -1262,7 +1270,7 @@ do
 	previewConstraint.MinSize = Vector2.new(100, 72)
 	previewConstraint.MaxSize = Vector2.new(420, 148)
 	previewConstraint.Parent = preview
-	UITheme.renderMapPreview(preview, resolveMapModule("LostCanyon"))
+	UITheme.renderMapPreview(preview, resolveMapModule("LostTemple"))
 
 	local roomDetails = Instance.new("ScrollingFrame")
 	roomDetails.Name = "RoomDetails"
@@ -1541,11 +1549,28 @@ do
 			end
 		end
 		S.createMap = nextId
-		if S.createMap == "Plains2v2" then
-			S.createMax = 4
-			S.createWaitingMode = "2:2"
+		local selectedMapMod = resolveMapModule(S.createMap)
+		if selectedMapMod then
+			local mapMax = tonumber(selectedMapMod.MaxPlayers) or 8
+			local supportedModes = typeof(selectedMapMod.GameModes) == "table" and selectedMapMod.GameModes or {"1:1", "2:2", "3:3", "4:4", "FFA"}
+			local currentSupported = false
+			for _, m in supportedModes do
+				if m == S.createWaitingMode then
+					currentSupported = true
+					break
+				end
+			end
+			if not currentSupported then
+				S.createWaitingMode = if table.find(supportedModes, "2:2") then "2:2" else (supportedModes[1] or "1:1")
+			end
+			local modeCap = if S.createWaitingMode == "1:1" then 2
+				elseif S.createWaitingMode == "2:2" then 4
+				elseif S.createWaitingMode == "3:3" then 6
+				elseif S.createWaitingMode == "4:4" then 8
+				else mapMax
+			S.createMax = math.min(modeCap, mapMax)
 			if UI.maxButton then
-				UI.maxButton.Text = t("create.teamOption", {mode = Localization.modeName("2:2"), count = 4}) .. "   ▼"
+				UI.maxButton.Text = t("create.teamOption", {mode = Localization.modeName(S.createWaitingMode), count = S.createMax}) .. "   ▼"
 			end
 		end
 		mapButton.Text = mapDisplayName(S.createMap) .. "   ▼"
@@ -1564,10 +1589,27 @@ do
 	local _, createFieldTeamLbl, teamSlot = makeFormRow("RowTeamCap", "create.fieldTeamCap", 34)
 	local maxButton: TextButton
 	maxButton = button(teamSlot, "MaxPlayers", t("create.teamOption", {mode = Localization.modeName(S.createWaitingMode), count = S.createMax}) .. "   ▼", UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), function()
-		local nextPreset = TEAM_PRESETS[1]
-		for index, preset in TEAM_PRESETS do
+		local selectedMapMod = resolveMapModule(S.createMap)
+		local mapMax = selectedMapMod and tonumber(selectedMapMod.MaxPlayers) or 8
+		local supportedModes = selectedMapMod and typeof(selectedMapMod.GameModes) == "table" and selectedMapMod.GameModes or nil
+		local allowedPresets = {}
+		for _, preset in TEAM_PRESETS do
+			local allowed = true
+			if supportedModes then
+				allowed = table.find(supportedModes, preset.mode) ~= nil
+			end
+			if allowed then
+				local cap = if preset.mode == "FFA" then mapMax else math.min(preset.max, mapMax)
+				table.insert(allowedPresets, {mode = preset.mode, max = cap})
+			end
+		end
+		if #allowedPresets == 0 then
+			allowedPresets = TEAM_PRESETS
+		end
+		local nextPreset = allowedPresets[1]
+		for index, preset in allowedPresets do
 			if preset.mode == S.createWaitingMode then
-				nextPreset = TEAM_PRESETS[index + 1] or TEAM_PRESETS[1]
+				nextPreset = allowedPresets[index + 1] or allowedPresets[1]
 				break
 			end
 		end
@@ -1667,12 +1709,10 @@ do
 		local mapMod = resolveMapModule(S.createMap)
 		UITheme.renderMapPreview(createPreviewBox, mapMod)
 		createMapTitleLabel.Text = mapDisplayName(S.createMap)
-		local desc = (mapMod and type(mapMod.Description) == "string" and mapMod.Description ~= "")
-			and mapMod.Description or t("create.mapDescDefault")
-		createMapDescLabel.Text = desc
-		local sz = mapMod and mapMod.MapSize or {Width = 220, Length = 220}
-		local maxP = mapMod and tonumber(mapMod.MaxPlayers) or 8
-		createMapSpecsLabel.Text = t("create.mapSize", {w = sz.Width or 220, l = sz.Length or 220})
+		createMapDescLabel.Text = Localization.mapDescription(S.createMap, mapMod and mapMod.Description)
+		local sz = mapMod and mapMod.MapSize or {Width = 280, Length = 280}
+		local maxP = mapMod and tonumber(mapMod.MaxPlayers) or 4
+		createMapSpecsLabel.Text = t("create.mapSize", {w = sz.Width or 280, l = sz.Length or 280})
 			.. "\n" .. t("create.recommendedPlayers", {max = maxP})
 	end
 	Fn.updateCreateMapBriefing()
@@ -2456,12 +2496,12 @@ do
 	Fn.showDefaultBriefing = function()
 		clearListItems(UI.roomDetails)
 		UI.inlinePwdPanel.Visible = false
-		local featured = resolveMapModule("LostCanyon")
-		local mapSz = featured and featured.MapSize or {Width = 220, Length = 220}
+		local featured = resolveMapModule("LostTemple")
+		local mapSz = featured and featured.MapSize or {Width = 280, Length = 280}
 		UITheme.renderMapPreview(UI.preview, featured)
-		addBriefingLine(t("custom.briefMapName"), mapDisplayName(featured and featured.MapId or "LostCanyon"), Colors.IceBlue)
-		addBriefingLine(t("custom.briefPlayers"), t("lobby.maxPlayersVal", {count = featured and featured.MaxPlayers or 8}))
-		addBriefingLine(t("custom.briefSize"), string.format("%dx%d", mapSz.Width or 220, mapSz.Length or 220))
+		addBriefingLine(t("custom.briefMapName"), mapDisplayName(featured and featured.MapId or "LostTemple"), Colors.IceBlue)
+		addBriefingLine(t("custom.briefPlayers"), t("lobby.maxPlayersVal", {count = featured and featured.MaxPlayers or 4}))
+		addBriefingLine(t("custom.briefSize"), string.format("%dx%d", mapSz.Width or 280, mapSz.Length or 280))
 		addBriefingLine(t("custom.briefSpeed"), t("create.speedFastest"), Colors.EmeraldBright)
 		addBriefingLine(t("lobby.statusLabel"), t("lobby.selectOrCreate"), Colors.Amber)
 	end
@@ -2500,7 +2540,7 @@ do
 				RoomAction:FireServer({
 					type = "UpdateSettings",
 					id = S.selectedRoomId,
-					map = entry.map == "LostCanyon" and "FastInfinite" or "LostCanyon",
+					map = entry.map == "LostTemple" and "LostCanyon" or "LostTemple",
 					mode = entry.mode == "Standard" and "Skirmish" or "Standard",
 				})
 			end, "crimson")
@@ -2668,7 +2708,7 @@ do
 		anchorPoint = Vector2.new(1, 0.5),
 		position = UDim2.new(1, -46, 0.5, 0),
 		size = UDim2.new(0.42, 0, 0, 22),
-		text = t("waiting.modeMapBadge", {mode = "4:4", map = mapDisplayName("LostCanyon")}),
+		text = t("waiting.modeMapBadge", {mode = "2:2", map = mapDisplayName("LostTemple")}),
 		color = Colors.Amber,
 		textSize = 11,
 	})
@@ -3005,7 +3045,7 @@ do
 	squareConstraint.AspectRatio = 1
 	squareConstraint.DominantAxis = Enum.DominantAxis.Height
 	squareConstraint.Parent = waitingMapPreview
-	UITheme.renderMapPreview(waitingMapPreview, resolveMapModule("LostCanyon"), {showFooter = false})
+	UITheme.renderMapPreview(waitingMapPreview, resolveMapModule("LostTemple"), {showFooter = false})
 
 	local briefingScroll = Instance.new("ScrollingFrame")
 	briefingScroll.Name = "WaitingBriefingScroll"
@@ -3080,7 +3120,7 @@ do
 	hostControlsRow.Active = false
 	hostControlsRow.Parent = briefingScroll
 
-	local hostMap = button(hostControlsRow, "HostMap", t("waiting.hostMap", {map = mapDisplayName("LostCanyon")}), UDim2.fromOffset(0, 0), UDim2.new(0.54, -3, 1, 0), function()
+	local hostMap = button(hostControlsRow, "HostMap", t("waiting.hostMap", {map = mapDisplayName("LostTemple")}), UDim2.fromOffset(0, 0), UDim2.new(0.54, -3, 1, 0), function()
 		local waitingRoomId = waiting:GetAttribute("RoomId")
 		if waitingRoomId then
 			local mapCycle = getPublishedMapIds()
@@ -3094,12 +3134,14 @@ do
 	hostMap.TextSize = 11
 	hostMap.Visible = false
 
-	local hostMode = button(hostControlsRow, "HostMode", t("waiting.hostMode", {mode = "4:4"}), UDim2.new(0.54, 3, 0, 0), UDim2.new(0.46, -3, 1, 0), function()
+	local hostMode = button(hostControlsRow, "HostMode", t("waiting.hostMode", {mode = "2:2"}), UDim2.new(0.54, 3, 0, 0), UDim2.new(0.46, -3, 1, 0), function()
 		local waitingRoomId = waiting:GetAttribute("RoomId")
 		if waitingRoomId then
-			local modes = if waiting:GetAttribute("Map") == "Plains2v2" then {"2:2"} else {"1:1", "2:2", "3:3", "4:4", "FFA"}
-			local current = waiting:GetAttribute("Mode") or "4:4"
-			local nextMode = "1:1"
+			local mapMod = resolveMapModule(waiting:GetAttribute("Map"))
+			local modes = (mapMod and typeof(mapMod.GameModes) == "table" and #mapMod.GameModes > 0)
+				and mapMod.GameModes or {"1:1", "2:2", "FFA"}
+			local current = waiting:GetAttribute("Mode") or modes[1]
+			local nextMode = modes[1]
 			for index, mode in modes do
 				if mode == current then nextMode = modes[index + 1] or modes[1]; break end
 			end
@@ -3476,7 +3518,7 @@ end
 -- PC Top Bars, Selection Marquee & Bottom 3-Part Console
 do
 	local matchInfoPill = UITheme.createArmorFrame(matchUi, {name = "MatchInfoPill", position = UDim2.fromOffset(12, 48), size = UDim2.fromOffset(264, 40), hazardStripes = false, rivets = false, useFrameArt = false, zIndex = 42})
-	UI.matchMapLabel = UITheme.createLabel(matchInfoPill, {name = "MatchMapName", position = UDim2.fromOffset(12, 3), size = UDim2.new(1, -110, 0, 18), text = mapDisplayName("LostCanyon"), font = Fonts.Heading, textSize = 13, textColor = Colors.IceBlue})
+	UI.matchMapLabel = UITheme.createLabel(matchInfoPill, {name = "MatchMapName", position = UDim2.fromOffset(12, 3), size = UDim2.new(1, -110, 0, 18), text = mapDisplayName("LostTemple"), font = Fonts.Heading, textSize = 13, textColor = Colors.IceBlue})
 	UI.matchModePill = UITheme.createLabel(matchInfoPill, {name = "MatchModeTag", position = UDim2.fromOffset(12, 21), size = UDim2.new(1, -110, 0, 15), text = t("hud.modePill", {mode = "4:4"}), font = Fonts.SemiBold, textSize = 10, textColor = Colors.TextMuted})
 	local matchTimerLabel = UITheme.createBadge(matchInfoPill, {name = "MatchTimer", anchorPoint = Vector2.new(1, 0.5), position = UDim2.new(1, -10, 0.5, 0), size = UDim2.fromOffset(66, 26), text = "00:00", color = Colors.EmeraldBright, textSize = 13})
 	matchTimerLabel.Font = Fonts.Mono
@@ -4762,7 +4804,9 @@ do
 		local color = if kind == "attack" then Colors.Crimson elseif kind == "gather" then Colors.Cyan else Colors.EmeraldBright
 		slot.ring.Color = color
 		slot.core.Color = color
-		slot.pos = Vector3.new(pos.X, 0.3, pos.Z)
+		local mapId = S.activeMapMetadata and S.activeMapMetadata.MapId or "LostTemple"
+		local beaconY = MapRegistry:getElevation(mapId, pos.X, pos.Z) + 0.3
+		slot.pos = Vector3.new(pos.X, beaconY, pos.Z)
 		slot.kind = kind
 		slot.elapsed = 0
 		slot.duration = kind == "attack" and 0.48 or 0.38
@@ -4878,7 +4922,7 @@ do
 					slot.ring.Transparency = 0.22 + alpha * 0.78
 					local coreScale = math.max(0.35, 1.4 * (1 - alpha))
 					slot.core.Size = Vector3.new(coreScale, 0.18, coreScale)
-					slot.core.CFrame = CFrame.new(slot.pos.X, 0.42 + (1 - alpha) * 1.1, slot.pos.Z) * CFrame.Angles(0, math.rad(45 + alpha * 90), 0)
+					slot.core.CFrame = CFrame.new(slot.pos.X, slot.pos.Y + 0.12 + (1 - alpha) * 1.1, slot.pos.Z) * CFrame.Angles(0, math.rad(45 + alpha * 90), 0)
 					slot.core.Transparency = 0.15 + alpha * 0.85
 				end
 			end
@@ -4933,15 +4977,17 @@ do
 	local function updateSelectionRings()
 		local visibleCount = 0
 		if matchUi.Visible then
+			local activeMapId = S.activeMapMetadata and S.activeMapMetadata.MapId or "LostTemple"
 			-- Friendly selected units/buildings: classic bright StarCraft green rings
 			for _, entity in S.selectedEntities do
 				if entity and entity.Parent then
 					visibleCount += 1
 					local ring = getSelectionRing(visibleCount)
 					local radius = entity:GetAttribute("Building") == true and 13.5 or 4.8
+					local groundY = MapRegistry:getElevation(activeMapId, entity.Position.X, entity.Position.Z)
 					ring.Color = Colors.EmeraldBright
 					ring.Size = Vector3.new(0.18, radius, radius)
-					ring.CFrame = CFrame.new(entity.Position.X, 0.25, entity.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
+					ring.CFrame = CFrame.new(entity.Position.X, groundY + 0.25, entity.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
 					ring.Transparency = 0.28
 				end
 			end
@@ -4950,9 +4996,10 @@ do
 				visibleCount += 1
 				local ring = getSelectionRing(visibleCount)
 				local radius = S.targetHighlightEntity:GetAttribute("Building") == true and 13.8 or 5.2
+				local targetGroundY = MapRegistry:getElevation(activeMapId, S.targetHighlightEntity.Position.X, S.targetHighlightEntity.Position.Z)
 				ring.Color = S.targetHighlightColor or Colors.Crimson
 				ring.Size = Vector3.new(0.20, radius, radius)
-				ring.CFrame = CFrame.new(S.targetHighlightEntity.Position.X, 0.28, S.targetHighlightEntity.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
+				ring.CFrame = CFrame.new(S.targetHighlightEntity.Position.X, targetGroundY + 0.28, S.targetHighlightEntity.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
 				ring.Transparency = 0.22
 			end
 		end
@@ -5487,7 +5534,7 @@ do
 			S.activeMapMetadata = if typeof(mapData) == "table" then mapData else resolveMapModule(update.map)
 			S.mapSize = typeof(S.activeMapMetadata) == "table" and typeof(S.activeMapMetadata.MapSize) == "table" and tonumber(S.activeMapMetadata.MapSize.Width) or 220
 
-			UI.matchMapLabel.Text = mapDisplayName(S.activeMapMetadata and S.activeMapMetadata.MapId or update.map or "LostCanyon")
+			UI.matchMapLabel.Text = mapDisplayName(S.activeMapMetadata and S.activeMapMetadata.MapId or update.map or "LostTemple")
 			UI.matchModePill.Text = t("hud.modePill", {mode = Localization.modeName(update.mode or "4:4")})
 			UITheme.renderMapPreview(UI.minimapTerrainLayer, S.activeMapMetadata, {showFooter = false, showSpawns = false})
 

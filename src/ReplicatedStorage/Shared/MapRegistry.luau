@@ -2,9 +2,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MapRegistry = {}
 MapRegistry.__index = MapRegistry
+MapRegistry.DEFAULT_MAP_ID = "LostTemple"
 
 local function listMapModules()
 	return {
+		"LostTemple",
 		"LostCanyon",
 		"FastInfinite",
 		"Plains2v2",
@@ -292,6 +294,12 @@ function MapRegistry:immutableSnapshot(mapId)
 	snapshot.SpawnPoints = table.clone(mapModule.SpawnPoints or mapModule.StartLocations)
 	snapshot.ImpassableAreas = table.clone(mapModule.ImpassableAreas)
 	snapshot.NeutralAreas = table.clone(mapModule.NeutralAreas)
+	if typeof(mapModule.HighGroundAreas) == "table" then
+		snapshot.HighGroundAreas = table.clone(mapModule.HighGroundAreas)
+	end
+	if typeof(mapModule.Ramps) == "table" then
+		snapshot.Ramps = table.clone(mapModule.Ramps)
+	end
 	snapshot.MapVersion = tonumber(mapModule.MapVersion) or 1
 	return snapshot, nil
 end
@@ -412,6 +420,56 @@ function MapRegistry:getMineralNode(mapId, x, z)
 		end
 	end
 	return nil
+end
+
+function MapRegistry:getElevation(mapId, x, z)
+	local mapModule = self:get(mapId)
+	if not mapModule then return 0 end
+	local px = tonumber(x)
+	local pz = tonumber(z)
+	local ground = tonumber(mapModule.Height and mapModule.Height.Ground) or 0
+	if not px or not pz then return ground end
+
+	if typeof(mapModule.Ramps) == "table" then
+		for _, ramp in mapModule.Ramps do
+			local xMin = tonumber(ramp.XMin)
+			local xMax = tonumber(ramp.XMax)
+			local zMin = tonumber(ramp.ZMin)
+			local zMax = tonumber(ramp.ZMax)
+			if xMin and xMax and zMin and zMax and px >= xMin and px <= xMax and pz >= zMin and pz <= zMax then
+				local lowH = tonumber(ramp.LowHeight) or ground
+				local highH = tonumber(ramp.HighHeight) or (tonumber(mapModule.Height and mapModule.Height.Base) or 8)
+				local axis = tostring(ramp.Axis or "Z")
+				local highSide = tonumber(ramp.HighSide) or 1
+				local t = 0
+				if axis == "X" then
+					local span = math.max(0.001, xMax - xMin)
+					t = math.clamp((px - xMin) / span, 0, 1)
+				else
+					local span = math.max(0.001, zMax - zMin)
+					t = math.clamp((pz - zMin) / span, 0, 1)
+				end
+				if highSide < 0 then
+					return highH + (lowH - highH) * t
+				end
+				return lowH + (highH - lowH) * t
+			end
+		end
+	end
+
+	if typeof(mapModule.HighGroundAreas) == "table" then
+		for _, area in mapModule.HighGroundAreas do
+			local xMin = tonumber(area.XMin)
+			local xMax = tonumber(area.XMax)
+			local zMin = tonumber(area.ZMin)
+			local zMax = tonumber(area.ZMax)
+			if xMin and xMax and zMin and zMax and px >= xMin and px <= xMax and pz >= zMin and pz <= zMax then
+				return tonumber(area.Height) or (tonumber(mapModule.Height and mapModule.Height.Base) or 8)
+			end
+		end
+	end
+
+	return ground
 end
 
 function MapRegistry:isResourcePosition(mapId, x, z)

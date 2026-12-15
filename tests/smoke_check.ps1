@@ -18,6 +18,7 @@ $required = @(
     "src\ReplicatedStorage\Shared\CommandSystem.luau",
     "src\ReplicatedStorage\Shared\MapRegistry.luau",
     "src\ReplicatedStorage\Shared\MapRenderer.luau",
+    "src\ReplicatedStorage\Shared\Maps\LostTemple.luau",
     "src\ReplicatedStorage\Shared\Maps\LostCanyon.luau",
     "src\ReplicatedStorage\Shared\Maps\FastInfinite.luau",
     "src\ReplicatedStorage\Shared\Maps\Plains2v2.luau",
@@ -61,7 +62,7 @@ if (-not $text.StartsWith("<roblox")) {
     throw "Place output is not Roblox XML"
 }
 $null = [xml]$text
-foreach ($packagedName in @("AssetCatalog", "AssetRegistry", "EntityVisuals", "Localization", "PasswordCrypto", "AICommander", "UITheme", "GameRules", "LostCanyon", "FastInfinite", "Plains2v2", "MapRegistry", "MapRenderer", "TerraEconomy", "TerraUnits", "UnitPathSystem", "Synchronization")) {
+foreach ($packagedName in @("AssetCatalog", "AssetRegistry", "EntityVisuals", "Localization", "PasswordCrypto", "AICommander", "UITheme", "GameRules", "LostTemple", "LostCanyon", "FastInfinite", "Plains2v2", "MapRegistry", "MapRenderer", "TerraEconomy", "TerraUnits", "UnitPathSystem", "Synchronization")) {
     if (-not $text.Contains($packagedName)) {
         throw "Place XML is missing packaged source: $packagedName"
     }
@@ -83,6 +84,7 @@ $commandSystem = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\Comm
 $stage4Harness = Get-Content (Join-Path $root "tests\Stage4_harness.luau") -Raw -Encoding UTF8
 $mapRegistry = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\MapRegistry.luau") -Raw -Encoding UTF8
 $mapRenderer = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\MapRenderer.luau") -Raw -Encoding UTF8
+$lostTemple = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\Maps\LostTemple.luau") -Raw -Encoding UTF8
 $plains = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\Maps\Plains2v2.luau") -Raw -Encoding UTF8
 $stage5Harness = Get-Content (Join-Path $root "tests\Stage5_harness.luau") -Raw -Encoding UTF8
 $terraEconomy = Get-Content (Join-Path $root "src\ReplicatedStorage\Shared\TerraEconomy.luau") -Raw -Encoding UTF8
@@ -516,7 +518,39 @@ $checks = @(
     @{Source = $client; Needle = 'AssetCatalog.getCommandIcon("Cancel")'; Name = "BuildBack/TrainBack full-bleed Cancel icon slot"},
     @{Source = $client; Needle = 'position = UDim2.fromScale(0.02, 0.15)'; Name = "PC BottomConsole Left Minimap bay Scale alignment"},
     @{Source = $client; Needle = 'position = UDim2.fromScale(0.24, 0.15)'; Name = "PC BottomConsole Center Selection bay Scale alignment"},
-    @{Source = $client; Needle = 'position = UDim2.fromScale(0.76, 0.15)'; Name = "PC BottomConsole Right 3x3 Command bay Scale alignment"}
+    @{Source = $client; Needle = 'position = UDim2.fromScale(0.76, 0.15)'; Name = "PC BottomConsole Right 3x3 Command bay Scale alignment"},
+    # Lost Temple official 4-player symmetrical default map regression checks
+    @{Source = $lostTemple; Needle = 'MapId = "LostTemple"'; Name = "LostTemple stable MapId"},
+    @{Source = $lostTemple; Needle = 'MaxPlayers = 4'; Name = "LostTemple 4-player capacity"},
+    @{Source = $lostTemple; Needle = 'GameModes = table.freeze({"1:1", "2:2", "FFA"})'; Name = "LostTemple supported modes (1:1, 2:2, FFA)"},
+    @{Source = $lostTemple; Needle = 'NorthMainPlateau'; Name = "LostTemple 12:00 North main base plateau"},
+    @{Source = $lostTemple; Needle = 'EastMainPlateau'; Name = "LostTemple 3:00 East main base plateau"},
+    @{Source = $lostTemple; Needle = 'SouthMainPlateau'; Name = "LostTemple 6:00 South main base plateau"},
+    @{Source = $lostTemple; Needle = 'WestMainPlateau'; Name = "LostTemple 9:00 West main base plateau"},
+    @{Source = $lostTemple; Needle = 'CentralTemplePlateau'; Name = "LostTemple central temple high-ground plateau"},
+    @{Source = $lostTemple; Needle = 'NEIslandPlateau'; Name = "LostTemple NE corner island plateau"},
+    @{Source = $lostTemple; Needle = 'SEIslandPlateau'; Name = "LostTemple SE corner island plateau"},
+    @{Source = $lostTemple; Needle = 'SWIslandPlateau'; Name = "LostTemple SW corner island plateau"},
+    @{Source = $lostTemple; Needle = 'NWIslandPlateau'; Name = "LostTemple NW corner island plateau"},
+    @{Source = $lostTemple; Needle = 'NorthMainRamp'; Name = "LostTemple main base choke ramp"},
+    @{Source = $lostTemple; Needle = 'TempleNorthRamp'; Name = "LostTemple central temple ramp"},
+    @{Source = $lostTemple; Needle = '"Chasm"'; Name = "LostTemple impassable abyssal chasm isolating corner islands"},
+    @{Source = $mapRegistry; Needle = '"LostTemple"'; Name = "MapRegistry registers LostTemple official map"},
+    @{Source = $mapRegistry; Needle = 'MapRegistry.DEFAULT_MAP_ID = "LostTemple"'; Name = "MapRegistry default map ID is LostTemple"},
+    @{Source = $mapRegistry; Needle = 'function MapRegistry:getElevation'; Name = "MapRegistry data-driven elevation & ramp slope lookup"},
+    @{Source = $roomManager; Needle = 'if map == "" then map = "LostTemple" end'; Name = "RoomManager defaults to LostTemple"},
+    @{Source = $server; Needle = 'map = "LostTemple"'; Name = "Main.server initial room defaults to LostTemple"},
+    @{Source = $server; Needle = 'MapRegistry:getElevation('; Name = "Main.server elevation-aware spawning/movement/building"},
+    @{Source = $client; Needle = 'createMap = "LostTemple"'; Name = "Main.client Create Game defaults to LostTemple"},
+    @{Source = $localization; Needle = '로스트 템플'; Name = "Localization Korean Lost Temple display name"},
+    @{Source = $localization; Needle = 'function Localization.mapDescription'; Name = "Localization bilingual map description helper"},
+    @{Source = $mapRenderer; Needle = 'plateausFolder.Name = "HighGroundPlateaus"'; Name = "MapRenderer 3D high-ground plateau slabs"},
+    @{Source = $mapRenderer; Needle = 'rampFolder.Name = "TerrainRamps"'; Name = "MapRenderer 3D sloped WedgePart ramps"},
+    @{Source = $mapRenderer; Needle = 'details.Name = "CentralTempleDetails"'; Name = "MapRenderer 3D central temple obelisks & glowing cyan ring"},
+    @{Source = $mapRenderer; Needle = '"AbyssalWater"'; Name = "MapRenderer 3D abyssal chasm border around corner islands"},
+    @{Source = $uiTheme; Needle = 'plate.Name = if area.Kind == "Island" then "IslandPlateau"'; Name = "UITheme 2D minimap/preview high-ground & island plateaus"},
+    @{Source = $uiTheme; Needle = 'rampFrame.Name = "TerrainRamp"'; Name = "UITheme 2D minimap/preview ramp rendering"},
+    @{Source = $uiTheme; Needle = 'block.Name = if isChasm then "AbyssalChasm"'; Name = "UITheme 2D minimap/preview abyssal chasm rendering"}
 )
 
 foreach ($check in $checks) {

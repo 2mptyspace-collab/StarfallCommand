@@ -393,7 +393,7 @@ function RoomManager:create(player, args, options)
 	local maxPlayers = tonumber(args.maxPlayers) or 8
 	maxPlayers = math.floor(math.clamp(maxPlayers, 2, 8))
 	local map = tostring(args.map or "")
-	if map == "" then map = "LostCanyon" end
+	if map == "" then map = "LostTemple" end
 	local mapModule, mapError = MapRegistry:getPublished(map)
 	if not mapModule then return {ok = false, error = Localization.localizeServerReason(mapError)} end
 	local mapSnapshot, snapshotError = publishedMapSnapshot(map)
@@ -897,10 +897,22 @@ function RoomManager:updateHostSettings(player, roomId, args)
 				old.map = args.map
 				old.mapVersion = tonumber(snapshot.MapVersion) or 1
 				old.mapSnapshot = snapshot
-				old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, old.map, "4:4")
+				old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, old.map, "2:2")
 				old.waitingRoom.map = args.map
-				if args.map == "Plains2v2" then
-					old.waitingRoom.mode = "2:2"
+				local targetMap = MapRegistry:getPublished(args.map)
+				if targetMap then
+					local supported = false
+					for _, supportedMode in targetMap.GameModes do
+						if supportedMode == old.waitingRoom.mode then
+							supported = true
+							break
+						end
+					end
+					if not supported then
+						local fallbackMode = if table.find(targetMap.GameModes, "2:2") then "2:2" else (targetMap.GameModes[1] or "1:1")
+						WaitingRoom.applyModeLayout(old.waitingRoom, fallbackMode, targetMap.MaxPlayers)
+					end
+					old.maxPlayers = math.min(tonumber(old.maxPlayers) or targetMap.MaxPlayers, targetMap.MaxPlayers)
 				end
 				updated = true
 			end
@@ -1140,11 +1152,20 @@ function RoomManager:setHostMap(player, roomId, mapId)
 	record, err = self:_updateRoom(roomId, function(old)
 		if typeof(old) ~= "table" or old.status == "starting" then return old end
 		if old.hostUserId ~= player.UserId then return old end
-		old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, mapId, "4:4")
+		old.waitingRoom = old.waitingRoom or WaitingRoom.create(old.id, old.hostUserId, old.hostDisplayName, mapId, "2:2")
 		old.waitingRoom.map = mapId
-		if mapId == "Plains2v2" then
-			WaitingRoom.applyModeLayout(old.waitingRoom, "2:2", mapModule.MaxPlayers)
+		local modeSupported = false
+		for _, supportedMode in mapModule.GameModes do
+			if supportedMode == old.waitingRoom.mode then
+				modeSupported = true
+				break
+			end
 		end
+		if not modeSupported then
+			local fallbackMode = if table.find(mapModule.GameModes, "2:2") then "2:2" else (mapModule.GameModes[1] or "1:1")
+			WaitingRoom.applyModeLayout(old.waitingRoom, fallbackMode, mapModule.MaxPlayers)
+		end
+		old.maxPlayers = math.min(WaitingRoom.modeMaxSlots(old.waitingRoom.mode), mapModule.MaxPlayers)
 		old.map = mapId
 		old.mapVersion = tonumber(mapSnapshot.MapVersion) or 1
 		old.mapSnapshot = mapSnapshot
