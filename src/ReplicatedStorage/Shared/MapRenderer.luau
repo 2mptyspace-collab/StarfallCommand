@@ -711,7 +711,8 @@ local function decorateMineralPatch(mineral: Part)
 	for i, s in shards do
 		local cf = CFrame.new(mineral.Position + s.pos)
 			* CFrame.Angles(math.rad(s.rot.X), math.rad(s.rot.Y), math.rad(s.rot.Z))
-		makeDecorWedge(crystals, "Shard" .. tostring(i), s.size, cf, s.col, s.mat, s.trans, false)
+		local shard = makeDecorWedge(crystals, "Shard" .. tostring(i), s.size, cf, s.col, s.mat, s.trans, false)
+		shard.CanQuery = true
 	end
 end
 
@@ -735,7 +736,8 @@ local function decorateGasVent(gas: Part)
 		local cf = CFrame.new(gas.Position + Vector3.new(r[1], 1.25, r[2]))
 			* CFrame.Angles(0, math.rad(r[3]), 0)
 			* CFrame.Angles(math.rad(-14), 0, 0)
-		makeDecorWedge(ventFolder, "CraterRim_" .. tostring(i), Vector3.new(4.3, 1.9, 2.0), cf, rimColor, Enum.Material.Basalt, 0, false)
+		local rim = makeDecorWedge(ventFolder, "CraterRim_" .. tostring(i), Vector3.new(4.3, 1.9, 2.0), cf, rimColor, Enum.Material.Basalt, 0, false)
+		rim.CanQuery = true
 	end
 
 	-- Glowing emerald Vespene vent core + lightweight rising gas plume (Rate = 7/sec)
@@ -750,6 +752,7 @@ local function decorateGasVent(gas: Part)
 		0.08,
 		false
 	)
+	core.CanQuery = true
 
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = "GasPlume"
@@ -1039,19 +1042,30 @@ function MapRenderer.renderWorld(parent: Instance, mapModule: any)
 	-- 6. Upgraded StarCraft-style Mineral Crystal Clusters (direct BasePart children of parent for server/client contracts)
 	for index, node in mapModule.MineralNodes do
 		local position = node.Position
+		local mineralId = "mineral-" .. tostring(index)
 		local mineral = makePart(parent, "MineralField", Vector3.new(7.4, 2.0, 5.4), Vector3.new(position.X, position.Y, position.Z), Color3.fromRGB(36, 42, 50), Enum.Material.Basalt, true, 0)
+		mineral:SetAttribute("EntityId", mineralId)
+		mineral:SetAttribute("EntityKind", "Resource")
 		mineral:SetAttribute("Resource", "Minerals")
+		mineral:SetAttribute("ResourceKind", "Minerals")
 		mineral:SetAttribute("Stock", tonumber(node.Amount) or 1000)
-		mineral:SetAttribute("NodeId", "mineral-" .. tostring(index))
+		mineral:SetAttribute("NodeId", mineralId)
+		mineral:SetAttribute("ResourceId", mineralId)
 		decorateMineralPatch(mineral)
 	end
 
 	-- 7. Upgraded Volcanic Vespene Gas Geysers with rising emerald ParticleEmitter plumes
-	for _, node in mapModule.GasNodes do
+	for index, node in mapModule.GasNodes do
 		local position = node.Position
+		local gasId = "gas-" .. tostring(index)
 		local gas = makePart(parent, "GasVent", Vector3.new(6.4, 3.0, 6.4), Vector3.new(position.X, position.Y, position.Z), Color3.fromRGB(36, 40, 38), Enum.Material.Basalt, true, 0)
+		gas:SetAttribute("EntityId", gasId)
+		gas:SetAttribute("EntityKind", "Resource")
 		gas:SetAttribute("Resource", "Gas")
+		gas:SetAttribute("ResourceKind", "Gas")
 		gas:SetAttribute("Stock", tonumber(node.Amount) or 500)
+		gas:SetAttribute("NodeId", gasId)
+		gas:SetAttribute("ResourceId", gasId)
 		decorateGasVent(gas)
 	end
 

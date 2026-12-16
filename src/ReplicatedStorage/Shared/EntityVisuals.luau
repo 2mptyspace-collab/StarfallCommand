@@ -33,7 +33,7 @@ local function addSubPart(
 	sub.Transparency = transparency or 0
 	sub.Anchored = false
 	sub.CanCollide = false
-	sub.CanQuery = false
+	sub.CanQuery = true
 	sub.CanTouch = false
 	sub.Massless = true
 	sub.TopSurface = Enum.SurfaceType.Smooth
@@ -137,9 +137,10 @@ function EntityVisuals.decorateEntity(root: BasePart, kind: string, team: number
 		addSubPart(root, folder, "Chassis", Vector3.new(2.4, 2.0, 2.6), CFrame.new(0, -0.4, 0), STEEL_MID, Enum.Material.Metal)
 		addSubPart(root, folder, "TopPlate", Vector3.new(2.2, 0.55, 2.2), CFrame.new(0, 0.85, 0.1), accent, Enum.Material.Metal)
 		addSubPart(root, folder, "CabVisor", Vector3.new(1.5, 0.85, 0.6), CFrame.new(0, 0.2, -1.2), VISOR_CYAN, Enum.Material.Neon)
-		-- Twin front mining prongs
+		-- Twin front mining prongs + carried resource crystal (hidden until worker carries Minerals/Gas)
 		addSubPart(root, folder, "ArmLeft", Vector3.new(0.45, 0.55, 1.5), CFrame.new(-1.1, -0.5, -1.6), AMBER_GLOW, Enum.Material.Metal)
 		addSubPart(root, folder, "ArmRight", Vector3.new(0.45, 0.55, 1.5), CFrame.new(1.1, -0.5, -1.6), AMBER_GLOW, Enum.Material.Metal)
+		addSubPart(root, folder, "CarryCargo", Vector3.new(1.15, 1.15, 1.15), CFrame.new(0, -0.35, -2.1) * CFrame.Angles(math.rad(18), math.rad(32), 0), VISOR_CYAN, Enum.Material.Neon, nil, 1)
 		-- Rear thruster pack
 		addSubPart(root, folder, "ThrusterPack", Vector3.new(1.6, 1.3, 0.7), CFrame.new(0, -0.2, 1.5), STEEL_DARK, Enum.Material.Metal)
 		addSubPart(root, folder, "ThrusterGlow", Vector3.new(1.1, 0.4, 0.35), CFrame.new(0, -0.6, 1.85), VISOR_CYAN, Enum.Material.Neon)
@@ -227,6 +228,22 @@ function EntityVisuals.setSiegeVisual(root: BasePart, sieged: boolean)
 		if sub and sub:IsA("BasePart") then
 			sub.Transparency = targetTrans
 		end
+	end
+end
+
+function EntityVisuals.setCarryVisual(root: BasePart, resourceKind: string?)
+	local folder = root:FindFirstChild("Visuals")
+	if not folder then return end
+	local cargo = folder:FindFirstChild("CarryCargo")
+	if not cargo or not cargo:IsA("BasePart") then return end
+	if resourceKind == "Minerals" then
+		cargo.Color = VISOR_CYAN
+		cargo.Transparency = 0.08
+	elseif resourceKind == "Gas" then
+		cargo.Color = EMERALD_GLOW
+		cargo.Transparency = 0.08
+	else
+		cargo.Transparency = 1
 	end
 end
 

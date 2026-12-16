@@ -61,6 +61,23 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
 
+### 빈 방 제목 검증 + 전 구간 RTS 게임 루프 & StarCraft 컨텍스트 3×3 커맨드 카드 정비(소스/빌드/정적 검증 기준, Studio·실기기 런타임 재검증 대기)
+
+소유자의 최신 빌드(`6f180cc`) Roblox Studio 실플레이 피드백을 바탕으로 방 생성 유효성 검증, 다중 파트 3D 레이캐스트·선택, 선택 대상별 3×3 커맨드 카드, 3D 건물 배치 고스트, 서버 전체 RTS 게임 루프(채집·건설·생산·전투·승패 판정)를 end-to-end로 감사·수정하고 정적 감사·빌드·회귀 검사를 통과했다.
+
+1. **방 생성 시 빈 방 제목 필수 검증 (`Main.client.luau`, `RoomManager.luau`, `Localization.luau`, `RoomManager_harness.luau`)**:
+   - 클라이언트 `ConfirmCreate`에서 방 이름 공백 제거 후 빈 문자열이면 `RoomAction Create`를 차단하고 `"방 제목을 입력해 주세요."`(`error.roomNameRequired`) 경고를 상태 배너와 `RoomErrorOverlay`에 표시하며 `UI.createName:CaptureFocus()`로 포커스를 이동한다.
+   - 서버 `RoomManager:create` 역시 빈 방 이름에 기본 방 제목을 자동 생성하지 않고 `{ok = false, error = Localization.t("error.roomNameRequired")}`를 반환한다.
+2. **다중 파트 3D 레이캐스트·GUI Inset 보정·선택 링·드래그 박스 (`Main.client.luau`, `EntityVisuals.luau`, `MapRenderer.luau`)**:
+   - `EntityVisuals` 시각 자식 파트와 `MapRenderer` 미네랄/가스 장식에 `CanQuery = true` 및 통일 속성(`EntityId`, `EntityKind`, `ResourceId`, `UnitType`, `BuildingId`)을 적용하고, 최대 5단계 조상을 추적하는 `resolveEntityFromHit`, `Workspace.Terrain` 기반 `raycastGround`, `IgnoreGuiInset = true` 클릭/드래그 수직 오차(~58px)를 제거하는 `toViewportPos`, `WorldToViewportPoint` 기반 드래그 박스(유닛 우선 최대 12기 / 유닛 없을 때만 건물 1동) 및 풋프린트 비례 `SelectionRing_`을 적용했다.
+3. **StarCraft 컨텍스트 3×3 커맨드 카드 & 3D `BuildGhost` 배치 프리뷰 (`Main.client.luau`)**:
+   - 선택 변경 즉시 PC 3×3 카드(`Fn.refreshCommandCard`)와 모바일 `MobileActionDock`(`Fn.syncMobileContext`)이 갱신된다: 미선택/`SupplyDepot`/`ConstructionSite` → 9칸 빈 슬롯(`EmptyCommandGrid`), `CommandCenter` → 일꾼 생산(`sf_Worker`)+집결지+취소, `Barracks` → 5종 유닛(`sf_*`)+집결지+취소, `Worker` → 이동/정지/공격/순찰/방어/채집/건설 서브메뉴(CC/Depot/Barracks + 실시간 녹색/적색 3D `BuildGhost` 배치), `Marine` → 기본 5종+스팀팩(`T`), `SiegeTank` → 기본 5종+시즈/탱크 모드(`O`), 공중 유닛 → 기본 5종.
+4. **서버 전체 RTS 게임 루프 버그 수정 (`Main.server.luau`, `CommandSystem.luau`, `EntityVisuals.luau`)**:
+   - 일꾼 채집 왕복 상태 머신(`Gameplay.stepGatherTrips` + `EntityVisuals.setCarryVisual` + `+8` 납품 자동 루프), 일꾼 건설 접근(`approaching`)→건설(`building`)→완공 교체 및 자기 자신 충돌 차단 제거(`canPlaceBuilding(..., ignorePart)`), 커맨드 센터/배럭 공통 5슬롯 생산 큐(`Train`/`Produce` + `Production` 진행 전송 + `findClearSpawnPosition` 고도 스폰 + 집결지 출격/자동 채집), 적 직접 클릭 추적 및 건물 반지름 공격 사거리 보정(근접 유닛도 건물 파괴 및 `MatchEnd` 도달 가능)을 완료했다.
+5. **정적 감사 · 회귀 검사 · 빌드 결과**:
+   - 전체 37개 `.luau` 토큰 기반 정적 감사: 구분자 오류 0건, 블록 균형 오류 0건(`OpenBlocks = 0`), Luau 모호 구문 0건, `src/` `:GetDebugId(` 0건, 함수당 최대 동시 지역 변수 `Main.client.luau` 135 / `Main.server.luau` 128(한도 180/200 미만), `Localization.luau` `ko`/`en` 466개 키 100% 일치(참조 누락 0건), 클라이언트 `UI.*` 246건/`Fn.*` 52건 미선언 0건.
+   - `.\build-place.ps1` 및 `.\tests\smoke_check.ps1` 종료 코드 0 통과(Roblox Studio 실플레이·실제 휴대폰/태블릿 기기·멀티플레이 런타임 검증은 소유자 확인 대기 상태다).
+
 ### 오리지널 StarCraft 1 `.scm` 기반 `LostTemple` 정글 월드 재구축(소스/빌드/정적/BFS 검증 기준, Studio·실기기 런타임 재검증 대기)
 
 소유자가 제공한 실제 StarCraft 1 맵 파일(`로스트 템플 (The Lost Temple).scm`)을 MPQ/PKWARE DCL 해제 및 `staredit\scenario.chk` 파싱으로 분석해 `LostTemple.luau`, `MapRenderer.luau`, `UITheme.luau`, `MapRegistry.luau`, `Localization.luau`에 100% 충실히 반영하고 정적 감사·6×6 BFS 연결성·빌드·회귀 검사를 통과했다.

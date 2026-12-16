@@ -944,4 +944,66 @@ if (-not $ltGridBlock.Success -or ([regex]::Matches($ltGridBlock.Groups[1].Value
     throw "LostTemple.luau must contain exact 64x64 .scm-parsed TerrainGrid rows"
 }
 
-Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, isolated channel/room chat, Hangul fonts, ambiguous-syntax audit, no GetDebugId, full-bleed 2D art, PreloadAsync, zero red hover stroke, centered ButtonLabel, uniform 1px crimson console, Patrol/Back icons, 4-bay StarCraft PC HUD, mobile LobbyUiScale & compact MobileTacticalHud, PC/Mobile battlefield camera pan, authentic SC1 .scm Jungle World LostTemple (104 minerals, 10 geysers, 4 spawns, 9 ramps, 64x64 TerrainGrid) & PBR rendering, and 31-asset verification found"
+# Stage 11: Non-empty Room Name Validation + End-to-End RTS Gameplay Loop & Context-Sensitive 3x3 Command Card
+$roomMgr = Get-Content -Raw -Encoding UTF8 (Join-Path $root "src\ServerScriptService\RoomManager.luau")
+$roomHarness = Get-Content -Raw -Encoding UTF8 (Join-Path $root "tests\RoomManager_harness.luau")
+$entityVis = Get-Content -Raw -Encoding UTF8 (Join-Path $root "src\ReplicatedStorage\Shared\EntityVisuals.luau")
+$mapRend = Get-Content -Raw -Encoding UTF8 (Join-Path $root "src\ReplicatedStorage\Shared\MapRenderer.luau")
+$cmdSys = Get-Content -Raw -Encoding UTF8 (Join-Path $root "src\ReplicatedStorage\Shared\CommandSystem.luau")
+
+if (-not $roomMgr.Contains('Localization.t("error.roomNameRequired")')) {
+    throw "RoomManager.luau must reject empty room names with error.roomNameRequired"
+}
+if (-not $roomHarness.Contains("방 제목을 입력해 주세요.")) {
+    throw "RoomManager_harness.luau must assert empty room name rejection"
+}
+if (-not $client.Contains('t("error.roomNameRequired")') -or -not $client.Contains('UI.createName:CaptureFocus()')) {
+    throw "Client Create Game must validate empty room name, show error.roomNameRequired, and focus UI.createName"
+}
+if (-not $client.Contains("local function resolveEntityFromHit(") -or -not $client.Contains("local function raycastGround(") -or -not $client.Contains("local function toViewportPos(")) {
+    throw "Client must implement ancestor-climbing resolveEntityFromHit, Terrain raycastGround, and GUI-inset-aware toViewportPos"
+}
+if (-not $client.Contains("WorldToViewportPoint(candidate.Position)")) {
+    throw "Client drag-box selection must project entity world positions via WorldToViewportPoint"
+}
+foreach ($cardMarker in @(
+    'EmptyCommandGrid',
+    'CommandCenterChoices',
+    'CC_TrainWorker',
+    'CC_SetRally',
+    'Barracks_SetRally',
+    'Fn.refreshCommandCard',
+    'Fn.syncMobileContext',
+    'BuildGhost',
+    'Fn.startBuildPlacement',
+    'Fn.cancelBuildPlacement'
+)) {
+    if (-not $client.Contains($cardMarker)) {
+        throw "Client context-sensitive 3x3 Command Card / 3D Build Ghost missing marker: $cardMarker"
+    }
+}
+if (-not $entityVis.Contains("sub.CanQuery = true") -or -not $entityVis.Contains("function EntityVisuals.setCarryVisual(")) {
+    throw "EntityVisuals.luau must keep visual sub-parts queryable for clicking and support setCarryVisual"
+}
+if (-not $mapRend.Contains('SetAttribute("ResourceId"') -or -not $mapRend.Contains('SetAttribute("EntityKind", "Resource")')) {
+    throw "MapRenderer.luau must tag Mineral/Gas nodes with ResourceId and EntityKind attributes"
+}
+if (-not $cmdSys.Contains('action.type == "Train"') -or -not $cmdSys.Contains("normalized.unitIds = cleanIds")) {
+    throw "CommandSystem.luau must accept Train actions and preserve unitIds"
+}
+foreach ($srvMarker in @(
+    'Gameplay.stepGatherTrips',
+    'Gameplay.findClearSpawnPosition',
+    'Gameplay.cancelWorkerConstruction',
+    'action.type == "Train"',
+    'EntityVisuals.setCarryVisual',
+    'job.phase == "approaching"',
+    'job.phase = "building"',
+    'type = "Production"'
+)) {
+    if (-not $server.Contains($srvMarker)) {
+        throw "Main.server.luau end-to-end RTS gameplay loop missing marker: $srvMarker"
+    }
+}
+
+Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, empty room-name validation, optional-service startup, isolated channel/room chat, Hangul fonts, ambiguous-syntax audit, no GetDebugId, full-bleed 2D art, PreloadAsync, zero red hover stroke, centered ButtonLabel, uniform 1px crimson console, Patrol/Back icons, 4-bay StarCraft PC HUD, context-sensitive 3x3 Command Card + 3D Build Ghost + multi-part raycast + end-to-end RTS gameplay loop, mobile LobbyUiScale & compact MobileTacticalHud, PC/Mobile battlefield camera pan, authentic SC1 .scm Jungle World LostTemple (104 minerals, 10 geysers, 4 spawns, 9 ramps, 64x64 TerrainGrid) & PBR rendering, and 31-asset verification found"

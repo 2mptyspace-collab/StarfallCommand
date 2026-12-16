@@ -115,6 +115,10 @@ function Harness.detectServerRole(privateServerId, roleAttribute)
 end
 
 function Harness.createPasswordRoomRecord(args, salt, crypto)
+	local rawName = type(args.name) == "string" and (args.name:match("^%s*(.-)%s*$") or "") or ""
+	if rawName == "" then
+		return false, "방 제목을 입력해 주세요."
+	end
 	local visibility = args.visibility == "private" and "private" or "public"
 	local trimmed = type(args.password) == "string" and (args.password:match("^%s*(.-)%s*$") or "") or ""
 	if visibility == "private" then
@@ -431,11 +435,15 @@ function Harness.run()
 		assertEqual(crypto.constantTimeEqual("abcd", "abcd"), true, "constantTimeEqual match")
 		assertEqual(crypto.constantTimeEqual("abcd", "abce"), false, "constantTimeEqual mismatch")
 
-		local okEmptyPriv, emptyErr = Harness.createPasswordRoomRecord({visibility = "private", password = "   "}, "salt-empty", crypto)
+		local okEmptyName, emptyNameErr = Harness.createPasswordRoomRecord({name = "   ", visibility = "public"}, "salt-noname", crypto)
+		assertEqual(okEmptyName, false, "room creation rejects empty room name")
+		assertEqual(emptyNameErr, "방 제목을 입력해 주세요.", "empty room name error message")
+
+		local okEmptyPriv, emptyErr = Harness.createPasswordRoomRecord({name = "Private Test", visibility = "private", password = "   "}, "salt-empty", crypto)
 		assertEqual(okEmptyPriv, false, "private room rejects empty password")
 		assertEqual(type(emptyErr) == "string", true, "private empty password error message")
 
-		local okPriv, privRecord = Harness.createPasswordRoomRecord({visibility = "private", password = "starfall-42"}, "salt-room-001", crypto)
+		local okPriv, privRecord = Harness.createPasswordRoomRecord({name = "Private Room", visibility = "private", password = "starfall-42"}, "salt-room-001", crypto)
 		assertEqual(okPriv, true, "private password room creation")
 		assertEqual(privRecord.hasPassword, true, "private room marks hasPassword")
 		assertEqual(privRecord.password, nil, "server record never stores plaintext password")
@@ -452,7 +460,7 @@ function Harness.run()
 		local okJoinBad = Harness.verifyCrossLobbyJoin(privRecord, "wrong-pass", crypto)
 		assertEqual(okJoinBad, false, "cross-lobby join rejects wrong password")
 
-		local okPub, pubRecord = Harness.createPasswordRoomRecord({visibility = "public", password = "stray-input"}, "salt-unused", crypto)
+		local okPub, pubRecord = Harness.createPasswordRoomRecord({name = "Public Room", visibility = "public", password = "stray-input"}, "salt-unused", crypto)
 		assertEqual(okPub, true, "public room succeeds even with stray password text")
 		assertEqual(pubRecord.hasPassword, false, "public room clears stray password")
 		assertEqual(pubRecord.passwordHash, nil, "public room stores no passwordHash")

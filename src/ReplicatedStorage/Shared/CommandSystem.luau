@@ -77,6 +77,16 @@ function CommandSystem.normalizeAction(action: any)
 	if typeof(action.sequence) == "number" then
 		normalized.sequence = math.floor(action.sequence)
 	end
+	if typeof(action.unitIds) == "table" then
+		local cleanIds = {}
+		for _, id in action.unitIds do
+			if type(id) == "string" and id ~= "" then
+				table.insert(cleanIds, id)
+				if #cleanIds >= CommandSystem.MAX_SELECTION then break end
+			end
+		end
+		normalized.unitIds = cleanIds
+	end
 	if action.type == "Move" or action.type == "Attack" or action.type == "AttackMove" or action.type == "Patrol" or action.type == "Gather" or action.type == "Build" or action.type == "Ping" or action.type == "Defend" then
 		if action.type == "Attack" or action.type == "AttackMove" or action.type == "Patrol" then
 			normalized.target = typeof(action.target) == "Vector3" and action.target or nil
@@ -87,14 +97,24 @@ function CommandSystem.normalizeAction(action: any)
 			normalized.position = typeof(action.position) == "Vector3" and action.position or nil
 		end
 	end
-	if action.type == "Produce" then
+	if action.type == "Gather" then
+		normalized.resourceId = typeof(action.resourceId) == "string" and action.resourceId ~= "" and action.resourceId or nil
+	end
+	if action.type == "Produce" or action.type == "Train" then
 		normalized.unit = typeof(action.unit) == "string" and action.unit or nil
+		normalized.unitType = typeof(action.unitType) == "string" and action.unitType or nil
+		normalized.buildingId = typeof(action.buildingId) == "string" and action.buildingId ~= "" and action.buildingId or nil
 	end
 	if action.type == "Build" then
 		normalized.building = typeof(action.building) == "string" and action.building or nil
+		normalized.buildingType = typeof(action.buildingType) == "string" and action.buildingType or nil
+		normalized.workerId = typeof(action.workerId) == "string" and action.workerId ~= "" and action.workerId or nil
 	end
-	if action.type == "Produce" or action.type == "CancelProduction" then
+	if action.type == "Produce" or action.type == "Train" or action.type == "CancelProduction" then
 		normalized.queueId = typeof(action.queueId) == "string" and action.queueId or nil
+		if typeof(action.buildingId) == "string" and action.buildingId ~= "" then
+			normalized.buildingId = action.buildingId
+		end
 	end
 	if action.type == "SetRally" then
 		normalized.buildingId = typeof(action.buildingId) == "string" and action.buildingId or nil
@@ -104,16 +124,6 @@ function CommandSystem.normalizeAction(action: any)
 	end
 	if action.type == "Ability" then
 		normalized.ability = typeof(action.ability) == "string" and action.ability or nil
-		if typeof(action.unitIds) == "table" then
-			local cleanIds = {}
-			for _, id in action.unitIds do
-				if type(id) == "string" and id ~= "" then
-					table.insert(cleanIds, id)
-					if #cleanIds >= CommandSystem.MAX_SELECTION then break end
-				end
-			end
-			normalized.unitIds = cleanIds
-		end
 	end
 	return normalized
 end
@@ -123,7 +133,10 @@ function CommandSystem.isValidAction(action: any)
 	if not normalized then
 		return false
 	end
-	if normalized.type == "Move" or normalized.type == "Gather" or normalized.type == "Build" or normalized.type == "Ping" or normalized.type == "Defend" then
+	if normalized.type == "Gather" then
+		return normalized.position ~= nil or normalized.resourceId ~= nil
+	end
+	if normalized.type == "Move" or normalized.type == "Build" or normalized.type == "Ping" or normalized.type == "Defend" then
 		return normalized.position ~= nil
 	end
 	if normalized.type == "Attack" or normalized.type == "AttackMove" or normalized.type == "Patrol" then
@@ -135,7 +148,7 @@ function CommandSystem.isValidAction(action: any)
 	if normalized.type == "Ability" then
 		return normalized.ability ~= nil
 	end
-	if normalized.type == "Produce" or normalized.type == "CancelProduction" or normalized.type == "Stop" or normalized.type == "Defend" then
+	if normalized.type == "Produce" or normalized.type == "Train" or normalized.type == "CancelProduction" or normalized.type == "Stop" or normalized.type == "Defend" then
 		return true
 	end
 	if normalized.type == "Surrender" then
