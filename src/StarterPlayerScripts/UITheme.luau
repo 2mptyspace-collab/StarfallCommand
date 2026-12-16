@@ -71,40 +71,40 @@ local BUTTON_STYLES = {
 	-- Classic heavy-beveled dark iron/bronze Battle.net sidebar button
 	bnetNav = {
 		bg = Color3.fromHex("#2B2520"),
-		bgHover = Color3.fromHex("#3D3026"),
+		bgHover = Color3.fromHex("#3D3630"),
 		bgDown = Color3.fromHex("#1B1612"),
 		stroke = Color3.fromHex("#7D6B57"),
-		strokeHover = Color3.fromHex("#E04545"),
+		strokeHover = Color3.fromHex("#A89680"),
 		text = Color3.fromHex("#F5ECD8"),
-		textHover = Color3.fromHex("#FFF5E0"),
+		textHover = Color3.fromHex("#FFFFFF"),
 	},
-	-- Pitch-black recessed with razor-sharp 1px crimson border & Battle.net glowing green text
+	-- Pitch-black recessed with crisp border & Battle.net glowing green text
 	crimsonGreen = {
-		bg = Color3.fromHex("#0D0A0C"),
-		bgHover = Color3.fromHex("#240D10"),
-		bgDown = Color3.fromHex("#160709"),
-		stroke = Color3.fromHex("#B32424"),
-		strokeHover = Color3.fromHex("#EF4444"),
+		bg = Color3.fromHex("#0D0E12"),
+		bgHover = Color3.fromHex("#182026"),
+		bgDown = Color3.fromHex("#08090C"),
+		stroke = Color3.fromHex("#3F4C5A"),
+		strokeHover = Color3.fromHex("#64788C"),
 		text = Color3.fromHex("#4ADE80"),
 		textHover = Color3.fromHex("#86EFAC"),
 	},
-	-- Pitch-black recessed with 1px crimson border & bright crisp white text
+	-- Pitch-black recessed with crisp border & bright crisp white text
 	crimson = {
-		bg = Color3.fromHex("#140D10"),
-		bgHover = Color3.fromHex("#291115"),
-		bgDown = Color3.fromHex("#0F080A"),
-		stroke = Color3.fromHex("#A82424"),
-		strokeHover = Color3.fromHex("#EF4444"),
+		bg = Color3.fromHex("#14171E"),
+		bgHover = Color3.fromHex("#222834"),
+		bgDown = Color3.fromHex("#0C0E13"),
+		stroke = Color3.fromHex("#4B5563"),
+		strokeHover = Color3.fromHex("#7A8699"),
 		text = Color3.fromHex("#F3F4F6"),
 		textHover = Color3.fromHex("#FFFFFF"),
 	},
-	-- Industrial dark crimson-steel primary CTA (zero flat blue!)
+	-- Industrial dark steel primary CTA
 	primary = {
-		bg = Color3.fromHex("#2B1216"),
-		bgHover = Color3.fromHex("#421920"),
-		bgDown = Color3.fromHex("#1B0B0E"),
-		stroke = Color3.fromHex("#D93838"),
-		strokeHover = Color3.fromHex("#F87171"),
+		bg = Color3.fromHex("#1F2633"),
+		bgHover = Color3.fromHex("#2E384B"),
+		bgDown = Color3.fromHex("#141922"),
+		stroke = Color3.fromHex("#64748B"),
+		strokeHover = Color3.fromHex("#94A3B8"),
 		text = Color3.fromHex("#FFFFFF"),
 		textHover = Color3.fromHex("#FEF3C7"),
 	},
@@ -124,7 +124,7 @@ local BUTTON_STYLES = {
 		bgHover = Color3.fromHex("#2E3440"),
 		bgDown = Color3.fromHex("#14171D"),
 		stroke = Color3.fromHex("#665B4E"),
-		strokeHover = Color3.fromHex("#D93838"),
+		strokeHover = Color3.fromHex("#94A3B8"),
 		text = Color3.fromHex("#E5E7EB"),
 		textHover = Color3.fromHex("#FFFFFF"),
 	},
@@ -138,23 +138,23 @@ local BUTTON_STYLES = {
 		text = Color3.fromHex("#A7F3D0"),
 		textHover = Color3.fromHex("#ECFDF5"),
 	},
-	-- Deep alert crimson
+	-- Deep alert crimson (no glowing red hover outline)
 	danger = {
 		bg = Color3.fromHex("#471217"),
-		bgHover = Color3.fromHex("#661820"),
+		bgHover = Color3.fromHex("#5E1B22"),
 		bgDown = Color3.fromHex("#2E0B0E"),
-		stroke = Color3.fromHex("#EF4444"),
-		strokeHover = Color3.fromHex("#FCA5A5"),
+		stroke = Color3.fromHex("#7F2B32"),
+		strokeHover = Color3.fromHex("#A1464E"),
 		text = Color3.fromHex("#FEE2E2"),
 		textHover = Color3.fromHex("#FFFFFF"),
 	},
 	-- Recessed dark terminal ghost button
 	ghost = {
 		bg = Color3.fromHex("#111318"),
-		bgHover = Color3.fromHex("#221215"),
+		bgHover = Color3.fromHex("#1D212B"),
 		bgDown = Color3.fromHex("#090A0D"),
-		stroke = Color3.fromHex("#5E2929"),
-		strokeHover = Color3.fromHex("#D93838"),
+		stroke = Color3.fromHex("#374151"),
+		strokeHover = Color3.fromHex("#6B7280"),
 		text = Color3.fromHex("#D1D5DB"),
 		textHover = Color3.fromHex("#F9FAFB"),
 	},
@@ -379,18 +379,17 @@ function UITheme.createArmorFrame(parent: Instance, opts: {[string]: any})
 	return frame, frame
 end
 
--- Pitch-black recessed console viewport with crisp sf_ConsolePanelFrame metallic/crimson border
+-- Crisp aspect-ratio-independent dark translucent console with uniform 1px crimson border & clean inner padding
 function UITheme.createCrimsonConsole(parent: Instance, opts: {[string]: any})
-	local consoleFrameId = if opts.useFrameArt ~= false then AssetCatalog.getConsolePanelFrame() else nil
-	local hasFrameArt = consoleFrameId ~= nil
+	local useContentWrapper = opts.useFrameArt ~= false
 
 	local console = Instance.new("Frame")
 	console.Name = opts.name or "CrimsonConsole"
 	console.AnchorPoint = opts.anchorPoint or Vector2.zero
 	console.Position = opts.position or UDim2.new()
 	console.Size = opts.size or UDim2.fromOffset(240, 160)
-	console.BackgroundColor3 = opts.backgroundColor or UITheme.Colors.Void
-	console.BackgroundTransparency = if opts.backgroundTransparency ~= nil then opts.backgroundTransparency else (if hasFrameArt then 0.14 else 0)
+	console.BackgroundColor3 = opts.backgroundColor or Color3.fromHex("#06080E")
+	console.BackgroundTransparency = if opts.backgroundTransparency ~= nil then opts.backgroundTransparency else 0.16
 	console.BorderSizePixel = 0
 	console.Active = opts.active == true
 	console.ClipsDescendants = opts.clipsDescendants ~= false
@@ -400,54 +399,49 @@ function UITheme.createCrimsonConsole(parent: Instance, opts: {[string]: any})
 	end
 	console.Parent = parent
 
-	if hasFrameArt then
-		addCorner(console, opts.cornerRadius or 2)
-		addStroke(console, opts.strokeColor or UITheme.Colors.CrimsonBorder, opts.strokeThickness or 1, 0.72)
+	addCorner(console, opts.cornerRadius or 2)
+	addStroke(
+		console,
+		opts.strokeColor or Color3.fromHex("#991B1B"),
+		opts.strokeThickness or 1,
+		opts.strokeTransparency or 0
+	)
 
-		local frameArt = Instance.new("ImageLabel")
-		frameArt.Name = "ConsoleFrameArt"
-		frameArt.AnchorPoint = Vector2.new(0.5, 0.5)
-		frameArt.Position = UDim2.fromScale(0.5, 0.5)
-		frameArt.Size = UDim2.fromScale(1.06, 1.06)
-		frameArt.BackgroundTransparency = 1
-		frameArt.BorderSizePixel = 0
-		frameArt.Image = consoleFrameId :: string
-		frameArt.ScaleType = Enum.ScaleType.Stretch
-		frameArt.Active = false
-		frameArt.ZIndex = 1
-		frameArt.Parent = console
+	if opts.topGlow then
+		local glow = Instance.new("Frame")
+		glow.Name = "CrimsonTopGlow"
+		glow.Position = UDim2.fromOffset(1, 0)
+		glow.Size = UDim2.new(1, -2, 0, 1)
+		glow.BackgroundColor3 = UITheme.Colors.CrimsonBright
+		glow.BackgroundTransparency = 0.45
+		glow.BorderSizePixel = 0
+		glow.Active = false
+		glow.ZIndex = 1
+		glow.Parent = console
+	end
 
-		local padX = opts.contentInsetX or opts.contentInset or 16
-		local padY = opts.contentInsetY or opts.contentInset or 14
-		local scaleX = opts.contentInsetScaleX or 0.015
-		local scaleY = opts.contentInsetScaleY or 0.015
+	if useContentWrapper then
+		local padX = opts.contentInsetX or opts.contentInset or 12
+		local padY = opts.contentInsetY or opts.contentInset or 12
 		local content = Instance.new("Frame")
 		content.Name = "ConsoleContent"
-		content.Position = UDim2.new(scaleX, padX, scaleY, padY)
-		content.Size = UDim2.new(1 - scaleX * 2, -padX * 2, 1 - scaleY * 2, -padY * 2)
+		content.Position = UDim2.fromScale(0, 0)
+		content.Size = UDim2.fromScale(1, 1)
 		content.BackgroundTransparency = 1
 		content.BorderSizePixel = 0
 		content.ClipsDescendants = true
 		content.Active = false
 		content.ZIndex = 2
 		content.Parent = console
-		return console, content
-	else
-		addCorner(console, opts.cornerRadius or 2)
-		addStroke(console, opts.strokeColor or UITheme.Colors.CrimsonBorder, opts.strokeThickness or 1, opts.strokeTransparency or 0)
 
-		if opts.topGlow then
-			local glow = Instance.new("Frame")
-			glow.Name = "CrimsonTopGlow"
-			glow.Position = UDim2.fromOffset(1, 0)
-			glow.Size = UDim2.new(1, -2, 0, 1)
-			glow.BackgroundColor3 = UITheme.Colors.CrimsonBright
-			glow.BackgroundTransparency = 0.35
-			glow.BorderSizePixel = 0
-			glow.Active = false
-			glow.ZIndex = 1
-			glow.Parent = console
-		end
+		local contentPad = Instance.new("UIPadding")
+		contentPad.Name = "ConsolePadding"
+		contentPad.PaddingLeft = UDim.new(0, padX)
+		contentPad.PaddingRight = UDim.new(0, padX)
+		contentPad.PaddingTop = UDim.new(0, padY)
+		contentPad.PaddingBottom = UDim.new(0, padY)
+		contentPad.Parent = content
+		return console, content
 	end
 
 	return console, console
@@ -849,21 +843,23 @@ function UITheme.setBadgeTone(badge: TextLabel, text: string, accent: Color3)
 	end
 end
 
-local METAL_COLOR_NORMAL = Color3.fromRGB(225, 225, 232)
-local METAL_COLOR_HOVER = Color3.fromRGB(255, 210, 175)
-local METAL_COLOR_PRESS = Color3.fromRGB(185, 165, 160)
-local METAL_STROKE_HOVER = Color3.fromRGB(235, 75, 55)
-local METAL_TEXT_HOVER = Color3.fromHex("#FFF5E0")
+local METAL_COLOR_NORMAL = Color3.fromRGB(220, 222, 230)
+local METAL_COLOR_HOVER = Color3.fromRGB(255, 255, 255)
+local METAL_COLOR_PRESS = Color3.fromRGB(180, 184, 194)
+local METAL_COLOR_ACTIVE = Color3.fromRGB(246, 248, 255)
+local METAL_TEXT_HOVER = Color3.fromRGB(255, 255, 255)
 
 local function metalTintForStyle(styleName: string): Color3
-	if styleName == "danger" or styleName == "primary" then
-		return Color3.fromRGB(242, 206, 208)
+	if styleName == "danger" then
+		return Color3.fromRGB(238, 196, 200)
+	elseif styleName == "primary" then
+		return Color3.fromRGB(238, 240, 248)
 	elseif styleName == "amber" then
-		return Color3.fromRGB(245, 228, 194)
+		return Color3.fromRGB(246, 230, 196)
 	elseif styleName == "success" then
 		return Color3.fromRGB(205, 240, 218)
 	elseif styleName == "ghost" then
-		return Color3.fromRGB(190, 194, 205)
+		return Color3.fromRGB(188, 192, 204)
 	end
 	return METAL_COLOR_NORMAL
 end
@@ -878,7 +874,9 @@ function UITheme.styleButton(btn: TextButton, styleName: string?)
 		btn.BackgroundTransparency = 1
 		local bgImage = btn:FindFirstChild("BgImage")
 		if bgImage and bgImage:IsA("ImageLabel") then
-			bgImage.ImageColor3 = metalTintForStyle(resolvedStyle)
+			bgImage.ImageColor3 = if btn:GetAttribute("ThemeActive") == true
+				then METAL_COLOR_ACTIVE
+				else metalTintForStyle(resolvedStyle)
 		end
 	else
 		btn.BackgroundColor3 = spec.bg
@@ -894,27 +892,19 @@ function UITheme.styleButton(btn: TextButton, styleName: string?)
 		buttonLabel.TextColor3 = spec.text
 	end
 	local stroke = btn:FindFirstChildOfClass("UIStroke")
-	if stroke then
+	if stroke and not usesMetalArt then
 		stroke.Color = spec.stroke
-		if usesMetalArt then
-			stroke.Thickness = 1
-			stroke.Transparency = 0.35
-		else
-			stroke.Transparency = 0
-		end
+		stroke.Transparency = 0
 	end
 end
 
 function UITheme.setButtonActive(btn: TextButton, active: boolean, activeStyle: string?, inactiveStyle: string?)
 	btn:SetAttribute("ThemeActive", active)
 	UITheme.styleButton(btn, active and (activeStyle or "primary") or (inactiveStyle or "secondary"))
-	local stroke = btn:FindFirstChildOfClass("UIStroke")
-	if stroke then
-		if btn:GetAttribute("UseMetalArt") == true then
-			stroke.Thickness = if active then 1.4 else 1
-			stroke.Transparency = if active then 0.1 else 0.35
-		else
-			stroke.Thickness = active and 1.8 or 1
+	if btn:GetAttribute("UseMetalArt") ~= true then
+		local stroke = btn:FindFirstChildOfClass("UIStroke")
+		if stroke then
+			stroke.Thickness = active and 1.6 or 1
 		end
 	end
 end
@@ -923,7 +913,7 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 	local styleName = opts.style or "secondary"
 	local spec = BUTTON_STYLES[styleName] or BUTTON_STYLES.secondary
 	-- Keep sf_MetalButtonNormal geometry strictly constant across Normal/Hover/Press
-	-- (never swap bgImage.Image to MetalButtonHover so button pixel dimensions never jump on hover!)
+	-- (never swap bgImage.Image to MetalButtonHover and NEVER add a red hover UIStroke!)
 	local normalImg = if opts.useMetalArt ~= false then AssetCatalog.getMetalButtonNormal() else nil
 	local useMetalArt = normalImg ~= nil
 
@@ -945,9 +935,8 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 	btn.Font = opts.font or UITheme.Fonts.Heading
 	btn.TextSize = opts.textSize or 14
 	btn.TextWrapped = opts.wrapped == true
-	if opts.xAlign then
-		btn.TextXAlignment = opts.xAlign
-	end
+	btn.TextXAlignment = opts.xAlign or Enum.TextXAlignment.Center
+	btn.TextYAlignment = opts.yAlign or Enum.TextYAlignment.Center
 	btn.ZIndex = opts.zIndex or 2
 	if opts.layoutOrder then
 		btn.LayoutOrder = opts.layoutOrder
@@ -959,7 +948,10 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 	local radius = opts.cornerRadius ~= nil and opts.cornerRadius or 2
 	addCorner(btn, radius)
 	local baseStrokeThickness = opts.strokeThickness or 1
-	local stroke = addStroke(btn, opts.strokeColor or spec.stroke, baseStrokeThickness, if useMetalArt then 0.35 else 0)
+	local stroke: UIStroke? = nil
+	if not useMetalArt then
+		stroke = addStroke(btn, opts.strokeColor or spec.stroke, baseStrokeThickness, opts.strokeTransparency or 0)
+	end
 	-- Never attach UIGradient directly to TextButton: in Roblox, UIGradient multiplies TextColor3 and darkens text!
 
 	local bgImage: ImageLabel? = nil
@@ -984,7 +976,7 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 		fgLabel.Name = "ButtonLabel"
 		fgLabel.AnchorPoint = Vector2.new(0.5, 0.5)
 		fgLabel.Position = UDim2.fromScale(0.5, 0.5)
-		fgLabel.Size = UDim2.new(1, -12, 1, -4)
+		fgLabel.Size = UDim2.new(1, -16, 1, -6)
 		fgLabel.AutomaticSize = Enum.AutomaticSize.None
 		fgLabel.BackgroundTransparency = 1
 		fgLabel.BorderSizePixel = 0
@@ -1041,7 +1033,7 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 			leftGlow.Name = "SideAccent"
 			leftGlow.Position = UDim2.fromOffset(0, 3)
 			leftGlow.Size = UDim2.new(0, 3, 1, -6)
-			leftGlow.BackgroundColor3 = UITheme.Colors.CrimsonBright
+			leftGlow.BackgroundColor3 = UITheme.Colors.BronzeLight
 			leftGlow.BorderSizePixel = 0
 			leftGlow.Active = false
 			leftGlow.ZIndex = 1
@@ -1067,7 +1059,7 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 		pill.ZIndex = 3
 		pill.Parent = btn
 		addCorner(pill, 2)
-		addStroke(pill, UITheme.Colors.CrimsonBorder, 1, 0.25)
+		addStroke(pill, UITheme.Colors.BronzeLight, 1, 0.35)
 	end
 
 	local function currentStyleKey(): string
@@ -1083,16 +1075,16 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 	local function applyHoverVisual()
 		local s = currentSpec()
 		if bgImage then
+			-- Clean subtle brightness lift only (ZERO red hover UIStroke!)
 			bgImage.ImageColor3 = METAL_COLOR_HOVER
-			stroke.Color = METAL_STROKE_HOVER
-			stroke.Thickness = 1.5
-			stroke.Transparency = 0
 			if buttonLabel then
 				buttonLabel.TextColor3 = s.textHover or METAL_TEXT_HOVER
 			end
 		else
 			btn.BackgroundColor3 = s.bgHover
-			stroke.Color = s.strokeHover
+			if stroke then
+				stroke.Color = opts.strokeColor or s.strokeHover
+			end
 			if s.textHover and not opts.textColor then
 				btn.TextColor3 = s.textHover
 			end
@@ -1103,17 +1095,16 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 		local s = currentSpec()
 		local isActive = btn:GetAttribute("ThemeActive") == true
 		if bgImage then
-			bgImage.ImageColor3 = metalTintForStyle(currentStyleKey())
-			stroke.Color = opts.strokeColor or s.stroke
-			stroke.Thickness = if isActive then 1.4 else baseStrokeThickness
-			stroke.Transparency = if isActive then 0.1 else 0.35
+			bgImage.ImageColor3 = if isActive then METAL_COLOR_ACTIVE else metalTintForStyle(currentStyleKey())
 			if buttonLabel then
 				buttonLabel.TextColor3 = btn.TextColor3
 			end
 		else
 			btn.BackgroundColor3 = s.bg
-			stroke.Color = opts.strokeColor or s.stroke
-			stroke.Thickness = if isActive then 1.8 else baseStrokeThickness
+			if stroke then
+				stroke.Color = opts.strokeColor or s.stroke
+				stroke.Thickness = if isActive then 1.6 else baseStrokeThickness
+			end
 			if not opts.textColor then
 				btn.TextColor3 = s.text
 			end
@@ -1132,9 +1123,6 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 		local s = currentSpec()
 		if bgImage then
 			bgImage.ImageColor3 = METAL_COLOR_PRESS
-			stroke.Color = METAL_STROKE_HOVER
-			stroke.Thickness = 1.5
-			stroke.Transparency = 0
 			if buttonLabel then
 				buttonLabel.TextColor3 = METAL_TEXT_HOVER
 			end
@@ -1242,23 +1230,38 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	local minH = if typeof(opts.minSize) == "Vector2" then opts.minSize.Y else math.min(180, maxH)
 	local scaleSize = opts.scaleSize or UDim2.fromScale(0.92, 0.90)
 
-	local dialog, dialogContent = UITheme.createArmorFrame(backdrop, {
-		name = opts.dialogName or "Dialog",
-		anchorPoint = Vector2.new(0.5, 0.5),
-		position = UDim2.fromScale(0.5, 0.5),
-		size = scaleSize,
-		backgroundTransparency = if opts.dialogTransparency ~= nil then opts.dialogTransparency else 0.30,
-		strokeColor = opts.accentColor or UITheme.Colors.BronzeLight,
-		strokeThickness = 2,
-		clipsDescendants = true,
-		contentInsetX = 18,
-		contentInsetY = 16,
-		contentInsetScaleX = 0.018,
-		contentInsetScaleY = 0.018,
-		hazardStripes = true,
-		rivets = true,
-		active = true,
-	})
+	local dialog = Instance.new("Frame")
+	dialog.Name = opts.dialogName or "Dialog"
+	dialog.AnchorPoint = Vector2.new(0.5, 0.5)
+	dialog.Position = UDim2.fromScale(0.5, 0.5)
+	dialog.Size = scaleSize
+	dialog.BackgroundColor3 = Color3.fromHex("#080B11")
+	dialog.BackgroundTransparency = if opts.dialogTransparency ~= nil then math.min(opts.dialogTransparency, 0.14) else 0.08
+	dialog.BorderSizePixel = 0
+	dialog.ClipsDescendants = true
+	dialog.Active = true
+	dialog.ZIndex = 2
+	dialog.Parent = backdrop
+	addCorner(dialog, 3)
+	addStroke(dialog, Color3.fromHex("#991B1B"), 1, 0)
+
+	local dialogContent = Instance.new("Frame")
+	dialogContent.Name = "DialogContent"
+	dialogContent.Position = UDim2.fromScale(0, 0)
+	dialogContent.Size = UDim2.fromScale(1, 1)
+	dialogContent.BackgroundTransparency = 1
+	dialogContent.BorderSizePixel = 0
+	dialogContent.ClipsDescendants = true
+	dialogContent.Active = false
+	dialogContent.ZIndex = 2
+	dialogContent.Parent = dialog
+	local dialogPad = Instance.new("UIPadding")
+	dialogPad.Name = "DialogPadding"
+	dialogPad.PaddingLeft = UDim.new(0, 14)
+	dialogPad.PaddingRight = UDim.new(0, 14)
+	dialogPad.PaddingTop = UDim.new(0, 12)
+	dialogPad.PaddingBottom = UDim.new(0, 12)
+	dialogPad.Parent = dialogContent
 
 	local sizeConstraint = Instance.new("UISizeConstraint")
 	sizeConstraint.Name = "ModalSizeConstraint"
@@ -2327,6 +2330,7 @@ function UITheme.createCommandSlot(parent: Instance, opts: {[string]: any}): Tex
 		wrapped = true,
 		useMetalArt = not hasIcon,
 		zIndex = opts.zIndex or 44,
+		layoutOrder = opts.layoutOrder,
 		onClick = opts.onClick,
 	})
 	btn.ClipsDescendants = true
@@ -2339,7 +2343,7 @@ function UITheme.createCommandSlot(parent: Instance, opts: {[string]: any}): Tex
 		iconImg.Name = "CommandIcon"
 		iconImg.AnchorPoint = Vector2.new(0.5, 0.5)
 		iconImg.Position = UDim2.fromScale(0.5, 0.5)
-		iconImg.Size = UDim2.new(1, -4, 1, -4)
+		iconImg.Size = UDim2.new(1, -2, 1, -2)
 		iconImg.BackgroundTransparency = 1
 		iconImg.BorderSizePixel = 0
 		iconImg.Image = opts.assetId
@@ -2355,23 +2359,23 @@ function UITheme.createCommandSlot(parent: Instance, opts: {[string]: any}): Tex
 		if hotkeyPill and hotkeyPill:IsA("TextLabel") then
 			hotkeyPill.AnchorPoint = Vector2.new(0, 0)
 			hotkeyPill.Position = UDim2.fromOffset(2, 2)
-			hotkeyPill.Size = UDim2.fromOffset(16, 13)
+			hotkeyPill.Size = UDim2.fromOffset(15, 12)
 			hotkeyPill.BackgroundColor3 = Color3.fromRGB(4, 6, 10)
 			hotkeyPill.BackgroundTransparency = 0.25
-			hotkeyPill.TextSize = 9
+			hotkeyPill.TextSize = 8
 			hotkeyPill.ZIndex = 5
 		end
 
 		-- Sleek translucent dark bottom caption strip so artwork fills 100% of the tile cleanly
 		local captionStrip = UITheme.createLabel(btn, {
 			name = "SlotCaption",
-			position = UDim2.new(0, 0, 1, -15),
-			size = UDim2.new(1, 0, 0, 15),
+			position = UDim2.new(0, 0, 1, -13),
+			size = UDim2.new(1, 0, 0, 13),
 			backgroundColor = Color3.fromRGB(4, 6, 10),
 			backgroundTransparency = 0.35,
 			text = btn.Text,
 			font = UITheme.Fonts.Heading,
-			textSize = math.min(opts.textSize or 10, 10),
+			textSize = math.min(opts.textSize or 9, 9),
 			textColor = btn.TextColor3,
 			xAlign = Enum.TextXAlignment.Center,
 			yAlign = Enum.TextYAlignment.Center,

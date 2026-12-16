@@ -1956,6 +1956,14 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["match.returnToLobby"] = "로비로 돌아가기",
 		["match.surrenderRequested"] = "항복 신호 전송 중...",
 		["match.endStats"] = "진행 시간: {elapsed}\n종료 사유: {reason}\n잔여 미네랄: {minerals} · 잔여 가스: {gas}",
+		["inGameMenu.title"] = "게임 메뉴",
+		["inGameMenu.resume"] = "게임 계속하기",
+		["inGameMenu.exitToLobby"] = "로비로 나가기",
+		["create.statusHeader"] = "방 생성 상태 및 안내",
+		["create.statusSummary"] = "현재 설정 · 전장: {map} · 유형: {mode} · 팀: {team} · 공개: {privacy} · 속도: {speed}",
+		["create.statusTip"] = "팁: 방을 생성하면 출격 대기실로 입장하며, 대기실에서 AI 지휘관과 색상을 설정할 수 있습니다.",
+		["waiting.enteredNotice"] = "출격 대기실에 입장했습니다: {room}",
+		["profile.recordLine"] = "일반 게임 전적: {wins}승 {losses}패",
 	},
 	en = {
 		-- Header & Brand
@@ -2431,6 +2439,14 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["match.returnToLobby"] = "RETURN TO LOBBY",
 		["match.surrenderRequested"] = "TRANSMITTING SURRENDER...",
 		["match.endStats"] = "MISSION TIME: {elapsed}\nSTATUS: {reason}\nMINERALS LEFT: {minerals} · GAS LEFT: {gas}",
+		["inGameMenu.title"] = "GAME MENU",
+		["inGameMenu.resume"] = "RESUME GAME",
+		["inGameMenu.exitToLobby"] = "EXIT TO LOBBY",
+		["create.statusHeader"] = "ROOM CREATION STATUS",
+		["create.statusSummary"] = "SETUP · MAP: {map} · TYPE: {mode} · TEAM: {team} · PRIVACY: {privacy} · SPEED: {speed}",
+		["create.statusTip"] = "TIP: Creating a room enters the Waiting Room immediately, where you can configure AI commanders and colors.",
+		["waiting.enteredNotice"] = "Entered waiting room: {room}",
+		["profile.recordLine"] = "Normal Games Record: {wins}W - {losses}L",
 	},
 }
 
@@ -5975,6 +5991,8 @@ if ServerRole.assertLobby(serverRole) then
 			print("[Starfall] Studio Local Test Mode activated: " .. tostring(roomManager.studioLocalReason))
 			ChannelChat:FireAllClients({
 				type = "System",
+				scope = "channel",
+				channel = Localization.t("bnet.defaultChannel"),
 				text = Localization.t("bnet.studioLocalNotice"),
 				color = "#38BDF8",
 			})
@@ -5983,7 +6001,48 @@ if ServerRole.assertLobby(serverRole) then
 	end)
 end
 
--- Battle.net Channel Chat Server Relay (immediate from frame 1; live servers strictly filter via TextService)
+local function getRoomMemberPlayers(targetRoomId: string): {Player}
+	local members: {Player} = {}
+	if type(targetRoomId) ~= "string" or targetRoomId == "" then
+		return members
+	end
+	local seen: {[number]: boolean} = {}
+	local waitingState = nil
+	if roomManager then
+		local snap, snapErr = roomManager:getSnapshot(targetRoomId)
+		if not snapErr and typeof(snap) == "table" and typeof(snap.waitingRoom) == "table" then
+			waitingState = snap.waitingRoom
+		end
+	end
+	if not waitingState and room.id == targetRoomId and typeof(room.waitingRoom) == "table" then
+		waitingState = room.waitingRoom
+	end
+	if typeof(waitingState) == "table" and typeof(waitingState.slots) == "table" then
+		for _, slot in waitingState.slots do
+			if typeof(slot) == "table" and slot.state == "human" and type(slot.userId) == "number" and not seen[slot.userId] then
+				seen[slot.userId] = true
+				local member = Players:GetPlayerByUserId(slot.userId)
+				if member then
+					table.insert(members, member)
+				end
+			end
+		end
+	end
+	return members
+end
+
+local function fireRoomChat(targetRoomId: string, payload: {[string]: any})
+	if type(targetRoomId) ~= "string" or targetRoomId == "" then
+		return
+	end
+	payload.scope = "room"
+	payload.channel = "room:" .. targetRoomId
+	for _, member in getRoomMemberPlayers(targetRoomId) do
+		ChannelChat:FireClient(member, payload)
+	end
+end
+
+-- Battle.net Channel & Waiting Room Chat Server Relay (strictly isolated by channel vs room:<roomId>; live servers filter via TextService)
 ChannelChat.OnServerEvent:Connect(function(player, payload)
 	if typeof(payload) ~= "table" or type(payload.text) ~= "string" then
 		return
@@ -6009,8 +6068,23 @@ ChannelChat.OnServerEvent:Connect(function(player, payload)
 	chatWindows[player.UserId] = retained
 
 	local channelName = if type(payload.channel) == "string" and payload.channel ~= ""
-		then Localization.utf8Truncate(payload.channel:gsub("[%c]", ""), 40)
+		then Localization.utf8Truncate(payload.channel:gsub("[%c]", ""), 64)
 		else Localization.t("bnet.defaultChannel")
+
+	local isRoomChannel = string.sub(channelName, 1, 5) == "room:"
+	local targetRoomId = if isRoomChannel then string.sub(channelName, 6) else ""
+	if isRoomChannel then
+		local inRoom = false
+		for _, member in getRoomMemberPlayers(targetRoomId) do
+			if member == player then
+				inRoom = true
+				break
+			end
+		end
+		if not inRoom then
+			return
+		end
+	end
 
 	local filteredText = trimmed
 	local okFilter, filterOrErr = pcall(function()
@@ -6024,14 +6098,25 @@ ChannelChat.OnServerEvent:Connect(function(player, payload)
 		return
 	end
 
-	ChannelChat:FireAllClients({
-		type = "Message",
-		userId = player.UserId,
-		displayName = player.DisplayName,
-		channel = channelName,
-		text = filteredText,
-		timestamp = os.time(),
-	})
+	if isRoomChannel then
+		fireRoomChat(targetRoomId, {
+			type = "Message",
+			userId = player.UserId,
+			displayName = player.DisplayName,
+			text = filteredText,
+			timestamp = os.time(),
+		})
+	else
+		ChannelChat:FireAllClients({
+			type = "Message",
+			scope = "channel",
+			userId = player.UserId,
+			displayName = player.DisplayName,
+			channel = channelName,
+			text = filteredText,
+			timestamp = os.time(),
+		})
+	end
 end)
 
 local function makePart(parent: Instance, name: string, size: Vector3, position: Vector3, color: Color3)
@@ -6441,12 +6526,13 @@ RoomAction.OnServerEvent:Connect(function(player, action)
 			sendRoomError(player, "SetSlotState", roomServiceError())
 			return
 		end
-		local result = roomManager:setSlotState(player, action.id or room.id, action.slotIndex, action.state)
+		local targetRoomId = tostring(action.id or room.id or "")
+		local result = roomManager:setSlotState(player, targetRoomId, action.slotIndex, action.state)
 		if not result.ok then sendRoomError(player, "SetSlotState", result.error or Localization.t("error.unknownServer")); return end
 		local stateLabel = if action.state == "ai" then Localization.t("waiting.slotComputer")
 			elseif action.state == "closed" then Localization.t("waiting.slotClosed")
 			else Localization.t("waiting.slotOpen")
-		ChannelChat:FireAllClients({
+		fireRoomChat(targetRoomId, {
 			type = "System",
 			text = Localization.t("waiting.slotChangedNotice", {slot = tostring(action.slotIndex), state = stateLabel}),
 			color = "#A5B8D9",
@@ -7970,6 +8056,8 @@ Players.PlayerAdded:Connect(function(player)
 		task.defer(function()
 			ChannelChat:FireClient(player, {
 				type = "System",
+				scope = "channel",
+				channel = Localization.t("bnet.defaultChannel"),
 				text = Localization.t("bnet.studioLocalNotice"),
 				color = "#38BDF8",
 			})
@@ -10274,8 +10362,12 @@ local S: {[string]: any} = {
 	deviceMode = "pc",
 	touchPoints = {},
 	touchStarts = {},
+	touchMovedMax = {},
 	pinchDistance = nil,
 	minimapDragging = false,
+	middleDragging = false,
+	middleLastPos = nil,
+	lobbyScale = 1,
 	lastProductionQueueId = nil,
 	selectedBuilding = "terra-command-center",
 	activeCardTab = "CMD",
@@ -10289,6 +10381,9 @@ local S: {[string]: any} = {
 	lastCreatedRoomPassword = "",
 	playerRecords = {},
 	chatTrackers = {},
+	channelChatHistory = {},
+	waitingChatHistory = {},
+	activeWaitingRoomId = nil,
 	targetHighlightEntity = nil,
 	targetHighlightColor = nil,
 	targetHighlightUntil = 0,
@@ -10444,9 +10539,29 @@ lobby.Name = "Lobby"
 lobby.Size = UDim2.fromScale(1, 1)
 lobby.BackgroundColor3 = Colors.Slate
 lobby.BorderSizePixel = 0
+lobby.Active = false
 lobby.Parent = ui
 
 UITheme.createAtmosphericBackdrop(lobby)
+
+-- Dedicated 2D Battle.net Lobby & Modal virtual-canvas scaled container (LobbyBackdrop stays full-bleed 100% behind it; NEVER on 3D raycast layer)
+local lobbyScaledRoot = Instance.new("Frame")
+lobbyScaledRoot.Name = "LobbyScaledRoot"
+lobbyScaledRoot.Position = UDim2.fromScale(0, 0)
+lobbyScaledRoot.Size = UDim2.fromScale(1, 1)
+lobbyScaledRoot.BackgroundTransparency = 1
+lobbyScaledRoot.BorderSizePixel = 0
+lobbyScaledRoot.Active = false
+lobbyScaledRoot.ZIndex = 2
+lobbyScaledRoot.Parent = lobby
+
+local lobbyUiScale = Instance.new("UIScale")
+lobbyUiScale.Name = "LobbyUiScale"
+lobbyUiScale.Scale = 1
+lobbyUiScale.Parent = lobbyScaledRoot
+
+UI.lobbyScaledRoot = lobbyScaledRoot
+UI.lobbyUiScale = lobbyUiScale
 
 local screenStage = Instance.new("Frame")
 screenStage.Name = "BattleNetStage"
@@ -10454,8 +10569,9 @@ screenStage.Position = UDim2.fromOffset(12, 84)
 screenStage.Size = UDim2.new(1, -24, 1, -96)
 screenStage.BackgroundTransparency = 1
 screenStage.BorderSizePixel = 0
+screenStage.Active = false
 screenStage.ZIndex = 2
-screenStage.Parent = lobby
+screenStage.Parent = lobbyScaledRoot
 
 -- ============================================================================
 -- BATTLE.NET TOP HEADER STRIP (Shared across Screens A-D)
@@ -10464,7 +10580,7 @@ do
 	local titleLogoId = AssetCatalog.getTitleLogo()
 	local topBannerId = AssetCatalog.getTopBannerFrame()
 
-	local topBar = UITheme.createArmorFrame(lobby, {
+	local topBar = UITheme.createArmorFrame(lobbyScaledRoot, {
 		name = "TopBar",
 		position = UDim2.fromScale(0, 0),
 		size = UDim2.new(1, 0, 0, 74),
@@ -10694,6 +10810,7 @@ do
 		end
 	end)
 	UI.navLadderBtn = makeNavButton("NavLadder", "bnet.navLadder", "5", function()
+		if Fn.refreshProfileStats then Fn.refreshProfileStats() end
 		if UI.profileModal then UI.profileModal.backdrop.Visible = true end
 	end)
 	UI.navSettingsBtn = makeNavButton("NavSettings", "bnet.navSettings", "6", function()
@@ -10707,10 +10824,10 @@ do
 		position = UDim2.fromOffset(184, 0),
 		size = UDim2.new(1, -438, 1, 0),
 		backgroundTransparency = 0.16,
-		strokeColor = Colors.CrimsonBorder,
-		strokeThickness = 1.2,
-		contentInsetX = 18,
-		contentInsetY = 16,
+		strokeColor = Color3.fromHex("#991B1B"),
+		strokeThickness = 1,
+		contentInsetX = 12,
+		contentInsetY = 12,
 		topGlow = true,
 		zIndex = 4,
 	})
@@ -10762,10 +10879,14 @@ do
 		zIndex = 2,
 	})
 
-	local function handleLocalChatCommand(rawText: string): boolean
+	local function handleLocalChatCommand(rawText: string, isWaitingRoom: boolean): boolean
 		local trimmed = rawText:match("^%s*(.-)%s*$") or ""
 		if trimmed:lower() == "/help" then
-			Fn.appendSystemChatLine(t("bnet.helpText"), "#FACC15")
+			if isWaitingRoom and Fn.appendWaitingSystemLine then
+				Fn.appendWaitingSystemLine(t("bnet.helpText"), "#FACC15")
+			else
+				Fn.appendSystemChatLine(t("bnet.helpText"), "#FACC15")
+			end
 			return true
 		end
 		return false
@@ -10793,6 +10914,7 @@ do
 	end
 
 	Fn.sendChatMessage = function(rawText: string, sourceBox: TextBox?)
+		local isWaitingRoom = (sourceBox ~= nil and sourceBox == UI.waitingChatBox)
 		local function dispatchFinal(textValue: string, tracker: any?)
 			local trimmed = Localization.utf8Truncate((textValue:match("^%s*(.-)%s*$") or ""), 200)
 			if trimmed == "" then
@@ -10811,13 +10933,22 @@ do
 				tracker.lastSentClock = nowClock
 				tracker.lastText = ""
 			end
-			if handleLocalChatCommand(trimmed) then
+			if handleLocalChatCommand(trimmed, isWaitingRoom) then
 				if sourceBox then sourceBox.Text = "" end
 				return
 			end
+			local targetChannel = S.activeChannelName
+			if isWaitingRoom then
+				local roomId = S.activeWaitingRoomId or (UI.waiting and UI.waiting:GetAttribute("RoomId"))
+				if not roomId or tostring(roomId) == "" then
+					if sourceBox then sourceBox.Text = "" end
+					return
+				end
+				targetChannel = "room:" .. tostring(roomId)
+			end
 			ChannelChat:FireServer({
 				text = trimmed,
-				channel = S.activeChannelName,
+				channel = targetChannel,
 			})
 			if sourceBox then
 				sourceBox.Text = ""
@@ -10872,10 +11003,10 @@ do
 		position = UDim2.new(1, 0, 0, 0),
 		size = UDim2.new(0, 244, 1, 0),
 		backgroundTransparency = 0.16,
-		strokeColor = Colors.BronzeLight,
-		strokeThickness = 1.2,
-		contentInsetX = 18,
-		contentInsetY = 16,
+		strokeColor = Color3.fromHex("#991B1B"),
+		strokeThickness = 1,
+		contentInsetX = 12,
+		contentInsetY = 12,
 		zIndex = 4,
 	})
 
@@ -10931,6 +11062,7 @@ do
 	rosterFooter.Parent = rosterContent
 
 	local rosterProfileBtn = button(rosterFooter, "RosterProfile", t("bnet.profileBtn"), UDim2.fromOffset(0, 0), UDim2.new(0.49, -2, 1, 0), function()
+		if Fn.refreshProfileStats then Fn.refreshProfileStats() end
 		if UI.profileModal then UI.profileModal.backdrop.Visible = true end
 	end, "bnetNav")
 	rosterProfileBtn.TextSize = 12
@@ -11005,10 +11137,10 @@ do
 		position = UDim2.fromOffset(0, 32),
 		size = UDim2.new(0.46, -6, 1, -32),
 		backgroundTransparency = 0.16,
-		strokeColor = Colors.CrimsonBorder,
-		strokeThickness = 1.2,
-		contentInsetX = 18,
-		contentInsetY = 16,
+		strokeColor = Color3.fromHex("#991B1B"),
+		strokeThickness = 1,
+		contentInsetX = 12,
+		contentInsetY = 12,
 		topGlow = true,
 		zIndex = 4,
 	})
@@ -11031,12 +11163,12 @@ do
 		name = "ChannelRightPanel",
 		position = UDim2.new(0.48, 6, 0, 32),
 		size = UDim2.new(0.52, -6, 1, -86),
-		backgroundColor = Color3.fromHex("#120F0D"),
+		backgroundColor = Color3.fromHex("#06080E"),
 		backgroundTransparency = 0.16,
-		strokeColor = Colors.BronzeLight,
-		strokeThickness = 1.2,
-		contentInsetX = 20,
-		contentInsetY = 18,
+		strokeColor = Color3.fromHex("#991B1B"),
+		strokeThickness = 1,
+		contentInsetX = 14,
+		contentInsetY = 14,
 		zIndex = 4,
 	})
 
@@ -11183,10 +11315,10 @@ do
 		position = UDim2.fromOffset(0, 32),
 		size = UDim2.new(0.64, -6, 1, -32),
 		backgroundTransparency = 0.16,
-		strokeColor = Colors.CrimsonBorder,
-		strokeThickness = 1.2,
-		contentInsetX = 18,
-		contentInsetY = 16,
+		strokeColor = Color3.fromHex("#991B1B"),
+		strokeThickness = 1,
+		contentInsetX = 12,
+		contentInsetY = 12,
 		topGlow = true,
 		zIndex = 4,
 	})
@@ -11374,10 +11506,10 @@ do
 		position = UDim2.new(0.64, 6, 0, 32),
 		size = UDim2.new(0.36, -6, 1, -84),
 		backgroundTransparency = 0.16,
-		strokeColor = Colors.CrimsonBorder,
-		strokeThickness = 1.2,
-		contentInsetX = 18,
-		contentInsetY = 16,
+		strokeColor = Color3.fromHex("#991B1B"),
+		strokeThickness = 1,
+		contentInsetX = 12,
+		contentInsetY = 12,
 		topGlow = true,
 		zIndex = 4,
 	})
@@ -11533,22 +11665,11 @@ do
 	local createScreenTitle = UITheme.createLabel(createGameContent, {
 		name = "CreateGameTitle",
 		position = UDim2.fromOffset(2, 0),
-		size = UDim2.new(0.61, -8, 0, 26),
+		size = UDim2.new(1, -4, 0, 26),
 		text = t("create.screenTitle"),
 		font = Fonts.Display,
-		textSize = 20,
+		textSize = 18,
 		textColor = Colors.IceBlue,
-	})
-	local createTitleSub = UITheme.createLabel(createGameContent, {
-		name = "CreateTitleSub",
-		anchorPoint = Vector2.new(1, 0),
-		position = UDim2.new(0.61, -6, 0, 4),
-		size = UDim2.fromOffset(180, 20),
-		text = t("create.title"),
-		font = Fonts.SemiBold,
-		textSize = 11,
-		textColor = Colors.TextMuted,
-		xAlign = Enum.TextXAlignment.Right,
 	})
 
 	local createFormPanel, createFormContent = UITheme.createCrimsonConsole(createGameContent, {
@@ -11556,10 +11677,10 @@ do
 		position = UDim2.fromOffset(0, 32),
 		size = UDim2.new(0.61, -6, 0.68, -32),
 		backgroundTransparency = 0.16,
-		strokeColor = Colors.CrimsonBorder,
-		strokeThickness = 1.2,
-		contentInsetX = 18,
-		contentInsetY = 16,
+		strokeColor = Color3.fromHex("#991B1B"),
+		strokeThickness = 1,
+		contentInsetX = 14,
+		contentInsetY = 12,
 		topGlow = true,
 		zIndex = 4,
 	})
@@ -11574,30 +11695,37 @@ do
 	createFormScroll.ScrollBarImageColor3 = Colors.CrimsonBorder
 	createFormScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	createFormScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	createFormScroll.ClipsDescendants = true
 	createFormScroll.ZIndex = 2
 	createFormScroll.Parent = createFormContent
+	local createFormPad = Instance.new("UIPadding")
+	createFormPad.PaddingRight = UDim.new(0, 6)
+	createFormPad.PaddingTop = UDim.new(0, 2)
+	createFormPad.PaddingBottom = UDim.new(0, 4)
+	createFormPad.Parent = createFormScroll
 	Instance.new("UIListLayout", createFormScroll).Padding = UDim.new(0, 8)
 
 	local function makeFormRow(name: string, labelKey: string, height: number?): (Frame, TextLabel, Frame)
 		local row = Instance.new("Frame")
 		row.Name = name
-		row.Size = UDim2.new(1, -6, 0, height or 34)
+		row.Size = UDim2.new(1, 0, 0, height or 34)
 		row.BackgroundTransparency = 1
 		row.Parent = createFormScroll
 
 		local lbl = UITheme.createLabel(row, {
-			position = UDim2.fromOffset(4, 0),
-			size = UDim2.new(0.28, -8, 1, 0),
+			position = UDim2.fromOffset(0, 0),
+			size = UDim2.new(0, 96, 1, 0),
 			text = t(labelKey),
 			font = Fonts.Heading,
 			textSize = 13,
 			textColor = Colors.IceBlue,
+			xAlign = Enum.TextXAlignment.Right,
 		})
 
 		local controlSlot = Instance.new("Frame")
 		controlSlot.Name = "Control"
-		controlSlot.Position = UDim2.new(0.28, 4, 0, 0)
-		controlSlot.Size = UDim2.new(0.72, -4, 1, 0)
+		controlSlot.Position = UDim2.fromOffset(106, 0)
+		controlSlot.Size = UDim2.new(1, -108, 1, 0)
 		controlSlot.BackgroundTransparency = 1
 		controlSlot.Parent = row
 		return row, lbl, controlSlot
@@ -11672,6 +11800,7 @@ do
 		visibilityButton.Text = (not isPub) and t("create.radioPrivate") or t("create.radioPrivateOff")
 		visibilityButton.TextColor3 = (not isPub) and Colors.Amber or Colors.TextMuted
 		Fn.syncCreatePasswordField()
+		if Fn.refreshCreateStatusLog then Fn.refreshCreateStatusLog() end
 	end
 
 	local _, createFieldMapLbl, mapSlot = makeFormRow("RowMap", "create.fieldMap", 34)
@@ -11713,15 +11842,14 @@ do
 		mapButton.Text = mapDisplayName(S.createMap) .. "   ▼"
 		Fn.updateCreateMapBriefing()
 	end, "crimson")
-	mapButton.TextXAlignment = Enum.TextXAlignment.Left
 
 	local _, createFieldModeLbl, modeSlot = makeFormRow("RowGameType", "create.fieldGameType", 34)
 	local modeButton: TextButton
 	modeButton = button(modeSlot, "Mode", Localization.modeName(S.createMode) .. "   ▼", UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), function()
 		S.createMode = S.createMode == "Standard" and "Skirmish" or "Standard"
 		modeButton.Text = Localization.modeName(S.createMode) .. "   ▼"
+		if Fn.refreshCreateStatusLog then Fn.refreshCreateStatusLog() end
 	end, "crimson")
-	modeButton.TextXAlignment = Enum.TextXAlignment.Left
 
 	local _, createFieldTeamLbl, teamSlot = makeFormRow("RowTeamCap", "create.fieldTeamCap", 34)
 	local maxButton: TextButton
@@ -11753,8 +11881,8 @@ do
 		S.createWaitingMode = nextPreset.mode
 		S.createMax = nextPreset.max
 		maxButton.Text = t("create.teamOption", {mode = Localization.modeName(S.createWaitingMode), count = S.createMax}) .. "   ▼"
+		if Fn.refreshCreateStatusLog then Fn.refreshCreateStatusLog() end
 	end, "crimson")
-	maxButton.TextXAlignment = Enum.TextXAlignment.Left
 
 	local _, createFieldSpeedLbl, speedSlot = makeFormRow("RowSpeed", "create.fieldSpeed", 34)
 	local speedButtons: {TextButton} = {}
@@ -11765,6 +11893,7 @@ do
 			btn.Text = (active and "● " or "○ ") .. t(SPEED_KEYS[idx])
 			btn.TextColor3 = active and Colors.Amber or Colors.TextMuted
 		end
+		if Fn.refreshCreateStatusLog then Fn.refreshCreateStatusLog() end
 	end
 	for idx = 1, 3 do
 		local sb = button(speedSlot, "Speed" .. tostring(idx), t(SPEED_KEYS[idx]), UDim2.fromScale((idx - 1) * 0.34, 0), UDim2.new(0.32, 0, 1, 0), function()
@@ -11777,101 +11906,143 @@ do
 	Fn.refreshSpeedButtons()
 	Fn.refreshPrivacyRadios()
 
-	-- Right Map Briefing Panel (~39%)
+	-- Right Map Briefing Panel (~39%) — vertical scrollable layout inside padded ConsoleContent (zero overflow/clipping!)
 	local createRightPanel, createRightContent = UITheme.createCrimsonConsole(createGameContent, {
 		name = "CreateMapBriefing",
 		position = UDim2.new(0.61, 6, 0, 32),
 		size = UDim2.new(0.39, -6, 1, -84),
 		backgroundTransparency = 0.16,
-		strokeColor = Colors.CrimsonBorder,
-		strokeThickness = 1.2,
-		contentInsetX = 18,
-		contentInsetY = 16,
+		strokeColor = Color3.fromHex("#991B1B"),
+		strokeThickness = 1,
+		contentInsetX = 14,
+		contentInsetY = 12,
 		topGlow = true,
 		zIndex = 4,
 	})
 
-	local createPreviewBox = UITheme.createCrimsonConsole(createRightContent, {
+	local createBriefScroll = Instance.new("ScrollingFrame")
+	createBriefScroll.Name = "CreateBriefScroll"
+	createBriefScroll.Position = UDim2.fromOffset(0, 0)
+	createBriefScroll.Size = UDim2.fromScale(1, 1)
+	createBriefScroll.BackgroundTransparency = 1
+	createBriefScroll.BorderSizePixel = 0
+	createBriefScroll.ScrollBarThickness = 4
+	createBriefScroll.ScrollBarImageColor3 = Colors.CrimsonBorder
+	createBriefScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	createBriefScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	createBriefScroll.ClipsDescendants = true
+	createBriefScroll.ZIndex = 2
+	createBriefScroll.Parent = createRightContent
+	local createBriefLayout = Instance.new("UIListLayout")
+	createBriefLayout.FillDirection = Enum.FillDirection.Vertical
+	createBriefLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	createBriefLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	createBriefLayout.Padding = UDim.new(0, 8)
+	createBriefLayout.Parent = createBriefScroll
+
+	local createPreviewWrap = Instance.new("Frame")
+	createPreviewWrap.Name = "CreatePreviewWrap"
+	createPreviewWrap.Size = UDim2.new(1, 0, 0, 176)
+	createPreviewWrap.BackgroundTransparency = 1
+	createPreviewWrap.ClipsDescendants = true
+	createPreviewWrap.LayoutOrder = 1
+	createPreviewWrap.ZIndex = 2
+	createPreviewWrap.Parent = createBriefScroll
+
+	local createPreviewBox = UITheme.createCrimsonConsole(createPreviewWrap, {
 		name = "CreateMapPreview",
-		anchorPoint = Vector2.new(0.5, 0),
-		position = UDim2.new(0.5, 0, 0, 0),
-		size = UDim2.new(1, -4, 0.44, 0),
+		anchorPoint = Vector2.new(0.5, 0.5),
+		position = UDim2.fromScale(0.5, 0.5),
+		size = UDim2.fromScale(1, 1),
 		strokeColor = Colors.BronzeLight,
 		clipsDescendants = true,
 		useFrameArt = false,
 		zIndex = 2,
 	})
-	local createPreviewConstraint = Instance.new("UISizeConstraint")
-	createPreviewConstraint.MinSize = Vector2.new(100, 80)
-	createPreviewConstraint.MaxSize = Vector2.new(420, 210)
-	createPreviewConstraint.Parent = createPreviewBox
+	local createPreviewAspect = Instance.new("UIAspectRatioConstraint")
+	createPreviewAspect.AspectRatio = 1
+	createPreviewAspect.DominantAxis = Enum.DominantAxis.Height
+	createPreviewAspect.Parent = createPreviewBox
 
-	local createMapTitleLabel = UITheme.createLabel(createRightContent, {
+	local createMapTitleLabel = UITheme.createLabel(createBriefScroll, {
 		name = "CreateMapTitle",
-		position = UDim2.new(0, 0, 0.44, 6),
-		size = UDim2.new(1, 0, 0, 22),
+		size = UDim2.new(1, -4, 0, 22),
 		text = mapDisplayName(S.createMap),
 		font = Fonts.Display,
 		textSize = 15,
 		textColor = Colors.Amber,
 		xAlign = Enum.TextXAlignment.Center,
+		layoutOrder = 2,
 	})
 
-	local createMapDescLabel = UITheme.createLabel(createRightContent, {
-		name = "CreateMapDesc",
-		position = UDim2.new(0, 0, 0.44, 32),
-		size = UDim2.new(1, 0, 0.56, -74),
-		text = t("create.mapDescDefault"),
-		font = Fonts.Body,
-		textSize = 12,
-		textColor = Colors.TextMuted,
-		wrapped = true,
-		yAlign = Enum.TextYAlignment.Top,
-	})
-
-	local createMapSpecsLabel = UITheme.createLabel(createRightContent, {
+	local createMapSpecsLabel = UITheme.createLabel(createBriefScroll, {
 		name = "CreateMapSpecs",
-		anchorPoint = Vector2.new(0, 1),
-		position = UDim2.new(0, 0, 1, 0),
-		size = UDim2.new(1, 0, 0, 38),
+		size = UDim2.new(1, -4, 0, 34),
+		automaticSize = Enum.AutomaticSize.Y,
 		text = "",
 		font = Fonts.Mono,
 		textSize = 12,
 		textColor = Colors.IceBlue,
+		xAlign = Enum.TextXAlignment.Center,
 		wrapped = true,
-		yAlign = Enum.TextYAlignment.Bottom,
+		layoutOrder = 3,
+	})
+
+	local createMapDescLabel = UITheme.createLabel(createBriefScroll, {
+		name = "CreateMapDesc",
+		size = UDim2.new(1, -4, 0, 0),
+		automaticSize = Enum.AutomaticSize.Y,
+		text = t("create.mapDescDefault"),
+		font = Fonts.Body,
+		textSize = 12,
+		textColor = Colors.TextMuted,
+		xAlign = Enum.TextXAlignment.Left,
+		yAlign = Enum.TextYAlignment.Top,
+		wrapped = true,
+		layoutOrder = 4,
 	})
 
 	Fn.updateCreateMapBriefing = function()
 		local mapMod = resolveMapModule(S.createMap)
-		UITheme.renderMapPreview(createPreviewBox, mapMod)
+		UITheme.renderMapPreview(createPreviewBox, mapMod, {showFooter = false})
 		createMapTitleLabel.Text = mapDisplayName(S.createMap)
 		createMapDescLabel.Text = Localization.mapDescription(S.createMap, mapMod and mapMod.Description)
 		local sz = mapMod and mapMod.MapSize or {Width = 280, Length = 280}
 		local maxP = mapMod and tonumber(mapMod.MaxPlayers) or 4
 		createMapSpecsLabel.Text = t("create.mapSize", {w = sz.Width or 280, l = sz.Length or 280})
 			.. "\n" .. t("create.recommendedPlayers", {max = maxP})
+		if Fn.refreshCreateStatusLog then Fn.refreshCreateStatusLog() end
 	end
-	Fn.updateCreateMapBriefing()
 
-	-- Bottom-Left Mini Channel Chat
+	-- Bottom-Left Independent Room Creation Status/Guide Panel (NEVER shares Channel Lobby or Waiting Room chat!)
 	local createMiniChat, createMiniChatContent = UITheme.createCrimsonConsole(createGameContent, {
 		name = "CreateMiniChat",
 		anchorPoint = Vector2.new(0, 1),
 		position = UDim2.new(0, 0, 1, 0),
 		size = UDim2.new(0.61, -6, 0.32, -8),
 		backgroundTransparency = 0.16,
-		strokeColor = Colors.CrimsonBorder,
-		strokeThickness = 1.2,
-		contentInsetX = 18,
-		contentInsetY = 14,
+		strokeColor = Color3.fromHex("#991B1B"),
+		strokeThickness = 1,
+		contentInsetX = 14,
+		contentInsetY = 10,
 		zIndex = 4,
+	})
+
+	local createStatusHeader = UITheme.createLabel(createMiniChatContent, {
+		name = "CreateStatusHeader",
+		position = UDim2.fromOffset(0, 0),
+		size = UDim2.new(1, 0, 0, 20),
+		text = t("create.title") .. " · " .. t("create.statusHeader"),
+		font = Fonts.Heading,
+		textSize = 12,
+		textColor = Colors.EmeraldBright,
+		zIndex = 2,
 	})
 
 	local miniChatLog = Instance.new("ScrollingFrame")
 	miniChatLog.Name = "MiniChatLog"
-	miniChatLog.Position = UDim2.fromOffset(0, 0)
-	miniChatLog.Size = UDim2.fromScale(1, 1)
+	miniChatLog.Position = UDim2.fromOffset(0, 24)
+	miniChatLog.Size = UDim2.new(1, 0, 1, -24)
 	miniChatLog.BackgroundTransparency = 1
 	miniChatLog.BorderSizePixel = 0
 	miniChatLog.ScrollBarThickness = 4
@@ -11882,7 +12053,41 @@ do
 	miniChatLog.ClipsDescendants = true
 	miniChatLog.ZIndex = 2
 	miniChatLog.Parent = createMiniChatContent
-	Instance.new("UIListLayout", miniChatLog).Padding = UDim.new(0, 2)
+	Instance.new("UIListLayout", miniChatLog).Padding = UDim.new(0, 4)
+
+	Fn.refreshCreateStatusLog = function()
+		clearListItems(miniChatLog)
+		local privacyStr = if S.createVisibility == "private" then t("create.private") else t("create.public")
+		local speedStr = t(SPEED_KEYS[S.createSpeedIndex] or "create.speedFastest")
+		local summaryText = t("create.statusSummary", {
+			map = mapDisplayName(S.createMap),
+			mode = Localization.modeName(S.createMode),
+			team = t("create.teamOption", {mode = Localization.modeName(S.createWaitingMode), count = S.createMax}),
+			privacy = privacyStr,
+			speed = speedStr,
+		})
+		UITheme.createLabel(miniChatLog, {
+			size = UDim2.new(1, -6, 0, 0),
+			automaticSize = Enum.AutomaticSize.Y,
+			text = summaryText,
+			font = Fonts.SemiBold,
+			textSize = 12,
+			textColor = Colors.IceBlue,
+			wrapped = true,
+			yAlign = Enum.TextYAlignment.Top,
+		})
+		UITheme.createLabel(miniChatLog, {
+			size = UDim2.new(1, -6, 0, 0),
+			automaticSize = Enum.AutomaticSize.Y,
+			text = t("create.statusTip"),
+			font = Fonts.Body,
+			textSize = 12,
+			textColor = Colors.TextMuted,
+			wrapped = true,
+			yAlign = Enum.TextYAlignment.Top,
+		})
+	end
+	Fn.updateCreateMapBriefing()
 
 	-- Bottom-Right Create Action Bar
 	local createActionBar = Instance.new("Frame")
@@ -11935,7 +12140,7 @@ do
 
 	UI.createGameScreen = createGameScreen
 	UI.createScreenTitle = createScreenTitle
-	UI.createTitleSub = createTitleSub
+	UI.createStatusHeader = createStatusHeader
 	UI.createFormPanel = createFormPanel
 	UI.createFieldNameLbl = createFieldNameLbl
 	UI.createName = createName
@@ -11972,6 +12177,7 @@ Fn.switchLobbyScreen = function(screenName: string)
 	elseif screenName == "createGame" then
 		Fn.syncCreatePasswordField()
 		Fn.updateCreateMapBriefing()
+		if Fn.refreshCreateStatusLog then Fn.refreshCreateStatusLog() end
 	end
 end
 
@@ -11980,7 +12186,7 @@ end
 -- ============================================================================
 do
 	-- 1. Friends Modal
-	local friendsModal = UITheme.createModal(lobby, {
+	local friendsModal = UITheme.createModal(lobbyScaledRoot, {
 		name = "FriendsOverlay",
 		title = t("lobby.socialHeader"),
 		size = UDim2.fromOffset(500, 410),
@@ -12025,62 +12231,76 @@ do
 	UI.friendsModalList = friendsModalList
 	UI.closeFriendsBtn = closeFriendsBtn
 
-	-- 2. Profile Modal
-	local profileModal = UITheme.createModal(lobby, {
+	-- 2. Profile Modal (clean Terran Emblem with ZERO yellow/red boxes + crisp 1px uniform crimson console with 14px padding)
+	local profileModal = UITheme.createModal(lobbyScaledRoot, {
 		name = "ProfileOverlay",
 		title = t("profile.title"),
 		size = UDim2.fromOffset(500, 380),
 		scaleSize = UDim2.fromScale(0.88, 0.84),
-		minSize = Vector2.new(280, 200),
+		minSize = Vector2.new(280, 220),
 		scrollableBody = true,
-		accentColor = Colors.Amber,
+		accentColor = Color3.fromHex("#991B1B"),
 		zIndex = 28,
 	})
-	local emblemBox = UITheme.createCrimsonConsole(profileModal.body, {
-		name = "ProfileEmblemBox",
-		position = UDim2.fromOffset(0, 0),
-		size = UDim2.fromOffset(92, 92),
-		strokeColor = Colors.Amber,
-		useFrameArt = false,
-	})
+	local profileBodyPad = Instance.new("UIPadding")
+	profileBodyPad.PaddingTop = UDim.new(0, 6)
+	profileBodyPad.PaddingBottom = UDim.new(0, 6)
+	profileBodyPad.PaddingLeft = UDim.new(0, 2)
+	profileBodyPad.PaddingRight = UDim.new(0, 2)
+	profileBodyPad.Parent = profileModal.body
+
+	local emblemBox = Instance.new("Frame")
+	emblemBox.Name = "ProfileEmblemBox"
+	emblemBox.Position = UDim2.fromOffset(0, 0)
+	emblemBox.Size = UDim2.fromOffset(88, 88)
+	emblemBox.BackgroundTransparency = 1
+	emblemBox.BorderSizePixel = 0
+	emblemBox.Active = false
+	emblemBox.ZIndex = 3
+	emblemBox.Parent = profileModal.body
+
 	local profileRankHolder = Instance.new("Frame")
 	profileRankHolder.Name = "ProfileRankBadgeHolder"
 	profileRankHolder.AnchorPoint = Vector2.new(0.5, 0.5)
 	profileRankHolder.Position = UDim2.fromScale(0.5, 0.5)
-	profileRankHolder.Size = UDim2.new(1, -10, 1, -10)
+	profileRankHolder.Size = UDim2.fromScale(1, 1)
 	profileRankHolder.BackgroundTransparency = 1
+	profileRankHolder.BorderSizePixel = 0
 	profileRankHolder.Active = false
 	profileRankHolder.ZIndex = 3
 	profileRankHolder.Parent = emblemBox
-	UITheme.createEmblem(profileRankHolder, "RankCommander", Colors.Amber)
+	UITheme.createEmblem(profileRankHolder, "TerranFederation", Colors.Amber)
 
 	UITheme.createLabel(profileModal.body, {
-		position = UDim2.fromOffset(108, 6),
-		size = UDim2.new(1, -108, 0, 24),
+		position = UDim2.fromOffset(102, 4),
+		size = UDim2.new(1, -104, 0, 24),
 		text = player.DisplayName,
 		font = Fonts.Display,
 		textSize = 19,
 		textColor = Colors.TextPrimary,
 	})
 	UI.profileSubtitleLabel = UITheme.createLabel(profileModal.body, {
-		position = UDim2.fromOffset(108, 32),
-		size = UDim2.new(1, -108, 0, 18),
+		position = UDim2.fromOffset(102, 30),
+		size = UDim2.new(1, -104, 0, 18),
 		text = t("profile.subtitle", {name = player.Name}),
 		font = Fonts.SemiBold,
 		textSize = 12,
 		textColor = Colors.IceBlue,
 	})
 	UI.profileRankBadge = UITheme.createBadge(profileModal.body, {
-		position = UDim2.fromOffset(108, 58),
+		position = UDim2.fromOffset(102, 54),
 		size = UDim2.fromOffset(132, 22),
 		text = t("profile.rankBadge"),
 		color = Colors.Amber,
 	})
 	local statCard, statCardContent = UITheme.createCrimsonConsole(profileModal.body, {
-		position = UDim2.fromOffset(0, 104),
-		size = UDim2.new(1, 0, 0, 112),
-		contentInsetX = 18,
-		contentInsetY = 16,
+		name = "ProfileStatCard",
+		position = UDim2.fromOffset(0, 102),
+		size = UDim2.new(1, 0, 0, 136),
+		strokeColor = Color3.fromHex("#991B1B"),
+		strokeThickness = 1,
+		contentInsetX = 14,
+		contentInsetY = 14,
 	})
 	UI.profileSummaryLabel = UITheme.createLabel(statCardContent, {
 		position = UDim2.fromOffset(0, 0),
@@ -12088,9 +12308,16 @@ do
 		text = t("profile.summary"),
 		font = Fonts.Body,
 		textSize = 13,
-		textColor = Colors.TextMuted,
+		textColor = Colors.TextPrimary,
 		wrapped = true,
+		yAlign = Enum.TextYAlignment.Top,
 	})
+	Fn.refreshProfileStats = function()
+		local rec = S.playerRecords[tostring(player.UserId)] or {wins = 0, losses = 0}
+		local recLine = t("profile.recordLine", {wins = rec.wins or 0, losses = rec.losses or 0})
+		UI.profileSummaryLabel.Text = t("profile.summary") .. "\n" .. recLine
+	end
+	Fn.refreshProfileStats()
 	local closeProfBtn = button(profileModal.footer, "CloseProfile", t("modal.close"), UDim2.new(1, -10, 0.5, 0), UDim2.fromOffset(124, 38), function()
 		profileModal.backdrop.Visible = false
 	end, "crimson")
@@ -12098,7 +12325,7 @@ do
 	UI.profileModal = profileModal
 	UI.closeProfBtn = closeProfBtn
 
-	-- 3. Settings Modal
+	-- 3. Settings Modal (accessible in both Lobby and In-Game; uses dedicated InGameMenuScale for compact phones)
 	local settingsModal = UITheme.createModal(ui, {
 		name = "SettingsOverlay",
 		title = t("settings.title"),
@@ -12109,6 +12336,11 @@ do
 		accentColor = Colors.CrimsonBright,
 		zIndex = 58,
 	})
+	local settingsModalScale = Instance.new("UIScale")
+	settingsModalScale.Name = "InGameMenuScale"
+	settingsModalScale.Scale = 1
+	settingsModalScale.Parent = settingsModal.backdrop
+	UI.settingsModalScale = settingsModalScale
 	local langRow = UITheme.createCrimsonConsole(settingsModal.body, {position = UDim2.fromOffset(0, 0), size = UDim2.new(1, -6, 0, 46), useFrameArt = false})
 	UI.settingsLangLabel = UITheme.createLabel(langRow, {position = UDim2.fromOffset(12, 0), size = UDim2.new(1, -140, 1, 0), text = t("settings.language"), font = Fonts.Heading, textSize = 13, textColor = Colors.IceBlue})
 	local settingsLangBtn = button(langRow, "LanguageToggle", t("settings.languageValue"), UDim2.new(1, -10, 0.5, 0), UDim2.fromOffset(118, 30), function()
@@ -12169,7 +12401,7 @@ end
 
 -- 4. Admin Map Manager, Password & Room Error Modals
 do
-	local mapAdminModal = UITheme.createModal(lobby, {
+	local mapAdminModal = UITheme.createModal(lobbyScaledRoot, {
 		name = "MapAdminOverlay",
 		title = t("admin.title"),
 		size = UDim2.fromOffset(780, 520),
@@ -12306,7 +12538,7 @@ do
 	UI.closeAdminBtn = closeAdminBtn
 
 	-- 5. Password Entry Modal
-	local passwordModal = UITheme.createModal(lobby, {
+	local passwordModal = UITheme.createModal(lobbyScaledRoot, {
 		name = "PasswordOverlay",
 		title = t("password.title"),
 		size = UDim2.fromOffset(450, 250),
@@ -12344,7 +12576,7 @@ do
 	UI.confirmPasswordButton = confirmPasswordButton
 
 	-- 6. Room Error Overlay (ZIndex = 50)
-	local roomErrorModal = UITheme.createModal(lobby, {
+	local roomErrorModal = UITheme.createModal(lobbyScaledRoot, {
 		name = "RoomErrorOverlay",
 		title = t("roomError.title"),
 		titleName = "RoomErrorTitle",
@@ -12471,13 +12703,14 @@ do
 		appendRichLine(log, string.format('<font color="%s">%s</font>', color, escapeRichText(text)))
 	end
 
+	-- Channel Lobby Chat (Screen A): strictly isolated to S.channelChatHistory & UI.chatLog
 	Fn.appendSystemChatLine = function(text: string, hexColor: string)
 		local formatted = string.format('<font color="%s">%s</font>', hexColor, escapeRichText(text))
-		appendRichLine(UI.chatLog, formatted)
-		appendRichLine(UI.miniChatLog, formatted)
-		if UI.waitingChatLog then
-			appendRichLine(UI.waitingChatLog, formatted)
+		table.insert(S.channelChatHistory, formatted)
+		if #S.channelChatHistory > 120 then
+			table.remove(S.channelChatHistory, 1)
 		end
+		appendRichLine(UI.chatLog, formatted)
 	end
 
 	Fn.appendRelayChatMessage = function(displayName: string, textContent: string)
@@ -12491,8 +12724,43 @@ do
 			colorHex,
 			escapeRichText(textContent)
 		)
+		table.insert(S.channelChatHistory, formatted)
+		if #S.channelChatHistory > 120 then
+			table.remove(S.channelChatHistory, 1)
+		end
 		appendRichLine(UI.chatLog, formatted)
-		appendRichLine(UI.miniChatLog, formatted)
+	end
+
+	-- Waiting Room Chat (Screen E): strictly isolated to S.waitingChatHistory & UI.waitingChatLog (cleared on room enter/leave)
+	Fn.clearWaitingChat = function()
+		table.clear(S.waitingChatHistory)
+		if UI.waitingChatLog then
+			clearListItems(UI.waitingChatLog)
+		end
+	end
+
+	Fn.appendWaitingSystemLine = function(text: string, hexColor: string?)
+		local color = if type(hexColor) == "string" and hexColor ~= "" then hexColor else "#A5B8D9"
+		local formatted = string.format('<font color="%s">%s</font>', color, escapeRichText(text))
+		table.insert(S.waitingChatHistory, formatted)
+		if #S.waitingChatHistory > 120 then
+			table.remove(S.waitingChatHistory, 1)
+		end
+		if UI.waitingChatLog then
+			appendRichLine(UI.waitingChatLog, formatted)
+		end
+	end
+
+	Fn.appendWaitingChatMessage = function(displayName: string, textContent: string)
+		local formatted = string.format(
+			'<font color="#FACC15"><b>&lt;%s&gt;</b></font> <font color="#E5E7EB">%s</font>',
+			escapeRichText(displayName),
+			escapeRichText(textContent)
+		)
+		table.insert(S.waitingChatHistory, formatted)
+		if #S.waitingChatHistory > 120 then
+			table.remove(S.waitingChatHistory, 1)
+		end
 		if UI.waitingChatLog then
 			appendRichLine(UI.waitingChatLog, formatted)
 		end
@@ -12517,9 +12785,30 @@ do
 		if typeof(payload) ~= "table" then
 			return
 		end
+		local chan = if type(payload.channel) == "string" then payload.channel else ""
+		local isRoomScoped = payload.scope == "room" or string.sub(chan, 1, 5) == "room:"
+		if isRoomScoped then
+			local activeRoomKey = if S.activeWaitingRoomId then ("room:" .. tostring(S.activeWaitingRoomId)) else ""
+			if activeRoomKey == "" or (chan ~= "" and chan ~= activeRoomKey) then
+				return
+			end
+			if payload.type == "System" then
+				Fn.appendWaitingSystemLine(tostring(payload.text or ""), tostring(payload.color or "#A5B8D9"))
+			elseif payload.type == "Message" then
+				local sender = tostring(payload.displayName or t("lobby.chatCommanderFallback"))
+				local body = tostring(payload.text or "")
+				if body ~= "" then
+					Fn.appendWaitingChatMessage(sender, body)
+				end
+			end
+			return
+		end
 		if payload.type == "System" then
 			Fn.appendSystemChatLine(tostring(payload.text or ""), tostring(payload.color or "#38BDF8"))
 		elseif payload.type == "Message" then
+			if chan ~= "" and chan ~= S.activeChannelName then
+				return
+			end
 			local sender = tostring(payload.displayName or t("lobby.chatCommanderFallback"))
 			local body = tostring(payload.text or "")
 			if body ~= "" then
@@ -12812,17 +13101,23 @@ end
 -- SCREEN E: AUTHENTIC STARCRAFT WAITING ROOM (3-DROPDOWN ROWS) & CHAT
 -- ============================================================================
 do
-	local waitingModal = UITheme.createModal(lobby, {
+	local waitingModal = UITheme.createModal(lobbyScaledRoot, {
 		name = "WaitingRoom",
 		title = t("waiting.title"),
 		size = UDim2.fromOffset(1000, 650),
 		scaleSize = UDim2.fromScale(0.95, 0.92),
 		minSize = Vector2.new(320, 260),
-		dialogTransparency = 0.30,
-		accentColor = Colors.CrimsonBright,
+		dialogTransparency = 0.12,
+		accentColor = Color3.fromHex("#991B1B"),
 		headerHeight = 52,
 		footerHeight = 56,
 		zIndex = 30,
+		onClose = function()
+			S.lastCreatedRoomPassword = ""
+			S.activeWaitingRoomId = nil
+			if Fn.clearWaitingChat then Fn.clearWaitingChat() end
+			RoomAction:FireServer({type = "Leave"})
+		end,
 	})
 	local waiting = waitingModal.backdrop
 
@@ -12867,11 +13162,12 @@ do
 		name = "SlotList",
 		position = UDim2.fromOffset(0, 0),
 		size = UDim2.new(1, 0, 0.62, -4),
-		backgroundColor = Colors.Void,
-		backgroundTransparency = 0.14,
-		strokeColor = Colors.CrimsonBorder,
-		contentInsetX = 18,
-		contentInsetY = 16,
+		backgroundColor = Color3.fromHex("#06080E"),
+		backgroundTransparency = 0.16,
+		strokeColor = Color3.fromHex("#991B1B"),
+		strokeThickness = 1,
+		contentInsetX = 12,
+		contentInsetY = 12,
 		topGlow = true,
 	})
 	local slotScroll = Instance.new("ScrollingFrame")
@@ -12884,8 +13180,12 @@ do
 	slotScroll.ScrollBarImageColor3 = Colors.CrimsonBorder
 	slotScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	slotScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	slotScroll.ClipsDescendants = true
 	slotScroll.ZIndex = 2
 	slotScroll.Parent = slotFrameContent
+	local slotScrollPad = Instance.new("UIPadding")
+	slotScrollPad.PaddingRight = UDim.new(0, 6)
+	slotScrollPad.Parent = slotScroll
 	local slotListLayout = Instance.new("UIListLayout")
 	slotListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	slotListLayout.Padding = UDim.new(0, 3)
@@ -12920,11 +13220,12 @@ do
 		name = "WaitingChatPanel",
 		position = UDim2.new(0, 0, 0.62, 4),
 		size = UDim2.new(1, 0, 0.38, -4),
-		backgroundColor = Colors.Void,
-		backgroundTransparency = 0.14,
-		strokeColor = Colors.CrimsonBorder,
-		contentInsetX = 18,
-		contentInsetY = 14,
+		backgroundColor = Color3.fromHex("#06080E"),
+		backgroundTransparency = 0.16,
+		strokeColor = Color3.fromHex("#991B1B"),
+		strokeThickness = 1,
+		contentInsetX = 12,
+		contentInsetY = 10,
 	})
 	local waitingChatLog = Instance.new("ScrollingFrame")
 	waitingChatLog.Name = "WaitingChatLog"
@@ -12940,6 +13241,12 @@ do
 	waitingChatLog.ClipsDescendants = true
 	waitingChatLog.ZIndex = 2
 	waitingChatLog.Parent = waitingChatContent
+	local waitingChatPad = Instance.new("UIPadding")
+	waitingChatPad.PaddingLeft = UDim.new(0, 4)
+	waitingChatPad.PaddingRight = UDim.new(0, 6)
+	waitingChatPad.PaddingTop = UDim.new(0, 2)
+	waitingChatPad.PaddingBottom = UDim.new(0, 2)
+	waitingChatPad.Parent = waitingChatLog
 	Instance.new("UIListLayout", waitingChatLog).Padding = UDim.new(0, 2)
 
 	local waitingChatBox = UITheme.createTextBox(waitingChatContent, {
@@ -13085,8 +13392,7 @@ do
 				local uid = tostring(current.userId or "")
 				local rec = S.playerRecords[uid] or {wins = 0, losses = 0}
 				local displayName = tostring(current.name or t("lobby.chatCommanderFallback"))
-				Fn.appendRichLine(
-					waitingChatLog,
+				Fn.appendWaitingSystemLine(
 					t("waiting.recordLine", {name = displayName, wins = rec.wins or 0, losses = rec.losses or 0}),
 					"#FACC15"
 				)
@@ -13123,7 +13429,7 @@ do
 				slotIndex = index,
 				race = "Terra Federation",
 			})
-			Fn.appendRichLine(waitingChatLog, t("waiting.lockedFactionHint"), "#A5B8D9")
+			Fn.appendWaitingSystemLine(t("waiting.lockedFactionHint"), "#A5B8D9")
 		end)
 
 		colorBtn.Activated:Connect(function()
@@ -13151,11 +13457,12 @@ do
 		name = "WaitingRight",
 		position = UDim2.new(0.60, 6, 0, 0),
 		size = UDim2.new(0.40, -6, 1, 0),
-		backgroundColor = Colors.Void,
-		backgroundTransparency = 0.14,
-		strokeColor = Colors.CrimsonBorder,
-		contentInsetX = 18,
-		contentInsetY = 16,
+		backgroundColor = Color3.fromHex("#06080E"),
+		backgroundTransparency = 0.16,
+		strokeColor = Color3.fromHex("#991B1B"),
+		strokeThickness = 1,
+		contentInsetX = 12,
+		contentInsetY = 12,
 		topGlow = true,
 	})
 
@@ -13326,6 +13633,8 @@ do
 
 	local closeWaitingBtn = button(waitingModal.footer, "CloseWaiting", t("waiting.leaveShort"), UDim2.new(1, -12, 0.5, 0), UDim2.new(0.24, -8, 0, 38), function()
 		S.lastCreatedRoomPassword = ""
+		S.activeWaitingRoomId = nil
+		if Fn.clearWaitingChat then Fn.clearWaitingChat() end
 		RoomAction:FireServer({type = "Leave"})
 		waiting.Visible = false
 	end, "crimson")
@@ -13350,14 +13659,12 @@ do
 	end
 	Fn.refreshChatStatusText()
 
-	-- Non-blocking optional TextChatService listener (never blocks chat box or logs errors when RBXGeneral is absent)
+	-- Non-blocking optional TextChatService listener (routes ONLY to Channel Lobby chat, never Create Game or Waiting Room)
 	local function bindGeneralChannel(channel: TextChannel)
 		if generalChannel == channel then return end
 		generalChannel = channel
 		channel.MessageReceived:Connect(function(message)
 			Fn.appendChatMessage(UI.chatLog, message)
-			Fn.appendChatMessage(UI.miniChatLog, message)
-			Fn.appendChatMessage(waitingChatLog, message)
 		end)
 	end
 
@@ -13387,9 +13694,14 @@ do
 	Fn.applyWaitingRoom = function(state)
 		if typeof(state.records) == "table" then
 			S.playerRecords = state.records
+			if Fn.refreshProfileStats then Fn.refreshProfileStats() end
 		end
 		if typeof(state.waitingRoom) ~= "table" or state.started == true then
 			waiting.Visible = false
+			if S.activeWaitingRoomId ~= nil then
+				S.activeWaitingRoomId = nil
+				if Fn.clearWaitingChat then Fn.clearWaitingChat() end
+			end
 			if typeof(state.waitingRoom) ~= "table" then
 				S.lastWaitingState = nil
 			end
@@ -13397,6 +13709,14 @@ do
 		end
 		S.lastWaitingState = state
 		local waitingRoom = state.waitingRoom
+		if tostring(waitingRoom.roomId or "") ~= tostring(S.activeWaitingRoomId or "") then
+			S.activeWaitingRoomId = waitingRoom.roomId
+			if Fn.clearWaitingChat then Fn.clearWaitingChat() end
+			Fn.appendWaitingSystemLine(
+				t("waiting.enteredNotice", {room = tostring(waitingRoom.roomName or state.name or t("lobby.unnamedRoom"))}),
+				"#4ADE80"
+			)
+		end
 		waiting.Visible = true
 		waiting:SetAttribute("RoomId", waitingRoom.roomId)
 		waiting:SetAttribute("Map", waitingRoom.map)
@@ -13548,6 +13868,8 @@ do
 			hostStart.Text = t("waiting.launching")
 		elseif typeof(state) == "table" and state.type == "Kicked" then
 			waiting.Visible = false
+			S.activeWaitingRoomId = nil
+			if Fn.clearWaitingChat then Fn.clearWaitingChat() end
 			waitingModeLabel.Text = t("waiting.kicked")
 		end
 	end)
@@ -13564,6 +13886,7 @@ matchUi.Position = UDim2.fromScale(0, 0)
 matchUi.Size = UDim2.fromScale(1, 1)
 matchUi.BackgroundTransparency = 1
 matchUi.BorderSizePixel = 0
+matchUi.Active = false
 matchUi.Visible = false
 matchUi.ZIndex = 40
 matchUi.Parent = ui
@@ -13604,6 +13927,9 @@ end
 
 Fn.requestSurrender = function()
 	if not matchUi.Visible then return end
+	if UI.inGameMenuModal then
+		UI.inGameMenuModal.backdrop.Visible = false
+	end
 	if UI.settingsModal then
 		UI.settingsModal.backdrop.Visible = false
 	end
@@ -13612,6 +13938,40 @@ Fn.requestSurrender = function()
 		UI.panFeedback.Text = t("match.surrenderRequested")
 	end
 	fireMatchAction({type = "Surrender"})
+end
+
+Fn.returnToLobby = function()
+	if UI.inGameMenuModal then UI.inGameMenuModal.backdrop.Visible = false end
+	if UI.matchEndModal then UI.matchEndModal.backdrop.Visible = false end
+	matchUi.Visible = false
+	UI.waiting.Visible = false
+	S.activeWaitingRoomId = nil
+	if Fn.clearWaitingChat then Fn.clearWaitingChat() end
+	if UI.settingsModal then UI.settingsModal.backdrop.Visible = false end
+	if UI.settingsSurrenderBtn then UI.settingsSurrenderBtn.Visible = false end
+	table.clear(S.selectedEntities)
+	S.attackMode = false
+	S.moveMode = false
+	S.boxSelecting = false
+	S.middleDragging = false
+	S.middleLastPos = nil
+	S.minimapDragging = false
+	table.clear(S.touchPoints)
+	table.clear(S.touchStarts)
+	table.clear(S.touchMovedMax)
+	S.gestureOwner = nil
+	S.pinchDistance = nil
+	S.lastSelectionSig = ""
+	S.matchClockStart = 0
+	S.lastWaitingState = nil
+	S.targetHighlightEntity = nil
+	S.targetHighlightUntil = 0
+	if Fn.clearMatchVfx then Fn.clearMatchVfx() end
+	matchCamera.CameraType = Enum.CameraType.Custom
+	lobby.Visible = true
+	Fn.switchLobbyScreen("channel")
+	RoomAction:FireServer({type = "Leave"})
+	LobbyRefresh:FireServer({query = "", emptyOnly = false})
 end
 
 Fn.focusHomeBase = function()
@@ -13652,60 +14012,255 @@ local function rankForKills(kills: number): string
 	return t("hud.rankPrivate")
 end
 
--- PC Top Bars, Selection Marquee & Bottom 3-Part Console
+-- PC Top HUD (Classic StarCraft Floating Timer + Floating 3-Resource Top-Right) & Modular 4-Bay Armored Bottom Console
 do
-	local matchInfoPill = UITheme.createArmorFrame(matchUi, {name = "MatchInfoPill", position = UDim2.fromOffset(12, 48), size = UDim2.fromOffset(264, 40), hazardStripes = false, rivets = false, useFrameArt = false, zIndex = 42})
-	UI.matchMapLabel = UITheme.createLabel(matchInfoPill, {name = "MatchMapName", position = UDim2.fromOffset(12, 3), size = UDim2.new(1, -110, 0, 18), text = mapDisplayName("LostTemple"), font = Fonts.Heading, textSize = 13, textColor = Colors.IceBlue})
-	UI.matchModePill = UITheme.createLabel(matchInfoPill, {name = "MatchModeTag", position = UDim2.fromOffset(12, 21), size = UDim2.new(1, -110, 0, 15), text = t("hud.modePill", {mode = "4:4"}), font = Fonts.SemiBold, textSize = 10, textColor = Colors.TextMuted})
-	local matchTimerLabel = UITheme.createBadge(matchInfoPill, {name = "MatchTimer", anchorPoint = Vector2.new(1, 0.5), position = UDim2.new(1, -10, 0.5, 0), size = UDim2.fromOffset(66, 26), text = "00:00", color = Colors.EmeraldBright, textSize = 13})
-	matchTimerLabel.Font = Fonts.Mono
+	local function addTextOutline(lbl: TextLabel)
+		local st = Instance.new("UIStroke")
+		st.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+		st.Color = Color3.fromRGB(0, 0, 0)
+		st.Thickness = 1.6
+		st.Transparency = 0.15
+		st.Parent = lbl
+	end
 
-	-- Combat/status notification banner positioned cleanly BELOW the top-right Resource/Surrender bar (Y=52px on PC)
-	local panBanner = UITheme.createCrimsonConsole(matchUi, {name = "PanBanner", anchorPoint = Vector2.new(0.5, 0), position = UDim2.new(0.5, 0, 0, 52), size = UDim2.fromOffset(320, 28), backgroundTransparency = 0.22, strokeColor = Colors.CrimsonBorder, useFrameArt = false, zIndex = 43})
+	local function createSteelBay(parent: Instance, name: string, anchor: Vector2, pos: UDim2, size: UDim2, zIndex: number): Frame
+		local bay = Instance.new("Frame")
+		bay.Name = name
+		bay.AnchorPoint = anchor
+		bay.Position = pos
+		bay.Size = size
+		bay.BackgroundColor3 = Color3.new(1, 1, 1)
+		bay.BorderSizePixel = 0
+		bay.Active = true
+		bay.ClipsDescendants = true
+		bay.ZIndex = zIndex
+		bay.Parent = parent
+
+		local grad = Instance.new("UIGradient")
+		grad.Rotation = 90
+		grad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromHex("#2A313D")),
+			ColorSequenceKeypoint.new(0.18, Color3.fromHex("#1B212B")),
+			ColorSequenceKeypoint.new(1, Color3.fromHex("#0D1016")),
+		})
+		grad.Parent = bay
+
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.fromHex("#475569")
+		stroke.Thickness = 1.5
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke.Parent = bay
+
+		local topRim = Instance.new("Frame")
+		topRim.Name = "ArmorTopRim"
+		topRim.Position = UDim2.fromOffset(0, 0)
+		topRim.Size = UDim2.new(1, 0, 0, 2)
+		topRim.BackgroundColor3 = Color3.fromHex("#64748B")
+		topRim.BackgroundTransparency = 0.25
+		topRim.BorderSizePixel = 0
+		topRim.Active = false
+		topRim.ZIndex = 1
+		topRim.Parent = bay
+
+		UITheme.addRivets(bay, Color3.fromHex("#64748B"), 4)
+		return bay
+	end
+
+	-- Keep lightweight hidden MatchInfoPill references for telemetry/localization compatibility without cluttering PC top-left
+	local matchInfoPill = Instance.new("Frame")
+	matchInfoPill.Name = "MatchInfoPill"
+	matchInfoPill.Position = UDim2.fromOffset(12, 48)
+	matchInfoPill.Size = UDim2.fromOffset(220, 34)
+	matchInfoPill.BackgroundTransparency = 1
+	matchInfoPill.Visible = false
+	matchInfoPill.ZIndex = 42
+	matchInfoPill.Parent = matchUi
+	UI.matchMapLabel = UITheme.createLabel(matchInfoPill, {name = "MatchMapName", position = UDim2.fromOffset(0, 0), size = UDim2.new(1, 0, 0, 16), text = mapDisplayName("LostTemple"), font = Fonts.Heading, textSize = 12, textColor = Colors.IceBlue})
+	UI.matchModePill = UITheme.createLabel(matchInfoPill, {name = "MatchModeTag", position = UDim2.fromOffset(0, 16), size = UDim2.new(1, 0, 0, 14), text = t("hud.modePill", {mode = "2:2"}), font = Fonts.SemiBold, textSize = 10, textColor = Colors.TextMuted})
+
+	-- Top-Center: Classic StarCraft floating match timer (00:00, crisp outlined text, BackgroundTransparency = 1, NO box!)
+	local matchTimerLabel = UITheme.createLabel(matchUi, {
+		name = "MatchTimer",
+		anchorPoint = Vector2.new(0.5, 0),
+		position = UDim2.new(0.5, 0, 0, 8),
+		size = UDim2.fromOffset(100, 28),
+		backgroundTransparency = 1,
+		text = "00:00",
+		font = Fonts.Mono,
+		textSize = 18,
+		textColor = Color3.fromHex("#E2E8F0"),
+		xAlign = Enum.TextXAlignment.Center,
+		yAlign = Enum.TextYAlignment.Center,
+		zIndex = 44,
+	})
+	addTextOutline(matchTimerLabel)
+
+	-- Combat/status notification banner cleanly below top-center timer (Y = 44px on PC)
+	local panBanner = UITheme.createCrimsonConsole(matchUi, {name = "PanBanner", anchorPoint = Vector2.new(0.5, 0), position = UDim2.new(0.5, 0, 0, 44), size = UDim2.fromOffset(320, 26), backgroundTransparency = 0.28, strokeColor = Color3.fromHex("#991B1B"), strokeThickness = 1, useFrameArt = false, zIndex = 43})
+	panBanner.Active = false
 	local panBannerConstraint = Instance.new("UISizeConstraint")
 	panBannerConstraint.Name = "PanBannerConstraint"
-	panBannerConstraint.MaxSize = Vector2.new(360, 28)
-	panBannerConstraint.MinSize = Vector2.new(160, 24)
+	panBannerConstraint.MaxSize = Vector2.new(360, 26)
+	panBannerConstraint.MinSize = Vector2.new(160, 22)
 	panBannerConstraint.Parent = panBanner
 	UI.panBannerConstraint = panBannerConstraint
 	UI.panFeedback = UITheme.createLabel(panBanner, {name = "PanFeedback", position = UDim2.fromOffset(10, 0), size = UDim2.new(1, -20, 1, 0), text = t("hud.commandOnline"), font = Fonts.SemiBold, textSize = 12, textColor = Colors.EmeraldBright, xAlign = Enum.TextXAlignment.Center})
 	UI.panFeedback.TextTruncate = Enum.TextTruncate.AtEnd
 
-	-- Raised top-right Resource / Surrender / Menu bar (Y = 8px on PC, reclaiming vertical battlefield view)
-	local resourcesPanel = UITheme.createArmorFrame(matchUi, {name = "Resources", anchorPoint = Vector2.new(1, 0), position = UDim2.new(1, -10, 0, 8), size = UDim2.fromOffset(486, 40), hazardStripes = false, rivets = false, useFrameArt = false, zIndex = 42})
-	local function makeResourceChip(xOffset: number, width: number, emblemKind: string, labelKey: string, initVal: string, color: Color3)
-		local chip = UITheme.createCrimsonConsole(resourcesPanel, {position = UDim2.fromOffset(xOffset, 4), size = UDim2.fromOffset(width, 32), strokeColor = Colors.Bronze, useFrameArt = false})
-		local st = chip:FindFirstChildOfClass("UIStroke")
+	-- Top-Right: ONLY 3 crisp floating resource indicators (Minerals, Gas, Supply) — NO heavy box, NO Surrender/Menu clutter!
+	local resourcesPanel = Instance.new("Frame")
+	resourcesPanel.Name = "Resources"
+	resourcesPanel.AnchorPoint = Vector2.new(1, 0)
+	resourcesPanel.Position = UDim2.new(1, -10, 0, 8)
+	resourcesPanel.Size = UDim2.fromOffset(304, 28)
+	resourcesPanel.BackgroundTransparency = 1
+	resourcesPanel.BorderSizePixel = 0
+	resourcesPanel.Active = false
+	resourcesPanel.ZIndex = 43
+	resourcesPanel.Parent = matchUi
+
+	local resLayout = Instance.new("UIListLayout")
+	resLayout.FillDirection = Enum.FillDirection.Horizontal
+	resLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	resLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	resLayout.Padding = UDim.new(0, 14)
+	resLayout.Parent = resourcesPanel
+
+	local function makeFloatingResourceItem(name: string, width: number, emblemKind: string, initVal: string): TextLabel
+		local item = Instance.new("Frame")
+		item.Name = name
+		item.Size = UDim2.fromOffset(width, 26)
+		item.BackgroundTransparency = 1
+		item.BorderSizePixel = 0
+		item.Active = false
+		item.ZIndex = 44
+		item.Parent = resourcesPanel
+
 		local iconBox = Instance.new("Frame")
 		iconBox.AnchorPoint = Vector2.new(0, 0.5)
-		iconBox.Position = UDim2.new(0, 3, 0.5, 0)
-		iconBox.Size = UDim2.fromOffset(28, 28)
+		iconBox.Position = UDim2.new(0, 0, 0.5, 0)
+		iconBox.Size = UDim2.fromOffset(22, 22)
 		iconBox.BackgroundTransparency = 1
-		iconBox.ZIndex = 3
-		iconBox.Parent = chip
-		UITheme.createEmblem(iconBox, emblemKind, color)
-		local cap = UITheme.createLabel(chip, {position = UDim2.fromOffset(33, 2), size = UDim2.new(1, -37, 0, 11), text = t(labelKey), font = Fonts.SemiBold, textSize = 9, textColor = Colors.TextMuted, xAlign = Enum.TextXAlignment.Right})
-		local val = UITheme.createLabel(chip, {position = UDim2.fromOffset(33, 13), size = UDim2.new(1, -37, 0, 17), text = initVal, font = Fonts.Mono, textSize = 13, textColor = color, xAlign = Enum.TextXAlignment.Right})
-		return val, st, cap
+		iconBox.Active = false
+		iconBox.ZIndex = 45
+		iconBox.Parent = item
+		UITheme.createEmblem(iconBox, emblemKind, Colors.EmeraldBright)
+
+		local val = UITheme.createLabel(item, {
+			name = "Value",
+			position = UDim2.fromOffset(26, 0),
+			size = UDim2.new(1, -26, 1, 0),
+			backgroundTransparency = 1,
+			text = initVal,
+			font = Fonts.Mono,
+			textSize = 16,
+			textColor = Color3.fromHex("#4ADE80"),
+			xAlign = Enum.TextXAlignment.Left,
+			yAlign = Enum.TextYAlignment.Center,
+			zIndex = 45,
+		})
+		addTextOutline(val)
+		return val
 	end
 
-	UI.mineralValLabel, _, UI.mineralCapLabel = makeResourceChip(8, 98, "Minerals", "hud.minerals", "500", Colors.Cyan)
-	UI.gasValLabel, _, UI.gasCapLabel = makeResourceChip(112, 90, "Gas", "hud.gas", "150", Colors.EmeraldBright)
-	UI.supplyValLabel, UI.supplyStroke, UI.supplyCapLabel = makeResourceChip(208, 114, "Supply", "hud.supply", "0/200", Colors.TextPrimary)
+	UI.mineralValLabel = makeFloatingResourceItem("ResMinerals", 84, "Minerals", "500")
+	UI.gasValLabel = makeFloatingResourceItem("ResGas", 78, "Gas", "150")
+	UI.supplyValLabel = makeFloatingResourceItem("ResSupply", 98, "Supply", "0/200")
+	UI.supplyStroke = nil
+	UI.mineralCapLabel = nil
+	UI.gasCapLabel = nil
+	UI.supplyCapLabel = nil
 
 	local resourceLabel = UITheme.createLabel(resourcesPanel, {name = "ResourceText", size = UDim2.fromOffset(1, 1), text = t("hud.resourceSummary", {mineral = 500, gas = 150, supply = 0, max = 200})})
 	resourceLabel.Visible = false
 
-	local surrenderButton = button(resourcesPanel, "Surrender", t("hud.surrender"), UDim2.new(1, -78, 0.5, 0), UDim2.fromOffset(76, 30), function() Fn.requestSurrender() end, "danger")
-	surrenderButton.AnchorPoint = Vector2.new(1, 0.5)
-	surrenderButton.TextSize = 11
+	-- Centered In-Game Menu Modal (opened by Bay 3 '메뉴' button above Portrait!)
+	local inGameMenuModal = UITheme.createModal(matchUi, {
+		name = "InGameMenuOverlay",
+		title = t("inGameMenu.title"),
+		size = UDim2.fromOffset(340, 320),
+		scaleSize = UDim2.fromScale(0.78, 0.72),
+		minSize = Vector2.new(260, 260),
+		footerHeight = 20,
+		accentColor = Color3.fromHex("#991B1B"),
+		zIndex = 56,
+	})
+	local inGameMenuScale = Instance.new("UIScale")
+	inGameMenuScale.Name = "InGameMenuScale"
+	inGameMenuScale.Scale = 1
+	inGameMenuScale.Parent = inGameMenuModal.backdrop
+	UI.inGameMenuScale = inGameMenuScale
+	inGameMenuModal.footer.Visible = false
+	inGameMenuModal.body.Size = UDim2.new(1, 0, 1, -48)
 
-	local menuToggleButton = button(resourcesPanel, "MatchMenuBtn", t("hud.menu"), UDim2.new(1, -8, 0.5, 0), UDim2.fromOffset(62, 30), function()
-		if UI.settingsSurrenderBtn then UI.settingsSurrenderBtn.Visible = matchUi.Visible end
-		UI.settingsModal.backdrop.Visible = true
-	end, "crimson")
-	menuToggleButton.AnchorPoint = Vector2.new(1, 0.5)
-	menuToggleButton.TextSize = 11
+	local menuBtnStack = Instance.new("Frame")
+	menuBtnStack.Name = "InGameMenuButtons"
+	menuBtnStack.Position = UDim2.fromOffset(0, 6)
+	menuBtnStack.Size = UDim2.new(1, 0, 1, -12)
+	menuBtnStack.BackgroundTransparency = 1
+	menuBtnStack.ZIndex = 4
+	menuBtnStack.Parent = inGameMenuModal.body
+	local menuStackLayout = Instance.new("UIListLayout")
+	menuStackLayout.FillDirection = Enum.FillDirection.Vertical
+	menuStackLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	menuStackLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	menuStackLayout.Padding = UDim.new(0, 10)
+	menuStackLayout.Parent = menuBtnStack
+
+	local resumeGameBtn = UITheme.createButton(menuBtnStack, {
+		name = "InGameResume",
+		size = UDim2.new(1, -12, 0, 42),
+		text = t("inGameMenu.resume"),
+		style = "crimsonGreen",
+		textSize = 14,
+		zIndex = 5,
+		onClick = function()
+			inGameMenuModal.backdrop.Visible = false
+		end,
+	})
+
+	local surrenderButton = UITheme.createButton(menuBtnStack, {
+		name = "Surrender",
+		size = UDim2.new(1, -12, 0, 42),
+		text = t("hud.surrender"),
+		style = "danger",
+		textSize = 14,
+		zIndex = 5,
+		onClick = function()
+			Fn.requestSurrender()
+		end,
+	})
+
+	local inGameSettingsBtn = UITheme.createButton(menuBtnStack, {
+		name = "InGameSettings",
+		size = UDim2.new(1, -12, 0, 42),
+		text = t("header.settings"),
+		style = "secondary",
+		textSize = 14,
+		zIndex = 5,
+		onClick = function()
+			inGameMenuModal.backdrop.Visible = false
+			if UI.settingsSurrenderBtn then UI.settingsSurrenderBtn.Visible = matchUi.Visible end
+			UI.settingsModal.backdrop.Visible = true
+		end,
+	})
+
+	local inGameExitBtn = UITheme.createButton(menuBtnStack, {
+		name = "InGameExitLobby",
+		size = UDim2.new(1, -12, 0, 42),
+		text = t("inGameMenu.exitToLobby"),
+		style = "crimson",
+		textSize = 14,
+		zIndex = 5,
+		onClick = function()
+			Fn.returnToLobby()
+		end,
+	})
+
+	UI.inGameMenuModal = inGameMenuModal
+	UI.resumeGameBtn = resumeGameBtn
+	UI.inGameSettingsBtn = inGameSettingsBtn
+	UI.inGameExitBtn = inGameExitBtn
 
 	local selectionBox = Instance.new("Frame")
 	selectionBox.Name = "SelectionBox"
@@ -13714,6 +14269,7 @@ do
 	selectionBox.BackgroundColor3 = Colors.EmeraldBright
 	selectionBox.BackgroundTransparency = 0.82
 	selectionBox.BorderSizePixel = 0
+	selectionBox.Active = false
 	selectionBox.Visible = false
 	selectionBox.ZIndex = 44
 	selectionBox.Parent = matchUi
@@ -13722,111 +14278,96 @@ do
 	selBoxStroke.Thickness = 1.5
 	selBoxStroke.Parent = selectionBox
 
-	-- Bottom 3-Part Terran Armored Console (unified sf_InGameConsoleFrame shell with 3 Scale-aligned recessed bays)
-	local inGameConsoleId = AssetCatalog.getInGameConsoleFrame()
-	local hasInGameConsoleArt = inGameConsoleId ~= nil
-	local bayBgTransparency = if hasInGameConsoleArt then 0.52 else 0.14
-	local bayStrokeTransparency = if hasInGameConsoleArt then 1 else 0
-	local bottomConsole = UITheme.createArmorFrame(matchUi, {
-		name = "BottomConsole",
-		anchorPoint = Vector2.new(0.5, 1),
-		position = UDim2.new(0.5, 0, 1, -6),
-		size = UDim2.new(1, -16, 0, 214),
-		backgroundTransparency = if hasInGameConsoleArt then 1 else 0,
-		clipsDescendants = true,
-		hazardStripes = not hasInGameConsoleArt,
-		rivets = not hasInGameConsoleArt,
-		useFrameArt = false,
-		zIndex = 41,
-	})
+	-- Modular Pixel-Perfect 4-Bay Dark-Steel Terran Armored Console (Height = 192px, docked seamlessly across bottom)
+	local bottomConsole = Instance.new("Frame")
+	bottomConsole.Name = "BottomConsole"
+	bottomConsole.AnchorPoint = Vector2.new(0.5, 1)
+	bottomConsole.Position = UDim2.new(0.5, 0, 1, 0)
+	bottomConsole.Size = UDim2.new(1, 0, 0, 192)
+	bottomConsole.BackgroundTransparency = 1
+	bottomConsole.BorderSizePixel = 0
+	bottomConsole.Active = false
+	bottomConsole.ClipsDescendants = false
+	bottomConsole.ZIndex = 41
+	bottomConsole.Parent = matchUi
 
-	if hasInGameConsoleArt then
-		local consoleStroke = bottomConsole:FindFirstChildOfClass("UIStroke")
-		if consoleStroke then
-			consoleStroke.Transparency = 1
-		end
-		local consoleArt = Instance.new("ImageLabel")
-		consoleArt.Name = "InGameConsoleArt"
-		consoleArt.Position = UDim2.fromScale(0, 0)
-		consoleArt.Size = UDim2.fromScale(1, 1)
-		consoleArt.BackgroundTransparency = 1
-		consoleArt.BorderSizePixel = 0
-		consoleArt.Image = inGameConsoleId :: string
-		consoleArt.ScaleType = Enum.ScaleType.Stretch
-		consoleArt.Active = false
-		consoleArt.ZIndex = 1
-		consoleArt.Parent = bottomConsole
-	else
-		-- Procedural Terran mechanical console bulkhead indicator LEDs when fallback frame is used
-		local ledLeft = Instance.new("Frame")
-		ledLeft.Name = "ConsoleLedLeft"
-		ledLeft.Position = UDim2.fromOffset(195, 6)
-		ledLeft.Size = UDim2.fromOffset(4, 16)
-		ledLeft.BackgroundColor3 = Colors.Cyan
-		ledLeft.BorderSizePixel = 0
-		ledLeft.Active = false
-		ledLeft.ZIndex = 43
-		ledLeft.Parent = bottomConsole
-
-		local ledRight = Instance.new("Frame")
-		ledRight.Name = "ConsoleLedRight"
-		ledRight.AnchorPoint = Vector2.new(1, 0)
-		ledRight.Position = UDim2.new(1, -271, 0, 6)
-		ledRight.Size = UDim2.fromOffset(4, 16)
-		ledRight.BackgroundColor3 = Colors.CrimsonBright
-		ledRight.BorderSizePixel = 0
-		ledRight.Active = false
-		ledRight.ZIndex = 43
-		ledRight.Parent = bottomConsole
-	end
-
-	-- Bay 1 (Left 2%-21%, Y 15%-94%): Recessed Tactical Minimap
-	local minimap = UITheme.createCrimsonConsole(bottomConsole, {
-		name = "Minimap",
-		position = UDim2.fromScale(0.02, 0.15),
-		size = UDim2.fromScale(0.19, 0.79),
-		backgroundColor = Color3.fromRGB(5, 7, 10),
-		backgroundTransparency = bayBgTransparency,
-		strokeColor = Colors.CrimsonBorder,
-		strokeTransparency = bayStrokeTransparency,
-		useFrameArt = false,
-		zIndex = 42,
-	})
+	-- BAY 1 (Far Left — Width 192px, Height 192px): Armored Minimap Housing + Top Rim Micro-Buttons + 1:1 Square Minimap
+	local minimap = createSteelBay(bottomConsole, "Minimap", Vector2.new(0, 1), UDim2.new(0, 0, 1, 0), UDim2.fromOffset(192, 192), 42)
 	local minimapHeader = Instance.new("Frame")
 	minimapHeader.Name = "MinimapHeader"
-	minimapHeader.Size = UDim2.new(1, 0, 0, 22)
-	minimapHeader.BackgroundColor3 = Colors.SteelDark
-	minimapHeader.BackgroundTransparency = if hasInGameConsoleArt then 0.35 else 0
+	minimapHeader.Position = UDim2.fromOffset(6, 4)
+	minimapHeader.Size = UDim2.new(1, -12, 0, 20)
+	minimapHeader.BackgroundTransparency = 1
 	minimapHeader.BorderSizePixel = 0
 	minimapHeader.ZIndex = 43
 	minimapHeader.Parent = minimap
 
-	UI.minimapTitleLabel = UITheme.createLabel(minimapHeader, {name = "MinimapLabel", position = UDim2.fromOffset(6, 0), size = UDim2.new(1, -86, 1, 0), text = t("hud.minimapTitle"), font = Fonts.SemiBold, textSize = 10, textColor = Colors.IceBlue, zIndex = 44})
-	local homeBtn = button(minimapHeader, "MinimapHome", t("hud.homeBase"), UDim2.new(1, -44, 0.5, 0), UDim2.fromOffset(38, 16), function()
-		Fn.focusHomeBase()
-	end, "crimson")
-	homeBtn.AnchorPoint = Vector2.new(1, 0.5)
-	homeBtn.TextSize = 9
-	homeBtn.ZIndex = 45
+	UITheme.createHazardStripeBar(minimapHeader, {
+		name = "MinimapHazardAccent",
+		anchorPoint = Vector2.new(0, 0.5),
+		position = UDim2.new(0, 2, 0.5, 0),
+		size = UDim2.fromOffset(42, 8),
+		zIndex = 43,
+	})
+
+	UI.minimapTitleLabel = UITheme.createLabel(minimapHeader, {name = "MinimapLabel", position = UDim2.fromOffset(48, 0), size = UDim2.new(1, -138, 1, 0), text = t("hud.minimapTitle"), font = Fonts.SemiBold, textSize = 9, textColor = Colors.IceBlue, zIndex = 44})
+	UI.minimapTitleLabel.Visible = false
+
+	local homeBtn = UITheme.createButton(minimapHeader, {
+		name = "MinimapHome",
+		anchorPoint = Vector2.new(1, 0.5),
+		position = UDim2.new(1, -46, 0.5, 0),
+		size = UDim2.fromOffset(42, 18),
+		text = t("hud.homeBase"),
+		style = "secondary",
+		textSize = 9,
+		useMetalArt = false,
+		zIndex = 45,
+		onClick = function() Fn.focusHomeBase() end,
+	})
 	UI.homeBtn = homeBtn
 
-	local pingBtn = button(minimapHeader, "MinimapPing", t("hud.ping"), UDim2.new(1, -3, 0.5, 0), UDim2.fromOffset(38, 16), function()
-		fireMatchAction({type = "Ping", position = Vector3.new(S.cameraPosition.X, 0, S.cameraPosition.Y)})
-	end, "crimsonGreen")
-	pingBtn.AnchorPoint = Vector2.new(1, 0.5)
-	pingBtn.TextSize = 9
-	pingBtn.ZIndex = 45
+	local pingBtn = UITheme.createButton(minimapHeader, {
+		name = "MinimapPing",
+		anchorPoint = Vector2.new(1, 0.5),
+		position = UDim2.new(1, -2, 0.5, 0),
+		size = UDim2.fromOffset(40, 18),
+		text = t("hud.ping"),
+		style = "crimsonGreen",
+		textSize = 9,
+		useMetalArt = false,
+		zIndex = 45,
+		onClick = function() fireMatchAction({type = "Ping", position = Vector3.new(S.cameraPosition.X, 0, S.cameraPosition.Y)}) end,
+	})
+
+	local minimapWell = Instance.new("Frame")
+	minimapWell.Name = "MinimapWell"
+	minimapWell.Position = UDim2.fromOffset(10, 26)
+	minimapWell.Size = UDim2.new(1, -20, 1, -34)
+	minimapWell.BackgroundTransparency = 1
+	minimapWell.BorderSizePixel = 0
+	minimapWell.ZIndex = 43
+	minimapWell.Parent = minimap
 
 	local minimapCanvas = Instance.new("Frame")
 	minimapCanvas.Name = "MinimapCanvas"
-	minimapCanvas.Position = UDim2.fromOffset(2, 24)
-	minimapCanvas.Size = UDim2.new(1, -4, 1, -26)
-	minimapCanvas.BackgroundColor3 = Color3.fromHex("#09100E")
+	minimapCanvas.AnchorPoint = Vector2.new(0.5, 0.5)
+	minimapCanvas.Position = UDim2.fromScale(0.5, 0.5)
+	minimapCanvas.Size = UDim2.fromScale(1, 1)
+	minimapCanvas.BackgroundColor3 = Color3.fromHex("#050908")
 	minimapCanvas.BorderSizePixel = 0
 	minimapCanvas.ClipsDescendants = true
 	minimapCanvas.Active = true
 	minimapCanvas.ZIndex = 43
-	minimapCanvas.Parent = minimap
+	minimapCanvas.Parent = minimapWell
+	local miniAspect = Instance.new("UIAspectRatioConstraint")
+	miniAspect.Name = "MinimapSquareAspect"
+	miniAspect.AspectRatio = 1
+	miniAspect.Parent = minimapCanvas
+	local miniStroke = Instance.new("UIStroke")
+	miniStroke.Color = Color3.fromHex("#475569")
+	miniStroke.Thickness = 1
+	miniStroke.Parent = minimapCanvas
 
 	local minimapTerrainLayer = Instance.new("Frame")
 	minimapTerrainLayer.Name = "MinimapTerrain"
@@ -13885,18 +14426,70 @@ do
 		end
 	end)
 
-	-- Bay 2 (Center 24%-73%, Y 15%-94%): Recessed Unit Wireframe / Status / CRT Portrait Bay
-	local selectionPanel = UITheme.createCrimsonConsole(bottomConsole, {
-		name = "SelectionPanel",
-		position = UDim2.fromScale(0.24, 0.15),
-		size = UDim2.fromScale(0.49, 0.79),
-		backgroundColor = Color3.fromRGB(5, 7, 10),
-		backgroundTransparency = bayBgTransparency,
-		strokeColor = Colors.CrimsonBorder,
-		strokeTransparency = bayStrokeTransparency,
-		useFrameArt = false,
-		zIndex = 42,
+	-- BAY 2 (Center-Left — Flex width between Minimap 192px and PortraitBay+CommandCard 340px, Height 158px): Selection / Wireframe / 2x6 Grid
+	local selectionBay = createSteelBay(bottomConsole, "SelectionBay", Vector2.new(0, 1), UDim2.new(0, 192, 1, 0), UDim2.new(1, -532, 0, 158), 42)
+	local selectionPanel = Instance.new("Frame")
+	selectionPanel.Name = "SelectionPanel"
+	selectionPanel.Position = UDim2.fromOffset(8, 8)
+	selectionPanel.Size = UDim2.new(1, -16, 1, -16)
+	selectionPanel.BackgroundColor3 = Color3.fromHex("#05070B")
+	selectionPanel.BorderSizePixel = 0
+	selectionPanel.ClipsDescendants = true
+	selectionPanel.Active = false
+	selectionPanel.ZIndex = 43
+	selectionPanel.Parent = selectionBay
+	local selWellStroke = Instance.new("UIStroke")
+	selWellStroke.Color = Color3.fromHex("#334155")
+	selWellStroke.Thickness = 1
+	selWellStroke.Parent = selectionPanel
+
+	-- BAY 3 (Center-Right — Width 116px, Height 158px, placed directly between Selection Bay and 3x3 Command Card): '메뉴' Button + Square Portrait
+	local portraitBay = createSteelBay(bottomConsole, "PortraitBay", Vector2.new(1, 1), UDim2.new(1, -224, 1, 0), UDim2.fromOffset(116, 158), 42)
+
+	local menuToggleButton = UITheme.createButton(portraitBay, {
+		name = "MatchMenuBtn",
+		position = UDim2.fromOffset(8, 8),
+		size = UDim2.new(1, -16, 0, 28),
+		text = t("hud.menu"),
+		style = "secondary",
+		textColor = Color3.fromHex("#FACC15"),
+		textSize = 13,
+		useMetalArt = false,
+		strokeColor = Color3.fromHex("#64748B"),
+		zIndex = 44,
+		onClick = function()
+			inGameMenuModal.backdrop.Visible = not inGameMenuModal.backdrop.Visible
+		end,
 	})
+
+	local portraitWell = Instance.new("Frame")
+	portraitWell.Name = "PortraitWell"
+	portraitWell.AnchorPoint = Vector2.new(0.5, 1)
+	portraitWell.Position = UDim2.new(0.5, 0, 1, -8)
+	portraitWell.Size = UDim2.fromOffset(100, 108)
+	portraitWell.BackgroundTransparency = 1
+	portraitWell.BorderSizePixel = 0
+	portraitWell.ZIndex = 43
+	portraitWell.Parent = portraitBay
+
+	local portraitBayBox = Instance.new("Frame")
+	portraitBayBox.Name = "PortraitBayBox"
+	portraitBayBox.AnchorPoint = Vector2.new(0.5, 0.5)
+	portraitBayBox.Position = UDim2.fromScale(0.5, 0.5)
+	portraitBayBox.Size = UDim2.fromScale(1, 1)
+	portraitBayBox.BackgroundColor3 = Color3.fromHex("#050908")
+	portraitBayBox.BorderSizePixel = 0
+	portraitBayBox.ClipsDescendants = true
+	portraitBayBox.Active = false
+	portraitBayBox.ZIndex = 44
+	portraitBayBox.Parent = portraitWell
+	local portraitAspect = Instance.new("UIAspectRatioConstraint")
+	portraitAspect.AspectRatio = 1
+	portraitAspect.Parent = portraitBayBox
+	local portraitStroke = Instance.new("UIStroke")
+	portraitStroke.Color = Color3.fromHex("#475569")
+	portraitStroke.Thickness = 1.2
+	portraitStroke.Parent = portraitBayBox
 
 	UI.matchInfoPill = matchInfoPill
 	UI.matchTimerLabel = matchTimerLabel
@@ -13908,17 +14501,24 @@ do
 	UI.selectionBox = selectionBox
 	UI.bottomConsole = bottomConsole
 	UI.minimap = minimap
+	UI.minimapWell = minimapWell
 	UI.pingBtn = pingBtn
 	UI.minimapCanvas = minimapCanvas
 	UI.minimapTerrainLayer = minimapTerrainLayer
 	UI.minimapEntityLayer = minimapEntityLayer
 	UI.minimapCameraRect = minimapCameraRect
+	UI.selectionBay = selectionBay
 	UI.selectionPanel = selectionPanel
+	UI.portraitBay = portraitBay
+	UI.portraitBayBox = portraitBayBox
 end
 
--- PC Center Selection Panel Renderer
+-- PC Center-Left Selection Panel (Bay 2) & Center-Right Portrait Bay (Bay 3) Renderer
 Fn.refreshSelectionPanel = function()
 	clearListItems(UI.selectionPanel)
+	if UI.portraitBayBox then
+		clearListItems(UI.portraitBayBox)
+	end
 	for i = #S.selectedEntities, 1, -1 do
 		if not S.selectedEntities[i] or not S.selectedEntities[i].Parent then
 			table.remove(S.selectedEntities, i)
@@ -13933,44 +14533,67 @@ Fn.refreshSelectionPanel = function()
 		local standbyBox = Instance.new("Frame")
 		standbyBox.Name = "StandbyTerranEmblem"
 		standbyBox.AnchorPoint = Vector2.new(0, 0.5)
-		standbyBox.Position = UDim2.new(0, 16, 0.5, 0)
-		standbyBox.Size = UDim2.fromOffset(72, 72)
+		standbyBox.Position = UDim2.new(0, 14, 0.5, 0)
+		standbyBox.Size = UDim2.fromOffset(64, 64)
 		standbyBox.BackgroundTransparency = 1
 		standbyBox.ZIndex = 3
 		standbyBox.Parent = UI.selectionPanel
 		UITheme.createEmblem(standbyBox, "TerranFederation", Colors.Amber)
 
-		UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(100, 34), size = UDim2.new(1, -114, 0, 22), text = t("hud.standbyTitle"), font = Fonts.Heading, textSize = 14, textColor = Colors.IceBlue})
-		UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(100, 62), size = UDim2.new(1, -114, 0, 74), text = S.deviceMode == "pc" and t("hud.standbyPc") or t("hud.standbyTouch"), font = Fonts.Body, textSize = 11, textColor = Colors.TextMuted, wrapped = true, yAlign = Enum.TextYAlignment.Top})
+		UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(90, 22), size = UDim2.new(1, -100, 0, 22), text = t("hud.standbyTitle"), font = Fonts.Heading, textSize = 13, textColor = Colors.IceBlue})
+		UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(90, 48), size = UDim2.new(1, -100, 0, 74), text = S.deviceMode == "pc" and t("hud.standbyPc") or t("hud.standbyTouch"), font = Fonts.Body, textSize = 11, textColor = Colors.TextMuted, wrapped = true, yAlign = Enum.TextYAlignment.Top})
+
+		if UI.portraitBayBox then
+			local standbyPort = Instance.new("Frame")
+			standbyPort.Name = "StandbyPortrait"
+			standbyPort.AnchorPoint = Vector2.new(0.5, 0.5)
+			standbyPort.Position = UDim2.fromScale(0.5, 0.5)
+			standbyPort.Size = UDim2.new(0.68, 0, 0.68, 0)
+			standbyPort.BackgroundTransparency = 1
+			standbyPort.ZIndex = 2
+			standbyPort.Parent = UI.portraitBayBox
+			UITheme.createEmblem(standbyPort, "TerranFederation", Colors.Amber)
+		end
 		return
 	end
 
+	-- Update Bay 3 square Portrait with the lead selected unit/building (100% ScaleType.Crop)
+	local leadEntity = S.selectedEntities[1]
+	local leadKind = tostring(leadEntity:GetAttribute("Kind") or leadEntity.Name)
+	local leadUnitId = leadEntity:GetAttribute("UnitId")
+	local leadHp = tonumber(leadEntity:GetAttribute("Health")) or 0
+	local leadMaxHp = math.max(1, tonumber(leadEntity:GetAttribute("MaxHealth")) or 100)
+	local leadHpCol = hpColorForRatio(math.clamp(leadHp / leadMaxHp, 0, 1))
+	if UI.portraitBayBox then
+		UITheme.createPortrait(UI.portraitBayBox, tostring(leadUnitId or leadKind), leadHpCol)
+	end
+
 	if count == 1 then
-		local entity = S.selectedEntities[1]
-		local kind = tostring(entity:GetAttribute("Kind") or entity.Name)
-		local unitId = entity:GetAttribute("UnitId")
+		local entity = leadEntity
+		local kind = leadKind
+		local unitId = leadUnitId
 		local isBuilding = entity:GetAttribute("Building") == true
-		local hp = tonumber(entity:GetAttribute("Health")) or 0
-		local maxHp = math.max(1, tonumber(entity:GetAttribute("MaxHealth")) or 100)
+		local hp = leadHp
+		local maxHp = leadMaxHp
 		local kills = tonumber(entity:GetAttribute("Kills")) or 0
 		local ratio = math.clamp(hp / maxHp, 0, 1)
-		local hpCol = hpColorForRatio(ratio)
+		local hpCol = leadHpCol
 		local unitSpec = if type(unitId) == "string" then TerraUnits.get(unitId) else TerraUnits.getByName(kind)
 		local buildingSpec = if isBuilding and type(unitId) == "string" then TerraEconomy.getBuilding(unitId) else nil
 
-		-- Left: Classic StarCraft green/yellow/red Wireframe Viewport + HP Bar (responsive height inside console bay)
-		local wireframeFrame = UITheme.createCrimsonConsole(UI.selectionPanel, {name = "WireframeBox", position = UDim2.fromOffset(6, 6), size = UDim2.new(0, 104, 1, -12), strokeColor = hpCol, strokeThickness = 1.5, useFrameArt = false})
+		-- Left: Classic StarCraft green/yellow/red Wireframe Viewport + HP Bar inside Bay 2
+		local wireframeFrame = UITheme.createCrimsonConsole(UI.selectionPanel, {name = "WireframeBox", position = UDim2.fromOffset(6, 6), size = UDim2.new(0, 96, 1, -12), strokeColor = hpCol, strokeThickness = 1.4, useFrameArt = false})
 		local wireInner = Instance.new("Frame")
 		wireInner.Position = UDim2.fromOffset(2, 2)
-		wireInner.Size = UDim2.new(1, -4, 1, -38)
+		wireInner.Size = UDim2.new(1, -4, 1, -34)
 		wireInner.BackgroundTransparency = 1
 		wireInner.Parent = wireframeFrame
 		UITheme.createWireframe(wireInner, tostring(unitId or kind), hpCol, false)
 
 		local hpBarBg = Instance.new("Frame")
 		hpBarBg.AnchorPoint = Vector2.new(0, 1)
-		hpBarBg.Position = UDim2.new(0, 6, 1, -22)
-		hpBarBg.Size = UDim2.new(1, -12, 0, 9)
+		hpBarBg.Position = UDim2.new(0, 5, 1, -20)
+		hpBarBg.Size = UDim2.new(1, -10, 0, 8)
 		hpBarBg.BackgroundColor3 = Colors.SteelDark
 		hpBarBg.BorderSizePixel = 0
 		hpBarBg.Parent = wireframeFrame
@@ -13980,38 +14603,30 @@ Fn.refreshSelectionPanel = function()
 		hpFill.BorderSizePixel = 0
 		hpFill.Parent = hpBarBg
 
-		UITheme.createLabel(wireframeFrame, {anchorPoint = Vector2.new(0, 1), position = UDim2.new(0, 6, 1, -2), size = UDim2.new(1, -12, 0, 18), text = string.format("%d / %d", math.floor(hp), math.floor(maxHp)), font = Fonts.Mono, textSize = 11, textColor = hpCol, xAlign = Enum.TextXAlignment.Center})
+		UITheme.createLabel(wireframeFrame, {anchorPoint = Vector2.new(0, 1), position = UDim2.new(0, 4, 1, -2), size = UDim2.new(1, -8, 0, 16), text = string.format("%d / %d", math.floor(hp), math.floor(maxHp)), font = Fonts.Mono, textSize = 10, textColor = hpCol, xAlign = Enum.TextXAlignment.Center})
 
-		-- Right: Classic StarCraft CRT Comms Portrait Viewport (full-bleed Crop art filling 100% of frame)
-		local portraitFrame = UITheme.createCrimsonConsole(UI.selectionPanel, {name = "PortraitBox", anchorPoint = Vector2.new(1, 0), position = UDim2.new(1, -6, 0, 6), size = UDim2.new(0, 102, 1, -12), strokeColor = Colors.BronzeLight, strokeThickness = 1.5, useFrameArt = false})
-		local portraitInner = Instance.new("Frame")
-		portraitInner.Position = UDim2.fromScale(0, 0)
-		portraitInner.Size = UDim2.fromScale(1, 1)
-		portraitInner.BackgroundTransparency = 1
-		portraitInner.Parent = portraitFrame
-		UITheme.createPortrait(portraitInner, tostring(unitId or kind), hpCol)
-
-		-- Center: Unit Name, Rank/Kills, Tactical Stats, Order Badge & Production/Construction Bar
+		-- Right of Wireframe: Unit Name, Rank/Kills, Tactical Stats, Order Badge & Production/Construction Bar
 		local displayKindName = isBuilding and Localization.buildingName(unitId or kind) or Localization.unitName(unitId or kind)
-		UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(118, 6), size = UDim2.new(1, -230, 0, 22), text = displayKindName, font = Fonts.Display, textSize = 16, textColor = Colors.TextPrimary})
+		UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(112, 6), size = UDim2.new(1, -120, 0, 20), text = displayKindName, font = Fonts.Display, textSize = 15, textColor = Colors.TextPrimary})
 		local metaLine = if isBuilding
 			then t("hud.structureTag")
 			else t("hud.rankLabel", {rank = rankForKills(kills)}) .. "  ·  " .. t("hud.killsLabel", {kills = kills})
-		UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(118, 28), size = UDim2.new(1, -230, 0, 16), text = metaLine, font = Fonts.SemiBold, textSize = 10, textColor = isBuilding and Colors.IceBlue or Colors.Amber})
+		UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(112, 26), size = UDim2.new(1, -120, 0, 15), text = metaLine, font = Fonts.SemiBold, textSize = 10, textColor = isBuilding and Colors.IceBlue or Colors.Amber})
 
 		local statRow = Instance.new("Frame")
-		statRow.Position = UDim2.fromOffset(118, 48)
-		statRow.Size = UDim2.new(1, -230, 0, 38)
+		statRow.Position = UDim2.fromOffset(112, 44)
+		statRow.Size = UDim2.new(1, -120, 0, 34)
 		statRow.BackgroundTransparency = 1
+		statRow.ClipsDescendants = true
 		statRow.Parent = UI.selectionPanel
 		local statLayout = Instance.new("UIListLayout", statRow)
 		statLayout.FillDirection = Enum.FillDirection.Horizontal
 		statLayout.Padding = UDim.new(0, 5)
 
 		local function statChip(k: string, v: string)
-			local c = UITheme.createCrimsonConsole(statRow, {size = UDim2.fromOffset(58, 36), strokeColor = Colors.Bronze, useFrameArt = false})
-			UITheme.createLabel(c, {position = UDim2.fromOffset(2, 2), size = UDim2.new(1, -4, 0, 12), text = k, font = Fonts.SemiBold, textSize = 9, textColor = Colors.TextMuted, xAlign = Enum.TextXAlignment.Center})
-			UITheme.createLabel(c, {position = UDim2.fromOffset(2, 15), size = UDim2.new(1, -4, 0, 18), text = v, font = Fonts.Heading, textSize = 12, textColor = Colors.TextPrimary, xAlign = Enum.TextXAlignment.Center})
+			local c = UITheme.createCrimsonConsole(statRow, {size = UDim2.fromOffset(54, 32), strokeColor = Color3.fromHex("#334155"), useFrameArt = false})
+			UITheme.createLabel(c, {position = UDim2.fromOffset(2, 1), size = UDim2.new(1, -4, 0, 11), text = k, font = Fonts.SemiBold, textSize = 9, textColor = Colors.TextMuted, xAlign = Enum.TextXAlignment.Center})
+			UITheme.createLabel(c, {position = UDim2.fromOffset(2, 13), size = UDim2.new(1, -4, 0, 16), text = v, font = Fonts.Heading, textSize = 11, textColor = Colors.TextPrimary, xAlign = Enum.TextXAlignment.Center})
 		end
 
 		if unitSpec then
@@ -14031,7 +14646,7 @@ Fn.refreshSelectionPanel = function()
 
 		local cmdState = tostring(entity:GetAttribute("CommandState") or "standby")
 		if entity:GetAttribute("Gathering") == true then cmdState = "gathering" end
-		UITheme.createBadge(UI.selectionPanel, {position = UDim2.fromOffset(118, 92), size = UDim2.fromOffset(172, 22), text = t("hud.orderBadge", {order = Localization.statusName(cmdState)}), color = Colors.Amber, textSize = 10})
+		UITheme.createBadge(UI.selectionPanel, {position = UDim2.fromOffset(112, 82), size = UDim2.fromOffset(168, 20), text = t("hud.orderBadge", {order = Localization.statusName(cmdState)}), color = Colors.Amber, textSize = 10})
 
 		local prodActive = entity:GetAttribute("ProductionActive") == true
 		local prodProgress = tonumber(entity:GetAttribute("ProductionProgress"))
@@ -14040,10 +14655,10 @@ Fn.refreshSelectionPanel = function()
 		if prodActive or (buildProgress and buildProgress > 0 and buildProgress < 1) then
 			local pct = math.clamp(prodActive and (prodProgress or 0) or (buildProgress or 0), 0, 1)
 			local progLabel = prodActive and t("hud.trainingProgress", {pct = math.floor(pct * 100), queue = math.max(1, queueSize)}) or t("hud.buildingProgress", {pct = math.floor(pct * 100)})
-			UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(118, 120), size = UDim2.new(1, -234, 0, 14), text = progLabel, font = Fonts.SemiBold, textSize = 10, textColor = Colors.EmeraldBright})
+			UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(112, 106), size = UDim2.new(1, -120, 0, 14), text = progLabel, font = Fonts.SemiBold, textSize = 10, textColor = Colors.EmeraldBright})
 			local barBg = Instance.new("Frame")
-			barBg.Position = UDim2.fromOffset(118, 138)
-			barBg.Size = UDim2.new(1, -236, 0, 10)
+			barBg.Position = UDim2.fromOffset(112, 122)
+			barBg.Size = UDim2.new(1, -122, 0, 10)
 			barBg.BackgroundColor3 = Colors.SteelDark
 			barBg.BorderSizePixel = 0
 			barBg.Parent = UI.selectionPanel
@@ -14057,15 +14672,17 @@ Fn.refreshSelectionPanel = function()
 	end
 
 	-- Multi-Selection: Classic StarCraft 2-row x 6-column glowing green/yellow/red wireframe grid (up to 12 units)
-	UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(10, 4), size = UDim2.new(1, -20, 0, 18), text = t("hud.squadSelected", {count = count}), font = Fonts.SemiBold, textSize = 11, textColor = Colors.IceBlue})
+	UITheme.createLabel(UI.selectionPanel, {position = UDim2.fromOffset(8, 3), size = UDim2.new(1, -16, 0, 16), text = t("hud.squadSelected", {count = count}), font = Fonts.SemiBold, textSize = 10, textColor = Colors.IceBlue})
 	local grid = Instance.new("Frame")
-	grid.Position = UDim2.fromOffset(10, 24)
-	grid.Size = UDim2.new(1, -20, 1, -28)
+	grid.Name = "MultiSelectGrid"
+	grid.Position = UDim2.fromOffset(8, 22)
+	grid.Size = UDim2.new(1, -16, 1, -26)
 	grid.BackgroundTransparency = 1
+	grid.ClipsDescendants = true
 	grid.Parent = UI.selectionPanel
 	local gl = Instance.new("UIGridLayout", grid)
-	gl.CellSize = UDim2.fromOffset(58, 58)
-	gl.CellPadding = UDim2.fromOffset(6, 6)
+	gl.CellSize = UDim2.fromOffset(50, 50)
+	gl.CellPadding = UDim2.fromOffset(5, 5)
 	gl.FillDirectionMaxCells = 6
 
 	for _, entity in S.selectedEntities do
@@ -14121,56 +14738,110 @@ Fn.refreshSelectionPanel = function()
 	end
 end
 
--- PC 3x3 Command Card Dock (Bay 3: Right 76%-98%, Y 15%-94%)
+-- BAY 4 (Far Right — Width 224px, Height 192px): Strict 3x3 UIGridLayout Square Command Card
 do
-	local hasConsoleArt = AssetCatalog.getInGameConsoleFrame() ~= nil
-	local commandCardDock = UITheme.createCrimsonConsole(UI.bottomConsole, {
-		name = "CommandCardDock",
-		anchorPoint = Vector2.new(0, 0),
-		position = UDim2.fromScale(0.76, 0.15),
-		size = UDim2.fromScale(0.22, 0.79),
-		backgroundColor = Color3.fromRGB(5, 7, 10),
-		backgroundTransparency = if hasConsoleArt then 0.52 else 0.14,
-		strokeColor = Colors.CrimsonBorder,
-		strokeTransparency = if hasConsoleArt then 1 else 0,
-		useFrameArt = false,
-		zIndex = 42,
+	local commandCardDock = Instance.new("Frame")
+	commandCardDock.Name = "CommandCardDock"
+	commandCardDock.AnchorPoint = Vector2.new(1, 1)
+	commandCardDock.Position = UDim2.new(1, 0, 1, 0)
+	commandCardDock.Size = UDim2.fromOffset(224, 192)
+	commandCardDock.BackgroundColor3 = Color3.new(1, 1, 1)
+	commandCardDock.BorderSizePixel = 0
+	commandCardDock.Active = true
+	commandCardDock.ClipsDescendants = true
+	commandCardDock.ZIndex = 42
+	commandCardDock.Parent = UI.bottomConsole
+
+	local cmdGrad = Instance.new("UIGradient")
+	cmdGrad.Rotation = 90
+	cmdGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromHex("#2A313D")),
+		ColorSequenceKeypoint.new(0.18, Color3.fromHex("#1B212B")),
+		ColorSequenceKeypoint.new(1, Color3.fromHex("#0D1016")),
 	})
+	cmdGrad.Parent = commandCardDock
+
+	local cmdBayStroke = Instance.new("UIStroke")
+	cmdBayStroke.Color = Color3.fromHex("#475569")
+	cmdBayStroke.Thickness = 1.5
+	cmdBayStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	cmdBayStroke.Parent = commandCardDock
+
+	local cmdTopRim = Instance.new("Frame")
+	cmdTopRim.Position = UDim2.fromOffset(0, 0)
+	cmdTopRim.Size = UDim2.new(1, 0, 0, 2)
+	cmdTopRim.BackgroundColor3 = Color3.fromHex("#64748B")
+	cmdTopRim.BackgroundTransparency = 0.25
+	cmdTopRim.BorderSizePixel = 0
+	cmdTopRim.Active = false
+	cmdTopRim.ZIndex = 1
+	cmdTopRim.Parent = commandCardDock
+	UITheme.addRivets(commandCardDock, Color3.fromHex("#64748B"), 4)
+
 	local tabHeader = Instance.new("Frame")
 	tabHeader.Name = "CommandCardTabs"
-	tabHeader.Position = UDim2.fromOffset(4, 2)
-	tabHeader.Size = UDim2.new(1, -8, 0, 22)
+	tabHeader.Position = UDim2.fromOffset(8, 4)
+	tabHeader.Size = UDim2.new(1, -16, 0, 18)
 	tabHeader.BackgroundTransparency = 1
 	tabHeader.ZIndex = 43
 	tabHeader.Parent = commandCardDock
 
-	local commandMenu = Instance.new("Frame")
-	commandMenu.Name = "CommandMenu"
-	commandMenu.Position = UDim2.fromOffset(4, 26)
-	commandMenu.Size = UDim2.new(1, -8, 1, -46)
-	commandMenu.BackgroundTransparency = 1
-	commandMenu.ZIndex = 43
-	commandMenu.Parent = commandCardDock
+	-- Recessed square 3x3 Command Grid Well (3 * 48px + 2 * 4px = 152x152 exact square!)
+	local commandGridWell = Instance.new("Frame")
+	commandGridWell.Name = "CommandGridWell"
+	commandGridWell.AnchorPoint = Vector2.new(0.5, 0)
+	commandGridWell.Position = UDim2.new(0.5, 0, 0, 24)
+	commandGridWell.Size = UDim2.fromOffset(152, 152)
+	commandGridWell.BackgroundColor3 = Color3.fromHex("#05080B")
+	commandGridWell.BorderSizePixel = 0
+	commandGridWell.ClipsDescendants = true
+	commandGridWell.ZIndex = 43
+	commandGridWell.Parent = commandCardDock
+	local wellStroke = Instance.new("UIStroke")
+	wellStroke.Color = Color3.fromHex("#334155")
+	wellStroke.Thickness = 1
+	wellStroke.Parent = commandGridWell
 
-	local buildChoices = Instance.new("Frame")
-	buildChoices.Name = "BuildChoices"
-	buildChoices.Position = UDim2.fromOffset(4, 26)
-	buildChoices.Size = UDim2.new(1, -8, 1, -46)
-	buildChoices.BackgroundTransparency = 1
-	buildChoices.Visible = false
-	buildChoices.ZIndex = 43
-	buildChoices.Parent = commandCardDock
+	local function makeCommandGridPage(name: string, visible: boolean): Frame
+		local page = Instance.new("Frame")
+		page.Name = name
+		page.Position = UDim2.fromScale(0, 0)
+		page.Size = UDim2.fromScale(1, 1)
+		page.BackgroundTransparency = 1
+		page.Visible = visible
+		page.ZIndex = 43
+		page.Parent = commandGridWell
+		local gridLayout = Instance.new("UIGridLayout")
+		gridLayout.CellSize = UDim2.fromOffset(48, 48)
+		gridLayout.CellPadding = UDim2.fromOffset(4, 4)
+		gridLayout.FillDirection = Enum.FillDirection.Horizontal
+		gridLayout.FillDirectionMaxCells = 3
+		gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		gridLayout.Parent = page
+		return page
+	end
 
-	local barracksChoices = Instance.new("Frame")
-	barracksChoices.Name = "BarracksChoices"
-	barracksChoices.Position = UDim2.fromOffset(4, 26)
-	barracksChoices.Size = UDim2.new(1, -8, 1, -46)
-	barracksChoices.BackgroundTransparency = 1
-	barracksChoices.Visible = false
-	barracksChoices.ZIndex = 43
-	barracksChoices.Parent = commandCardDock
+	local function addEmptyCircuitSlot(parent: Frame, slotOrder: number)
+		local blank = Instance.new("Frame")
+		blank.Name = "EmptySlot_" .. tostring(slotOrder)
+		blank.BackgroundColor3 = Color3.fromHex("#080D11")
+		blank.BorderSizePixel = 0
+		blank.Active = false
+		blank.LayoutOrder = slotOrder
+		blank.ZIndex = 43
+		blank.Parent = parent
+		local st = Instance.new("UIStroke")
+		st.Color = Color3.fromHex("#1E293B")
+		st.Thickness = 1
+		st.Parent = blank
+	end
 
-	local commandTooltip = UITheme.createLabel(commandCardDock, {name = "CommandTooltip", anchorPoint = Vector2.new(0, 1), position = UDim2.new(0, 6, 1, -2), size = UDim2.new(1, -12, 0, 18), text = t("cmd.tooltipDefault"), font = Fonts.SemiBold, textSize = 10, textColor = Colors.Amber, zIndex = 44})
+	local commandMenu = makeCommandGridPage("CommandMenu", true)
+	local buildChoices = makeCommandGridPage("BuildChoices", false)
+	local barracksChoices = makeCommandGridPage("BarracksChoices", false)
+
+	local commandTooltip = UITheme.createLabel(commandCardDock, {name = "CommandTooltip", anchorPoint = Vector2.new(0, 1), position = UDim2.new(0, 8, 1, -1), size = UDim2.new(1, -16, 0, 14), text = t("cmd.tooltipDefault"), font = Fonts.SemiBold, textSize = 9, textColor = Colors.Amber, xAlign = Enum.TextXAlignment.Center, zIndex = 44})
+	commandTooltip.TextTruncate = Enum.TextTruncate.AtEnd
 
 	local tabCmdBtn: TextButton
 	local tabBuildBtn: TextButton
@@ -14187,28 +14858,25 @@ do
 		if Fn.syncMobileDockTabs then Fn.syncMobileDockTabs(tabName) end
 	end
 
-	tabCmdBtn = button(tabHeader, "TabCMD", t("cmd.tabCmd"), UDim2.fromScale(0, 0), UDim2.new(0.32, 0, 1, 0), function() Fn.setCommandTab("CMD"); commandTooltip.Text = t("cmd.tabCmdTip") end, "crimsonGreen")
-	tabCmdBtn.TextSize = 11
-	tabBuildBtn = button(tabHeader, "TabBUILD", t("cmd.tabBuild"), UDim2.fromScale(0.34, 0), UDim2.new(0.32, 0, 1, 0), function() Fn.setCommandTab("BUILD"); commandTooltip.Text = t("cmd.tabBuildTip") end, "ghost")
-	tabBuildBtn.TextSize = 11
-	tabTrainBtn = button(tabHeader, "TabTRAIN", t("cmd.tabTrain"), UDim2.fromScale(0.68, 0), UDim2.new(0.32, 0, 1, 0), function() Fn.setCommandTab("TRAIN"); commandTooltip.Text = t("cmd.tabTrainTip") end, "ghost")
-	tabTrainBtn.TextSize = 11
+	tabCmdBtn = UITheme.createButton(tabHeader, {name = "TabCMD", text = t("cmd.tabCmd"), position = UDim2.fromScale(0, 0), size = UDim2.new(0.32, 0, 1, 0), style = "crimsonGreen", textSize = 10, useMetalArt = false, zIndex = 44, onClick = function() Fn.setCommandTab("CMD"); commandTooltip.Text = t("cmd.tabCmdTip") end})
+	tabBuildBtn = UITheme.createButton(tabHeader, {name = "TabBUILD", text = t("cmd.tabBuild"), position = UDim2.fromScale(0.34, 0), size = UDim2.new(0.32, 0, 1, 0), style = "ghost", textSize = 10, useMetalArt = false, zIndex = 44, onClick = function() Fn.setCommandTab("BUILD"); commandTooltip.Text = t("cmd.tabBuildTip") end})
+	tabTrainBtn = UITheme.createButton(tabHeader, {name = "TabTRAIN", text = t("cmd.tabTrain"), position = UDim2.fromScale(0.68, 0), size = UDim2.new(0.32, 0, 1, 0), style = "ghost", textSize = 10, useMetalArt = false, zIndex = 44, onClick = function() Fn.setCommandTab("TRAIN"); commandTooltip.Text = t("cmd.tabTrainTip") end})
 
-	local function slotPos(col: number, row: number): UDim2
-		return UDim2.new(col / 3, 2, row / 3, 2)
+	local function gridOrder(col: number, row: number): number
+		return row * 3 + col + 1
 	end
-	local SLOT_SIZE = UDim2.new(1 / 3, -4, 1 / 3, -4)
+	local SLOT_SIZE = UDim2.fromOffset(48, 48)
 
 	local function commandButton(name: string, text: string, col: number, row: number, callback, style: string?, hotkey: string?, tooltipKey: string?, iconKey: string?, glyph: string?, iconTint: Color3?): TextButton
 		local control = UITheme.createCommandSlot(commandMenu, {
 			name = name,
 			text = text,
-			position = slotPos(col, row),
 			size = SLOT_SIZE,
 			style = style or "crimson",
 			hotkey = hotkey,
-			textSize = 11,
+			textSize = 9,
 			zIndex = 44,
+			layoutOrder = gridOrder(col, row),
 			assetId = iconKey and AssetCatalog.getCommandIcon(iconKey) or nil,
 			iconTint = iconTint,
 			glyph = glyph,
@@ -14266,11 +14934,11 @@ do
 	commandChoice = UITheme.createCommandSlot(buildChoices, {
 		name = "CommandCenterChoice",
 		text = Localization.buildingShort("terra-command-center", true),
-		position = slotPos(0, 0),
 		size = SLOT_SIZE,
 		style = "amber",
 		hotkey = "1",
-		textSize = 10,
+		textSize = 9,
+		layoutOrder = gridOrder(0, 0),
 		assetId = AssetCatalog.getBuildingIcon("terra-command-center"),
 		onClick = function() selectBuildChoice("terra-command-center", "cmd.buildCcTip") end,
 	})
@@ -14279,11 +14947,11 @@ do
 	depotChoice = UITheme.createCommandSlot(buildChoices, {
 		name = "SupplyDepotChoice",
 		text = Localization.buildingShort("terra-supply-depot", false),
-		position = slotPos(1, 0),
 		size = SLOT_SIZE,
 		style = "crimson",
 		hotkey = "2",
-		textSize = 10,
+		textSize = 9,
+		layoutOrder = gridOrder(1, 0),
 		assetId = AssetCatalog.getBuildingIcon("terra-supply-depot"),
 		onClick = function() selectBuildChoice("terra-supply-depot", "cmd.buildDepotTip") end,
 	})
@@ -14292,15 +14960,21 @@ do
 	barracksChoice = UITheme.createCommandSlot(buildChoices, {
 		name = "BarracksChoice",
 		text = Localization.buildingShort("terra-barracks", false),
-		position = slotPos(2, 0),
 		size = SLOT_SIZE,
 		style = "crimson",
 		hotkey = "3",
-		textSize = 10,
+		textSize = 9,
+		layoutOrder = gridOrder(2, 0),
 		assetId = AssetCatalog.getBuildingIcon("terra-barracks"),
 		onClick = function() selectBuildChoice("terra-barracks", "cmd.buildBarTip") end,
 	})
 	barracksChoice.MouseEnter:Connect(function() commandTooltip.Text = t("cmd.buildBarTip") end)
+
+	-- Empty dark circuit cells for unused middle/bottom-center slots so 3x3 UIGridLayout locks Deploy(7) and Back(9) flush
+	addEmptyCircuitSlot(buildChoices, 4)
+	addEmptyCircuitSlot(buildChoices, 5)
+	addEmptyCircuitSlot(buildChoices, 6)
+	addEmptyCircuitSlot(buildChoices, 8)
 
 	selectBuildChoice = function(buildingId: string, tipKey: string)
 		S.selectedBuilding = buildingId
@@ -14317,11 +14991,11 @@ do
 	local placeBuildBtn = UITheme.createCommandSlot(buildChoices, {
 		name = "PlaceSelectedBuild",
 		text = t("cmd.deploy"),
-		position = slotPos(0, 2),
 		size = SLOT_SIZE,
 		style = "success",
 		hotkey = "E",
-		textSize = 11,
+		textSize = 9,
+		layoutOrder = gridOrder(0, 2),
 		assetId = AssetCatalog.getCommandIcon("Build"),
 		onClick = function()
 			fireMatchAction({type = "Build", building = S.selectedBuilding, entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)})
@@ -14331,11 +15005,11 @@ do
 	local backFromBuildBtn = UITheme.createCommandSlot(buildChoices, {
 		name = "BuildBack",
 		text = t("cmd.back"),
-		position = slotPos(2, 2),
 		size = SLOT_SIZE,
 		style = "ghost",
 		hotkey = "ESC",
-		textSize = 10,
+		textSize = 9,
+		layoutOrder = gridOrder(2, 2),
 		assetId = AssetCatalog.getCommandIcon("Cancel"),
 		iconTint = Color3.fromRGB(190, 215, 245),
 		onClick = function() Fn.setCommandTab("CMD") end,
@@ -14347,11 +15021,11 @@ do
 		local control = UITheme.createCommandSlot(barracksChoices, {
 			name = "Barracks_" .. unitId,
 			text = Localization.unitShort(unitId),
-			position = slotPos(col, row),
 			size = SLOT_SIZE,
 			style = "crimsonGreen",
 			hotkey = hk,
-			textSize = 10,
+			textSize = 9,
+			layoutOrder = gridOrder(col, row),
 			assetId = AssetCatalog.getUnitIcon(unitId),
 			onClick = function()
 				fireMatchAction({type = "Produce", unit = unitId, entities = S.selectedEntities})
@@ -14361,14 +15035,16 @@ do
 		table.insert(trainButtons, {unitId = unitId, button = control})
 	end
 
+	addEmptyCircuitSlot(barracksChoices, 7)
+
 	local trainCancelBtn = UITheme.createCommandSlot(barracksChoices, {
 		name = "TrainCancel",
 		text = t("cmd.cancel"),
-		position = slotPos(1, 2),
 		size = SLOT_SIZE,
 		style = "danger",
 		hotkey = "C",
-		textSize = 11,
+		textSize = 9,
+		layoutOrder = gridOrder(1, 2),
 		assetId = AssetCatalog.getCommandIcon("Cancel"),
 		onClick = function()
 			if S.lastProductionQueueId then fireMatchAction({type = "CancelProduction", queueId = S.lastProductionQueueId, entities = S.selectedEntities}) end
@@ -14378,11 +15054,11 @@ do
 	local backFromTrainBtn = UITheme.createCommandSlot(barracksChoices, {
 		name = "TrainBack",
 		text = t("cmd.back"),
-		position = slotPos(2, 2),
 		size = SLOT_SIZE,
 		style = "ghost",
 		hotkey = "ESC",
-		textSize = 10,
+		textSize = 9,
+		layoutOrder = gridOrder(2, 2),
 		assetId = AssetCatalog.getCommandIcon("Cancel"),
 		iconTint = Color3.fromRGB(190, 215, 245),
 		onClick = function() Fn.setCommandTab("CMD") end,
@@ -14415,6 +15091,7 @@ do
 	mobileHud.Size = UDim2.fromScale(1, 1)
 	mobileHud.BackgroundTransparency = 1
 	mobileHud.BorderSizePixel = 0
+	mobileHud.Active = false
 	mobileHud.Visible = false
 	mobileHud.ZIndex = 42
 	mobileHud.Parent = matchUi
@@ -14422,11 +15099,13 @@ do
 	-- 1. Slim Translucent Top HUD Ribbon (shifted right of top-left Roblox icon and raised to Y=6px)
 	local mobileTopRibbon = Instance.new("Frame")
 	mobileTopRibbon.Name = "MobileTopRibbon"
-	mobileTopRibbon.Position = UDim2.fromOffset(96, 6)
-	mobileTopRibbon.Size = UDim2.new(1, -102, 0, 34)
+	mobileTopRibbon.Position = UDim2.fromOffset(92, 6)
+	mobileTopRibbon.Size = UDim2.new(1, -98, 0, 32)
 	mobileTopRibbon.BackgroundColor3 = Color3.fromHex("#090E16")
 	mobileTopRibbon.BackgroundTransparency = 0.24
 	mobileTopRibbon.BorderSizePixel = 0
+	mobileTopRibbon.Active = true
+	mobileTopRibbon.ClipsDescendants = true
 	mobileTopRibbon.ZIndex = 44
 	mobileTopRibbon.Parent = mobileHud
 	local mobTopLine = Instance.new("Frame")
@@ -14484,51 +15163,70 @@ do
 	mobResLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	mobResLayout.Padding = UDim.new(0, 8)
 
+	local mobResItems = {}
 	local function makeMobResItem(emblemKind: string, initVal: string, color: Color3): TextLabel
 		local item = Instance.new("Frame")
-		item.Size = UDim2.fromOffset(76, 24)
+		item.Size = UDim2.fromOffset(68, 22)
 		item.BackgroundTransparency = 1
+		item.Active = false
 		item.ZIndex = 45
 		item.Parent = mobResStrip
 		local ico = Instance.new("Frame")
 		ico.AnchorPoint = Vector2.new(0, 0.5)
 		ico.Position = UDim2.new(0, 0, 0.5, 0)
-		ico.Size = UDim2.fromOffset(22, 22)
+		ico.Size = UDim2.fromOffset(20, 20)
 		ico.BackgroundTransparency = 1
+		ico.Active = false
 		ico.ZIndex = 46
 		ico.Parent = item
 		UITheme.createEmblem(ico, emblemKind, color)
-		return UITheme.createLabel(item, {position = UDim2.fromOffset(25, 0), size = UDim2.new(1, -25, 1, 0), text = initVal, font = Fonts.Mono, textSize = 12, textColor = color, zIndex = 46})
+		local valLbl = UITheme.createLabel(item, {position = UDim2.fromOffset(23, 0), size = UDim2.new(1, -23, 1, 0), text = initVal, font = Fonts.Mono, textSize = 12, textColor = color, zIndex = 46})
+		table.insert(mobResItems, {frame = item, icon = ico, label = valLbl})
+		return valLbl
 	end
 
 	UI.mobMineralLabel = makeMobResItem("Minerals", "500", Colors.Cyan)
 	UI.mobGasLabel = makeMobResItem("Gas", "150", Colors.EmeraldBright)
 	UI.mobSupplyLabel = makeMobResItem("Supply", "0/200", Colors.TextPrimary)
 
-	UI.mobTimerLabel = UITheme.createLabel(mobileTopRibbon, {name = "MobileMatchTimer", anchorPoint = Vector2.new(1, 0.5), position = UDim2.new(1, -92, 0.5, 0), size = UDim2.fromOffset(54, 24), text = "00:00", font = Fonts.Mono, textSize = 13, textColor = Colors.TextPrimary, xAlign = Enum.TextXAlignment.Right, zIndex = 46})
+	UI.mobTimerLabel = UITheme.createLabel(mobileTopRibbon, {name = "MobileMatchTimer", anchorPoint = Vector2.new(1, 0.5), position = UDim2.new(1, -92, 0.5, 0), size = UDim2.fromOffset(48, 22), text = "00:00", font = Fonts.Mono, textSize = 12, textColor = Colors.TextPrimary, xAlign = Enum.TextXAlignment.Right, zIndex = 46})
 
-	local mobSurrenderBtn = button(mobileTopRibbon, "MobileSurrender", "⚑", UDim2.new(1, -46, 0.5, 0), UDim2.fromOffset(30, 26), function() Fn.requestSurrender() end, "danger")
+	local mobSurrenderBtn = button(mobileTopRibbon, "MobileSurrender", "⚑", UDim2.new(1, -54, 0.5, 0), UDim2.fromOffset(28, 24), function() Fn.requestSurrender() end, "danger")
 	mobSurrenderBtn.AnchorPoint = Vector2.new(1, 0.5)
-	mobSurrenderBtn.TextSize = 14
+	mobSurrenderBtn.TextSize = 13
 	mobSurrenderBtn.ZIndex = 46
 
-	local mobMenuBtn = button(mobileTopRibbon, "MobileMenuBtn", "≡", UDim2.new(1, -6, 0.5, 0), UDim2.fromOffset(32, 26), function()
-		if UI.settingsSurrenderBtn then UI.settingsSurrenderBtn.Visible = matchUi.Visible end
-		UI.settingsModal.backdrop.Visible = true
-	end, "secondary")
-	mobMenuBtn.AnchorPoint = Vector2.new(1, 0.5)
-	mobMenuBtn.TextSize = 16
-	mobMenuBtn.ZIndex = 46
+	local mobMenuBtn = UITheme.createButton(mobileTopRibbon, {
+		name = "MobileMenuBtn",
+		anchorPoint = Vector2.new(1, 0.5),
+		position = UDim2.new(1, -4, 0.5, 0),
+		size = UDim2.fromOffset(46, 24),
+		text = t("hud.menu"),
+		style = "secondary",
+		textColor = Color3.fromHex("#FACC15"),
+		textSize = 11,
+		useMetalArt = false,
+		zIndex = 46,
+		onClick = function()
+			if UI.inGameMenuModal then
+				UI.inGameMenuModal.backdrop.Visible = not UI.inGameMenuModal.backdrop.Visible
+			else
+				if UI.settingsSurrenderBtn then UI.settingsSurrenderBtn.Visible = matchUi.Visible end
+				UI.settingsModal.backdrop.Visible = true
+			end
+		end,
+	})
 
 	-- 2. Upper-Right Edge Docked Square Minimap
 	local mobileMinimapDock = Instance.new("Frame")
 	mobileMinimapDock.Name = "MobileMinimapDock"
 	mobileMinimapDock.AnchorPoint = Vector2.new(1, 0)
-	mobileMinimapDock.Position = UDim2.new(1, -8, 0, 86)
-	mobileMinimapDock.Size = UDim2.fromOffset(122, 122)
+	mobileMinimapDock.Position = UDim2.new(1, -8, 0, 44)
+	mobileMinimapDock.Size = UDim2.fromOffset(96, 96)
 	mobileMinimapDock.BackgroundColor3 = Color3.fromHex("#09111C")
 	mobileMinimapDock.BackgroundTransparency = 0.12
 	mobileMinimapDock.BorderSizePixel = 0
+	mobileMinimapDock.Active = true
 	mobileMinimapDock.ClipsDescendants = true
 	mobileMinimapDock.ZIndex = 44
 	mobileMinimapDock.Parent = mobileHud
@@ -14551,23 +15249,24 @@ do
 	local mobileLeftZone = Instance.new("Frame")
 	mobileLeftZone.Name = "MobileLeftThumbZone"
 	mobileLeftZone.AnchorPoint = Vector2.new(0, 1)
-	mobileLeftZone.Position = UDim2.new(0, 12, 1, -14)
-	mobileLeftZone.Size = UDim2.fromOffset(72, 206)
+	mobileLeftZone.Position = UDim2.new(0, 8, 1, -8)
+	mobileLeftZone.Size = UDim2.fromOffset(54, 156)
 	mobileLeftZone.BackgroundTransparency = 1
+	mobileLeftZone.Active = false
 	mobileLeftZone.ZIndex = 45
 	mobileLeftZone.Parent = mobileHud
 	local mobLeftLayout = Instance.new("UIListLayout", mobileLeftZone)
 	mobLeftLayout.FillDirection = Enum.FillDirection.Vertical
 	mobLeftLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
-	mobLeftLayout.Padding = UDim.new(0, 10)
+	mobLeftLayout.Padding = UDim.new(0, 8)
 
-	local _, mobBaseBtnCap = UITheme.createMobileMedallion(mobileLeftZone, {
-		name = "MobileQuickBase", diameter = 58, ringColor = Colors.Cyan, glyph = "HQ", label = t("mobile.quickBase"), assetId = AssetCatalog.getBuildingIcon("terra-command-center"), zIndex = 46,
+	local mobBaseBtn, mobBaseBtnCap = UITheme.createMobileMedallion(mobileLeftZone, {
+		name = "MobileQuickBase", diameter = 44, ringColor = Colors.Cyan, glyph = "HQ", label = t("mobile.quickBase"), assetId = AssetCatalog.getBuildingIcon("terra-command-center"), zIndex = 46,
 		onClick = function() Fn.focusHomeBase() end,
 	})
 
-	local _, mobArmyBtnCap = UITheme.createMobileMedallion(mobileLeftZone, {
-		name = "MobileQuickArmy", diameter = 58, ringColor = Colors.Cyan, glyph = "⚔", label = t("mobile.quickArmy"), assetId = AssetCatalog.getUnitIcon("Marine"), zIndex = 46,
+	local mobArmyBtn, mobArmyBtnCap = UITheme.createMobileMedallion(mobileLeftZone, {
+		name = "MobileQuickArmy", diameter = 44, ringColor = Colors.Cyan, glyph = "⚔", label = t("mobile.quickArmy"), assetId = AssetCatalog.getUnitIcon("Marine"), zIndex = 46,
 		onClick = function()
 			local matchFolder = workspace:FindFirstChild("StarfallMatch")
 			local found: {BasePart} = {}
@@ -14590,8 +15289,8 @@ do
 		end,
 	})
 
-	local _, mobClearBtnCap = UITheme.createMobileMedallion(mobileLeftZone, {
-		name = "MobileQuickClear", diameter = 54, ringColor = Colors.IceBlue, glyph = "✕", label = t("mobile.quickClear"), assetId = AssetCatalog.getCommandIcon("Cancel"), zIndex = 46,
+	local mobClearBtn, mobClearBtnCap = UITheme.createMobileMedallion(mobileLeftZone, {
+		name = "MobileQuickClear", diameter = 44, ringColor = Colors.IceBlue, glyph = "✕", label = t("mobile.quickClear"), assetId = AssetCatalog.getCommandIcon("Cancel"), zIndex = 46,
 		onClick = function()
 			table.clear(S.selectedEntities)
 			S.attackMode = false
@@ -14634,11 +15333,12 @@ do
 	local mobileActionDock = Instance.new("Frame")
 	mobileActionDock.Name = "MobileActionDock"
 	mobileActionDock.AnchorPoint = Vector2.new(1, 1)
-	mobileActionDock.Position = UDim2.new(1, -10, 1, -10)
-	mobileActionDock.Size = UDim2.fromOffset(424, 106)
+	mobileActionDock.Position = UDim2.new(1, -8, 1, -8)
+	mobileActionDock.Size = UDim2.fromOffset(380, 92)
 	mobileActionDock.BackgroundColor3 = Color3.fromHex("#0D1520")
 	mobileActionDock.BackgroundTransparency = 0.14
 	mobileActionDock.BorderSizePixel = 0
+	mobileActionDock.Active = true
 	mobileActionDock.ZIndex = 45
 	mobileActionDock.Parent = mobileHud
 	Instance.new("UICorner", mobileActionDock).CornerRadius = UDim.new(0, 6)
@@ -14752,8 +15452,10 @@ do
 	end
 
 	local mobMedallionCaps = {}
+	local mobActionButtons: {TextButton} = {}
 	local function addMobCmd(name: string, glyph: string, key: string, ringColor: Color3, subBadge: string, iconKey: string?, onClick, iconTint: Color3?)
-		local _, cap = UITheme.createMobileMedallion(mobCmdRow, {name = name, diameter = 56, ringColor = ringColor, glyph = glyph, label = t(key), subBadge = subBadge, assetId = iconKey and AssetCatalog.getCommandIcon(iconKey) or nil, iconTint = iconTint, zIndex = 47, onClick = onClick})
+		local btn, cap = UITheme.createMobileMedallion(mobCmdRow, {name = name, diameter = 46, ringColor = ringColor, glyph = glyph, label = t(key), subBadge = subBadge, assetId = iconKey and AssetCatalog.getCommandIcon(iconKey) or nil, iconTint = iconTint, zIndex = 47, onClick = onClick})
+		table.insert(mobActionButtons, btn)
 		table.insert(mobMedallionCaps, {key = key, label = cap})
 	end
 
@@ -14764,10 +15466,14 @@ do
 	addMobCmd("MobPatrol", "⇄", "cmd.patrol", Colors.Cyan, "P", "Patrol", function() fireMatchAction({type = "Patrol", target = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5), entities = S.selectedEntities}) end)
 	addMobCmd("MobGather", "◈", "cmd.gather", Colors.EmeraldBright, "G", "Gather", executeGatherNearest)
 
-	local _, mobBuildCcCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildCC", diameter = 54, ringColor = Colors.Amber, glyph = "CC", label = Localization.buildingName("terra-command-center"), cost = "300", assetId = AssetCatalog.getBuildingIcon("terra-command-center"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-command-center"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-command-center")}) end})
-	local _, mobBuildDepCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildDepot", diameter = 54, ringColor = Colors.Amber, glyph = "DEP", label = Localization.buildingName("terra-supply-depot"), cost = "100", assetId = AssetCatalog.getBuildingIcon("terra-supply-depot"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-supply-depot"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-supply-depot")}) end})
-	local _, mobBuildBarCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildBar", diameter = 54, ringColor = Colors.Amber, glyph = "BRK", label = Localization.buildingName("terra-barracks"), cost = "100", assetId = AssetCatalog.getBuildingIcon("terra-barracks"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-barracks"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-barracks")}) end})
-	local _, mobBuildDeployCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildDeploy", diameter = 54, ringColor = Colors.EmeraldBright, glyph = "✓", label = t("cmd.deploy"), subBadge = "E", assetId = AssetCatalog.getCommandIcon("Build"), zIndex = 47, onClick = function() fireMatchAction({type = "Build", building = S.selectedBuilding, entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)}) end})
+	local mobBuildCcBtn, mobBuildCcCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildCC", diameter = 46, ringColor = Colors.Amber, glyph = "CC", label = Localization.buildingName("terra-command-center"), cost = "300", assetId = AssetCatalog.getBuildingIcon("terra-command-center"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-command-center"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-command-center")}) end})
+	local mobBuildDepBtn, mobBuildDepCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildDepot", diameter = 46, ringColor = Colors.Amber, glyph = "DEP", label = Localization.buildingName("terra-supply-depot"), cost = "100", assetId = AssetCatalog.getBuildingIcon("terra-supply-depot"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-supply-depot"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-supply-depot")}) end})
+	local mobBuildBarBtn, mobBuildBarCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildBar", diameter = 46, ringColor = Colors.Amber, glyph = "BRK", label = Localization.buildingName("terra-barracks"), cost = "100", assetId = AssetCatalog.getBuildingIcon("terra-barracks"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-barracks"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-barracks")}) end})
+	local mobBuildDeployBtn, mobBuildDeployCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildDeploy", diameter = 46, ringColor = Colors.EmeraldBright, glyph = "✓", label = t("cmd.deploy"), subBadge = "E", assetId = AssetCatalog.getCommandIcon("Build"), zIndex = 47, onClick = function() fireMatchAction({type = "Build", building = S.selectedBuilding, entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)}) end})
+	table.insert(mobActionButtons, mobBuildCcBtn)
+	table.insert(mobActionButtons, mobBuildDepBtn)
+	table.insert(mobActionButtons, mobBuildBarBtn)
+	table.insert(mobActionButtons, mobBuildDeployBtn)
 	table.insert(mobMedallionCaps, {key = "cmd.deploy", label = mobBuildDeployCap})
 
 	local mobTrainCaps = {}
@@ -14781,10 +15487,12 @@ do
 	}
 	for _, spec in TRAIN_SPECS do
 		local unitId, hk, cost, glyph = spec[1], spec[5], spec[6], spec[7]
-		local _, cap = UITheme.createMobileMedallion(mobTrainRow, {name = "MobTrain_" .. unitId, diameter = 54, ringColor = trainRingColors[unitId] or Colors.Cyan, glyph = glyph, label = Localization.unitName(unitId), cost = cost, subBadge = hk, assetId = AssetCatalog.getUnitIcon(unitId), zIndex = 47, onClick = function() fireMatchAction({type = "Produce", unit = unitId, entities = S.selectedEntities}) end})
+		local tBtn, cap = UITheme.createMobileMedallion(mobTrainRow, {name = "MobTrain_" .. unitId, diameter = 46, ringColor = trainRingColors[unitId] or Colors.Cyan, glyph = glyph, label = Localization.unitName(unitId), cost = cost, subBadge = hk, assetId = AssetCatalog.getUnitIcon(unitId), zIndex = 47, onClick = function() fireMatchAction({type = "Produce", unit = unitId, entities = S.selectedEntities}) end})
+		table.insert(mobActionButtons, tBtn)
 		table.insert(mobTrainCaps, {unitId = unitId, label = cap})
 	end
-	local _, mobTrainCancelCap = UITheme.createMobileMedallion(mobTrainRow, {name = "MobTrainCancel", diameter = 54, ringColor = Colors.Crimson, glyph = "✕", label = t("cmd.cancel"), subBadge = "C", assetId = AssetCatalog.getCommandIcon("Cancel"), zIndex = 47, onClick = function() if S.lastProductionQueueId then fireMatchAction({type = "CancelProduction", queueId = S.lastProductionQueueId, entities = S.selectedEntities}) end end})
+	local mobTrainCancelBtn, mobTrainCancelCap = UITheme.createMobileMedallion(mobTrainRow, {name = "MobTrainCancel", diameter = 46, ringColor = Colors.Crimson, glyph = "✕", label = t("cmd.cancel"), subBadge = "C", assetId = AssetCatalog.getCommandIcon("Cancel"), zIndex = 47, onClick = function() if S.lastProductionQueueId then fireMatchAction({type = "CancelProduction", queueId = S.lastProductionQueueId, entities = S.selectedEntities}) end end})
+	table.insert(mobActionButtons, mobTrainCancelBtn)
 	table.insert(mobMedallionCaps, {key = "cmd.cancel", label = mobTrainCancelCap})
 
 	-- Preserved Phone Camera Virtual Pad (LeftVirtualPad)
@@ -14813,40 +15521,41 @@ do
 
 	-- Match End Result Modal (crisp victory/defeat/surrender summary + clean Return to Lobby reset)
 	local matchEndModal = UITheme.createModal(matchUi, {name = "MatchEndOverlay", title = t("match.completeTitle"), size = UDim2.fromOffset(500, 300), scaleSize = UDim2.fromScale(0.86, 0.72), minSize = Vector2.new(280, 220), scrollableBody = true, accentColor = Colors.Amber, zIndex = 55})
+	local matchEndScale = Instance.new("UIScale")
+	matchEndScale.Name = "InGameMenuScale"
+	matchEndScale.Scale = 1
+	matchEndScale.Parent = matchEndModal.backdrop
+	UI.matchEndScale = matchEndScale
 	UI.matchEndHeading = UITheme.createLabel(matchEndModal.body, {position = UDim2.fromOffset(0, 8), size = UDim2.new(1, 0, 0, 36), text = t("match.victory"), font = Fonts.Display, textSize = 26, textColor = Colors.EmeraldBright, xAlign = Enum.TextXAlignment.Center})
 	UI.matchEndDetails = UITheme.createLabel(matchEndModal.body, {position = UDim2.fromOffset(0, 50), size = UDim2.new(1, 0, 0, 68), text = t("match.endDetails", {elapsed = "00:00", reason = "-"}), font = Fonts.SemiBold, textSize = 13, textColor = Colors.TextMuted, xAlign = Enum.TextXAlignment.Center, wrapped = true})
 	local matchEndReturn = button(matchEndModal.footer, "ReturnToLobby", t("match.returnToLobby"), UDim2.new(0.5, 0, 0.5, 0), UDim2.fromOffset(196, 40), function()
-		matchEndModal.backdrop.Visible = false
-		matchUi.Visible = false
-		UI.waiting.Visible = false
-		if UI.settingsModal then UI.settingsModal.backdrop.Visible = false end
-		if UI.settingsSurrenderBtn then UI.settingsSurrenderBtn.Visible = false end
-		table.clear(S.selectedEntities)
-		S.attackMode = false
-		S.moveMode = false
-		S.boxSelecting = false
-		S.lastSelectionSig = ""
-		S.matchClockStart = 0
-		S.lastWaitingState = nil
-		S.targetHighlightEntity = nil
-		S.targetHighlightUntil = 0
-		if Fn.clearMatchVfx then Fn.clearMatchVfx() end
-		matchCamera.CameraType = Enum.CameraType.Custom
-		lobby.Visible = true
-		Fn.switchLobbyScreen("channel")
-		RoomAction:FireServer({type = "Leave"})
-		LobbyRefresh:FireServer({query = "", emptyOnly = false})
+		Fn.returnToLobby()
 	end, "crimsonGreen")
 	matchEndReturn.AnchorPoint = Vector2.new(0.5, 0.5)
 
 	UI.mobileHud = mobileHud
 	UI.mobileTopRibbon = mobileTopRibbon
+	UI.mobBasePill = mobBasePill
 	UI.mobBaseHpFill = mobBaseHpFill
 	UI.mobBaseHpLabel = mobBaseHpLabel
+	UI.mobResStrip = mobResStrip
+	UI.mobResLayout = mobResLayout
+	UI.mobResItems = mobResItems
+	UI.mobSurrenderBtn = mobSurrenderBtn
+	UI.mobMenuBtn = mobMenuBtn
 	UI.mobileMinimapDock = mobileMinimapDock
 	UI.mobileMinimapViewport = mobileMinimapViewport
+	UI.mobileLeftZone = mobileLeftZone
+	UI.mobLeftLayout = mobLeftLayout
+	UI.mobLeftButtons = {mobBaseBtn, mobArmyBtn, mobClearBtn}
 	UI.mobileSelectionPill = mobileSelectionPill
+	UI.mobileSelectionLabel = mobileSelectionLabel
 	UI.mobileActionDock = mobileActionDock
+	UI.mobTabStrip = mobTabStrip
+	UI.mobCmdRow = mobCmdRow
+	UI.mobBuildRow = mobBuildRow
+	UI.mobTrainRow = mobTrainRow
+	UI.mobActionButtons = mobActionButtons
 	UI.mobTabCmd = mobTabCmd
 	UI.mobTabBuild = mobTabBuild
 	UI.mobTabTrain = mobTabTrain
@@ -15146,79 +15855,214 @@ do
 		end
 	end
 
-	local cameraKeys = {
-		[Enum.KeyCode.W] = "forward", [Enum.KeyCode.Up] = "forward",
-		[Enum.KeyCode.S] = "back", [Enum.KeyCode.Down] = "back",
-		[Enum.KeyCode.A] = "left", [Enum.KeyCode.Left] = "left",
-		[Enum.KeyCode.D] = "right", [Enum.KeyCode.Right] = "right",
-	}
-
 	Fn.setDeviceLayout = function()
 		local viewport = workspace.CurrentCamera.ViewportSize
-		S.deviceMode = CommandSystem.detectDevice(viewport.X, viewport.Y, UserInputService.TouchEnabled)
-		local topSafe = getTopSafeOffset() + 4
+		local isTouchDevice = UserInputService.TouchEnabled and (not UserInputService.MouseEnabled or viewport.X < 1000 or viewport.Y < 560)
+		S.deviceMode = CommandSystem.detectDevice(viewport.X, viewport.Y, isTouchDevice)
+		local insetTopLeft = GuiService:GetGuiInset()
 		local isMobileHud = (S.deviceMode == "phone" or S.deviceMode == "tablet")
 
 		if isMobileHud then
 			UI.bottomConsole.Visible = false
 			UI.matchInfoPill.Visible = false
+			UI.matchTimerLabel.Visible = false
 			UI.resourcesPanel.Visible = false
 			UI.leftPad.Visible = false
 			UI.mobileHud.Visible = true
 
-			-- Compact raised top ribbon shifted right of Roblox top-left logo (Y = 6px)
-			UI.mobileTopRibbon.Position = UDim2.fromOffset(96, 6)
-			UI.mobileTopRibbon.Size = UDim2.new(1, -102, 0, 34)
-			local miniDim = S.deviceMode == "phone" and 112 or 138
-			UI.mobileMinimapDock.Position = UDim2.new(1, -8, 0, viewport.X < 520 and 76 or 48)
+			-- True-pixel touch-safe compact mobile scaling (NO UIScale on 3D raycast / MobileTacticalHud layer!)
+			local mFactor = math.clamp(math.min(viewport.X / 844, viewport.Y / 390), 0.72, 1.15)
+			local topLeftSafe = math.max(92, math.floor(insetTopLeft.X) + 92)
+			local ribbonH = math.clamp(math.floor(32 * mFactor), 26, 38)
+			local ribbonW = math.max(220, viewport.X - topLeftSafe - 6)
+			local mobFontSm = math.clamp(math.floor(12 * mFactor), 11, 13)
+			local iconDim = math.clamp(math.floor(20 * mFactor), 18, 22)
+			local btnH = math.max(20, ribbonH - 6)
+
+			-- 1. MobileTopRibbon (compact height, right of Roblox top-left icons, zero right-edge overflow)
+			UI.mobileTopRibbon.Position = UDim2.fromOffset(topLeftSafe, 6)
+			UI.mobileTopRibbon.Size = UDim2.fromOffset(ribbonW, ribbonH)
+
+			local menuW = math.clamp(math.floor(46 * mFactor), 40, 56)
+			local surrW = math.clamp(math.floor(28 * mFactor), 24, 34)
+			local showSurr = ribbonW >= 340
+			local timerW = math.clamp(math.floor(48 * mFactor), 40, 56)
+			if UI.mobMenuBtn then
+				UI.mobMenuBtn.Position = UDim2.new(1, -4, 0.5, 0)
+				UI.mobMenuBtn.Size = UDim2.fromOffset(menuW, btnH)
+				UI.mobMenuBtn.TextSize = math.clamp(math.floor(11 * mFactor), 11, 13)
+			end
+			local rightUsed = menuW + 8
+			if UI.mobSurrenderBtn then
+				UI.mobSurrenderBtn.Visible = showSurr
+				if showSurr then
+					UI.mobSurrenderBtn.Position = UDim2.new(1, -rightUsed, 0.5, 0)
+					UI.mobSurrenderBtn.Size = UDim2.fromOffset(surrW, btnH)
+					UI.mobSurrenderBtn.TextSize = mobFontSm
+					rightUsed += surrW + 6
+				end
+			end
+			if UI.mobTimerLabel then
+				UI.mobTimerLabel.Position = UDim2.new(1, -rightUsed, 0.5, 0)
+				UI.mobTimerLabel.Size = UDim2.fromOffset(timerW, btnH)
+				UI.mobTimerLabel.TextSize = mobFontSm
+				rightUsed += timerW + 8
+			end
+
+			local showBasePill = ribbonW >= 410
+			local leftUsed = 6
+			if UI.mobBasePill then
+				UI.mobBasePill.Visible = showBasePill
+				if showBasePill then
+					local baseW = math.clamp(math.floor(108 * mFactor), 84, 132)
+					UI.mobBasePill.Position = UDim2.new(0, 6, 0.5, 0)
+					UI.mobBasePill.Size = UDim2.fromOffset(baseW, btnH)
+					if UI.mobBaseHpLabel then
+						UI.mobBaseHpLabel.TextSize = math.clamp(math.floor(11 * mFactor), 10, 12)
+					end
+					leftUsed = baseW + 12
+				end
+			end
+
+			local resAvailW = math.max(120, ribbonW - leftUsed - rightUsed)
+			if UI.mobResStrip then
+				UI.mobResStrip.Position = UDim2.new(0, leftUsed, 0.5, 0)
+				UI.mobResStrip.Size = UDim2.fromOffset(resAvailW, btnH)
+			end
+			local resPad = math.clamp(math.floor(6 * mFactor), 3, 8)
+			if UI.mobResLayout then
+				UI.mobResLayout.Padding = UDim.new(0, resPad)
+			end
+			local itemW = math.min(math.clamp(math.floor(68 * mFactor), 52, 78), math.max(40, math.floor((resAvailW - resPad * 2) / 3)))
+			if UI.mobResItems then
+				for _, entry in UI.mobResItems do
+					entry.frame.Size = UDim2.fromOffset(itemW, btnH)
+					entry.icon.Size = UDim2.fromOffset(iconDim, iconDim)
+					entry.label.Position = UDim2.fromOffset(iconDim + 3, 0)
+					entry.label.Size = UDim2.new(1, -(iconDim + 3), 1, 0)
+					entry.label.TextSize = mobFontSm
+				end
+			end
+
+			-- 2. MobileLeftThumbZone (bottom-left circular squad/base buttons sized 36..52px)
+			local thumbBtnDim = math.clamp(math.floor(44 * mFactor), 36, 52)
+			local thumbPad = math.clamp(math.floor(8 * mFactor), 6, 10)
+			if UI.mobLeftButtons then
+				for _, btn in UI.mobLeftButtons do
+					btn.Size = UDim2.fromOffset(thumbBtnDim, thumbBtnDim)
+				end
+			end
+			if UI.mobLeftLayout then
+				UI.mobLeftLayout.Padding = UDim.new(0, thumbPad)
+			end
+			local leftThumbWidth = thumbBtnDim + 16
+			if UI.mobileLeftZone then
+				UI.mobileLeftZone.Position = UDim2.new(0, 8, 1, -8)
+				UI.mobileLeftZone.Size = UDim2.fromOffset(thumbBtnDim + 8, thumbBtnDim * 3 + thumbPad * 2 + 8)
+			end
+
+			-- 3. MobileActionDock (bottom-right circular medallions 38..56px, clamped to never collide with MobileLeftThumbZone)
+			local actionBtnDim = math.clamp(math.floor(46 * mFactor), 38, 56)
+			local tabH = math.clamp(math.floor(20 * mFactor), 18, 24)
+			local rowH = actionBtnDim + 18
+			local dockH = tabH + rowH + 10
+			local maxDockW = math.max(160, viewport.X - leftThumbWidth - 24)
+			local dockW = math.min(math.floor(388 * mFactor), maxDockW)
+			UI.mobileActionDock.Position = UDim2.new(1, -8, 1, -8)
+			UI.mobileActionDock.Size = UDim2.fromOffset(dockW, dockH)
+			if UI.mobTabStrip then
+				UI.mobTabStrip.Position = UDim2.fromOffset(6, 4)
+				UI.mobTabStrip.Size = UDim2.new(1, -12, 0, tabH)
+			end
+			local tabFontSize = math.clamp(math.floor(11 * mFactor), 10, 12)
+			UI.mobTabCmd.TextSize = tabFontSize
+			UI.mobTabBuild.TextSize = tabFontSize
+			UI.mobTabTrain.TextSize = tabFontSize
+			for _, row in {UI.mobCmdRow, UI.mobBuildRow, UI.mobTrainRow} do
+				if row then
+					row.Position = UDim2.fromOffset(6, tabH + 6)
+					row.Size = UDim2.new(1, -12, 0, rowH)
+				end
+			end
+			if UI.mobActionButtons then
+				for _, btn in UI.mobActionButtons do
+					btn.Size = UDim2.fromOffset(actionBtnDim, actionBtnDim)
+				end
+			end
+			local selPillH = math.clamp(math.floor(24 * mFactor), 20, 26)
+			UI.mobileSelectionPill.Position = UDim2.new(1, -8, 1, -(dockH + 14))
+			UI.mobileSelectionPill.Size = UDim2.fromOffset(math.min(200, dockW), selPillH)
+
+			-- 4. MobileMinimapDock (top-right below MobileTopRibbon, 78..126px square, guaranteed clear of MobileActionDock)
+			local miniTop = 6 + ribbonH + 6
+			local maxMiniVert = math.max(78, viewport.Y - miniTop - dockH - selPillH - 28)
+			local miniDim = math.min(math.clamp(math.floor(96 * mFactor), 78, 126), maxMiniVert)
+			UI.mobileMinimapDock.Position = UDim2.new(1, -8, 0, miniTop)
 			UI.mobileMinimapDock.Size = UDim2.fromOffset(miniDim, miniDim)
 
 			UI.minimapCanvas.Parent = UI.mobileMinimapViewport
+			UI.minimapCanvas.AnchorPoint = Vector2.zero
 			UI.minimapCanvas.Position = UDim2.fromOffset(0, 0)
 			UI.minimapCanvas.Size = UDim2.fromScale(1, 1)
 
-			local dockWidth = math.min(424, math.max(296, viewport.X - 96))
-			UI.mobileActionDock.Size = UDim2.fromOffset(dockWidth, 106)
-			UI.mobileSelectionPill.Position = UDim2.new(1, -12, 1, -120)
-
-			UI.panBanner.Position = UDim2.new(0.5, 0, 0, 48)
-			UI.panBanner.Size = UDim2.fromOffset(math.clamp(viewport.X - miniDim * 2 - 28, 160, 280), 24)
+			-- 5. PanBanner cleanly below MobileTopRibbon with clamped width
+			local panY = math.max(6 + ribbonH + 4, math.floor(42 * mFactor))
+			local panH = math.clamp(math.floor(24 * mFactor), 20, 26)
+			local panW = math.clamp(viewport.X - miniDim * 2 - 24, 148, math.floor(280 * mFactor))
+			UI.panBanner.Position = UDim2.new(0.5, 0, 0, panY)
+			UI.panBanner.Size = UDim2.fromOffset(panW, panH)
 			if UI.panBannerConstraint then
-				UI.panBannerConstraint.MaxSize = Vector2.new(300, 24)
+				UI.panBannerConstraint.MinSize = Vector2.new(140, 20)
+				UI.panBannerConstraint.MaxSize = Vector2.new(math.max(160, panW), panH)
 			end
+			UI.panFeedback.TextSize = math.clamp(math.floor(11 * mFactor), 10, 12)
 			UI.panFeedback.Text = S.deviceMode == "phone" and t("hud.phoneHint") or t("hud.tabletHint")
 		else
 			UI.mobileHud.Visible = false
 			UI.leftPad.Visible = false
 			UI.bottomConsole.Visible = true
-			UI.matchInfoPill.Visible = true
+			UI.matchInfoPill.Visible = false
+			UI.matchTimerLabel.Visible = true
 			UI.resourcesPanel.Visible = true
 
-			-- Keep top-left clear of Roblox icon, top-right Resource/Surrender/Menu bar at Y=8px,
-			-- and combat/status PanBanner cleanly BELOW both at Y=52px so they NEVER overlap!
-			UI.matchInfoPill.Position = UDim2.fromOffset(12, topSafe + 2)
-			UI.panBanner.Position = UDim2.new(0.5, 0, 0, 52)
-			UI.panBanner.Size = UDim2.fromOffset(math.clamp(viewport.X - 580, 180, 360), 28)
+			-- Classic StarCraft Top HUD: floating top-center timer (Y=8px), floating top-right 3 resources (Y=8px), PanBanner cleanly below (Y=44px)
+			UI.matchTimerLabel.Position = UDim2.new(0.5, 0, 0, 8)
+			UI.panBanner.Position = UDim2.new(0.5, 0, 0, 44)
+			UI.panBanner.Size = UDim2.fromOffset(math.clamp(viewport.X - 640, 180, 340), 26)
 			if UI.panBannerConstraint then
-				UI.panBannerConstraint.MaxSize = Vector2.new(360, 28)
+				UI.panBannerConstraint.MinSize = Vector2.new(160, 22)
+				UI.panBannerConstraint.MaxSize = Vector2.new(360, 26)
 			end
+			UI.panFeedback.TextSize = 12
 			UI.resourcesPanel.Position = UDim2.new(1, -10, 0, 8)
-			UI.resourcesPanel.Size = UDim2.fromOffset(486, 40)
+			UI.resourcesPanel.Size = UDim2.fromOffset(304, 28)
 
-			UI.bottomConsole.Size = UDim2.new(1, -16, 0, 214)
+			-- Modular Pixel-Perfect 4-Bay Bottom Console (Bay 1: 192px | Bay 2: Flex | Bay 3: 116px | Bay 4: 224px)
+			UI.bottomConsole.Position = UDim2.new(0.5, 0, 1, 0)
+			UI.bottomConsole.Size = UDim2.new(1, 0, 0, 192)
 			UI.minimap.Visible = true
-			UI.minimap.Position = UDim2.fromScale(0.02, 0.15)
-			UI.minimap.Size = UDim2.fromScale(0.19, 0.79)
-			UI.minimapCanvas.Parent = UI.minimap
-			UI.minimapCanvas.Position = UDim2.fromOffset(2, 24)
-			UI.minimapCanvas.Size = UDim2.new(1, -4, 1, -26)
+			UI.minimap.AnchorPoint = Vector2.new(0, 1)
+			UI.minimap.Position = UDim2.new(0, 0, 1, 0)
+			UI.minimap.Size = UDim2.fromOffset(192, 192)
+			UI.minimapCanvas.Parent = UI.minimapWell
+			UI.minimapCanvas.AnchorPoint = Vector2.new(0.5, 0.5)
+			UI.minimapCanvas.Position = UDim2.fromScale(0.5, 0.5)
+			UI.minimapCanvas.Size = UDim2.fromScale(1, 1)
 
-			UI.commandCardDock.AnchorPoint = Vector2.new(0, 0)
-			UI.commandCardDock.Position = UDim2.fromScale(0.76, 0.15)
-			UI.commandCardDock.Size = UDim2.fromScale(0.22, 0.79)
-			UI.selectionPanel.Visible = true
-			UI.selectionPanel.Position = UDim2.fromScale(0.24, 0.15)
-			UI.selectionPanel.Size = UDim2.fromScale(0.49, 0.79)
+			UI.selectionBay.Visible = true
+			UI.selectionBay.AnchorPoint = Vector2.new(0, 1)
+			UI.selectionBay.Position = UDim2.new(0, 192, 1, 0)
+			UI.selectionBay.Size = UDim2.new(1, -532, 0, 158)
+
+			UI.portraitBay.Visible = true
+			UI.portraitBay.AnchorPoint = Vector2.new(1, 1)
+			UI.portraitBay.Position = UDim2.new(1, -224, 1, 0)
+			UI.portraitBay.Size = UDim2.fromOffset(116, 158)
+
+			UI.commandCardDock.Visible = true
+			UI.commandCardDock.AnchorPoint = Vector2.new(1, 1)
+			UI.commandCardDock.Position = UDim2.new(1, 0, 1, 0)
+			UI.commandCardDock.Size = UDim2.fromOffset(224, 192)
 			UI.panFeedback.Text = t("hud.pcHint")
 		end
 		Fn.refreshSelectionPanel()
@@ -15328,8 +16172,30 @@ do
 		end
 	end
 
+	local function isAnyInGameModalOpen(): boolean
+		if UI.inGameMenuModal and UI.inGameMenuModal.backdrop.Visible then return true end
+		if UI.matchEndModal and UI.matchEndModal.backdrop.Visible then return true end
+		if UI.settingsModal and UI.settingsModal.backdrop.Visible then return true end
+		return false
+	end
+
+	local function getDragWorldPerPixel(): number
+		local viewport = workspace.CurrentCamera.ViewportSize
+		return (1.25 * (78 / S.cameraZoom)) / math.max(viewport.Y, 320)
+	end
+
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if not matchUi.Visible or processed then return end
+		if isAnyInGameModalOpen() then
+			if input.KeyCode == Enum.KeyCode.Escape then
+				if UI.inGameMenuModal and UI.inGameMenuModal.backdrop.Visible then
+					UI.inGameMenuModal.backdrop.Visible = false
+				elseif UI.settingsModal and UI.settingsModal.backdrop.Visible then
+					UI.settingsModal.backdrop.Visible = false
+				end
+			end
+			return
+		end
 		if input.KeyCode == Enum.KeyCode.A then
 			S.attackMode = not S.attackMode; S.moveMode = false
 			UI.attackButton.Text = S.attackMode and t("cmd.attackActive") or t("cmd.attack")
@@ -15353,12 +16219,20 @@ do
 		elseif input.KeyCode == Enum.KeyCode.B then Fn.setCommandTab("BUILD")
 		elseif input.KeyCode == Enum.KeyCode.T then Fn.setCommandTab("TRAIN")
 		elseif input.KeyCode == Enum.KeyCode.Escape then
-			Fn.setCommandTab("CMD"); S.attackMode = false; S.moveMode = false
-			UI.attackButton.Text = t("cmd.attack"); UI.moveButton.Text = t("cmd.move")
-			UITheme.setButtonActive(UI.attackButton, false, "danger", "crimson")
-			UITheme.setButtonActive(UI.moveButton, false, "crimsonGreen", "crimson")
+			if S.activeCardTab ~= "CMD" or S.attackMode or S.moveMode then
+				Fn.setCommandTab("CMD"); S.attackMode = false; S.moveMode = false
+				UI.attackButton.Text = t("cmd.attack"); UI.moveButton.Text = t("cmd.move")
+				UITheme.setButtonActive(UI.attackButton, false, "danger", "crimson")
+				UITheme.setButtonActive(UI.moveButton, false, "crimsonGreen", "crimson")
+			elseif UI.inGameMenuModal then
+				UI.inGameMenuModal.backdrop.Visible = true
+			end
 		elseif input.KeyCode == Enum.KeyCode.Space then
 			fireMatchAction({type = "Ping", position = Vector3.new(S.cameraPosition.X, 0, S.cameraPosition.Y)})
+		elseif input.UserInputType == Enum.UserInputType.MouseButton3 then
+			-- PC Middle-Mouse drag camera pan directly on the 3D battlefield
+			S.middleDragging = true
+			S.middleLastPos = Vector2.new(input.Position.X, input.Position.Y)
 		elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
 			S.boxStart = Vector2.new(input.Position.X, input.Position.Y)
 			S.boxSelecting = true
@@ -15400,17 +16274,32 @@ do
 				end
 			end
 		elseif input.UserInputType == Enum.UserInputType.Touch then
-			S.touchPoints[input] = input.Position
-			S.touchStarts[input] = input.Position
-			local ok, owner = CommandSystem.beginGesture(S.gestureOwner, activeTouchCount() >= 2 and "pinch" or "pending")
-			if ok then S.gestureOwner = owner end
+			local touchPos = Vector2.new(input.Position.X, input.Position.Y)
+			S.touchPoints[input] = touchPos
+			S.touchStarts[input] = touchPos
+			S.touchMovedMax[input] = 0
+			if activeTouchCount() >= 2 then
+				S.gestureOwner = "pinch"
+				S.pinchDistance = nil
+			else
+				local ok, owner = CommandSystem.beginGesture(S.gestureOwner, "pending")
+				if ok then S.gestureOwner = owner end
+			end
 		end
 	end)
 
 	UserInputService.InputChanged:Connect(function(input, _processed)
 		if not matchUi.Visible then return end
-		if input.UserInputType == Enum.UserInputType.MouseWheel then
+		if input.UserInputType == Enum.UserInputType.MouseWheel and not isAnyInGameModalOpen() then
 			S.cameraZoom = CommandSystem.clampZoom(S.cameraZoom + input.Position.Z * 0.08)
+		elseif S.middleDragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+			local curPos = Vector2.new(input.Position.X, input.Position.Y)
+			local prevPos = S.middleLastPos or curPos
+			local delta = curPos - prevPos
+			S.middleLastPos = curPos
+			local worldPerPx = getDragWorldPerPixel()
+			S.cameraPosition += Vector2.new(-delta.X * worldPerPx, -delta.Y * worldPerPx)
+			clampCamera()
 		elseif S.boxSelecting and input.UserInputType == Enum.UserInputType.MouseMovement then
 			local current = input.Position
 			local minimum = Vector2.new(math.min(S.boxStart.X, current.X), math.min(S.boxStart.Y, current.Y))
@@ -15418,35 +16307,45 @@ do
 			UI.selectionBox.Position = UDim2.fromOffset(minimum.X, minimum.Y)
 			UI.selectionBox.Size = UDim2.fromOffset(maximum.X - minimum.X, maximum.Y - minimum.Y)
 		elseif input.UserInputType == Enum.UserInputType.Touch then
-			S.touchPoints[input] = input.Position
+			local prevPos = S.touchPoints[input]
+			if not prevPos then return end
+			local curPos = Vector2.new(input.Position.X, input.Position.Y)
+			local delta = curPos - prevPos
+			S.touchPoints[input] = curPos
 			if activeTouchCount() >= 2 then
 				local points = {}
 				for _, position in S.touchPoints do table.insert(points, position) end
 				if #points >= 2 then
 					local distance = (points[1] - points[2]).Magnitude
 					if S.pinchDistance then
-						S.cameraZoom = CommandSystem.clampZoom(S.cameraZoom + (distance - S.pinchDistance) / 240)
+						S.cameraZoom = CommandSystem.clampZoom(S.cameraZoom + (distance - S.pinchDistance) / 220)
 					end
 					S.pinchDistance = distance
 					S.gestureOwner = "pinch"
 				end
-			elseif S.gestureOwner == "pending" then
-				local start = S.touchStarts[input]
-				if start and (input.Position - start).Magnitude >= 14 then
-					local entity = hitEntity(start)
-					S.gestureOwner = (entity or S.moveMode or S.attackMode or S.selectMode) and "selection" or "pan"
+			else
+				local startPos = S.touchStarts[input] or curPos
+				local totalDist = (curPos - startPos).Magnitude
+				S.touchMovedMax[input] = math.max(S.touchMovedMax[input] or 0, totalDist)
+				-- Mobile 1-finger drag (> 10px) smoothly pans the camera in world space (inverted drag feel like Iron Marines)
+				if S.gestureOwner == "pending" and totalDist > 10 then
+					S.gestureOwner = "pan"
 				end
-			elseif S.gestureOwner == "pan" then
-				local delta = input.Delta
-				S.cameraPosition += Vector2.new(-delta.X * 0.08 / S.cameraZoom, delta.Y * 0.08 / S.cameraZoom)
-				clampCamera()
+				if S.gestureOwner == "pan" then
+					local worldPerPx = getDragWorldPerPixel()
+					S.cameraPosition += Vector2.new(-delta.X * worldPerPx, -delta.Y * worldPerPx)
+					clampCamera()
+				end
 			end
 		end
 	end)
 
 	UserInputService.InputEnded:Connect(function(input)
 		if not matchUi.Visible then return end
-		if input.UserInputType == Enum.UserInputType.MouseButton1 and S.boxSelecting then
+		if input.UserInputType == Enum.UserInputType.MouseButton3 then
+			S.middleDragging = false
+			S.middleLastPos = nil
+		elseif input.UserInputType == Enum.UserInputType.MouseButton1 and S.boxSelecting then
 			S.boxSelecting = false
 			UI.selectionBox.Visible = false
 			local dragSize = UI.selectionBox.Size
@@ -15465,30 +16364,35 @@ do
 				end
 				Fn.refreshSelectionPanel()
 			else
-				selectEntity(hitEntity(input.Position))
+				selectEntity(hitEntity(Vector2.new(input.Position.X, input.Position.Y)))
 			end
 		elseif input.UserInputType == Enum.UserInputType.Touch then
+			if S.touchPoints[input] == nil then return end
+			local endPos = Vector2.new(input.Position.X, input.Position.Y)
+			local startPos = S.touchStarts[input] or endPos
+			local maxMoved = math.max(S.touchMovedMax[input] or 0, (endPos - startPos).Magnitude)
 			S.touchPoints[input] = nil
 			S.touchStarts[input] = nil
+			S.touchMovedMax[input] = nil
 			local gestureOwner = S.gestureOwner
 			local moveMode = S.moveMode
 			local attackMode = S.attackMode
 			if gestureOwner == "pinch" then
 				S.pinchDistance = nil
-			elseif gestureOwner == "selection" then
+			elseif gestureOwner == "pan" then
+				-- Completed 1-finger camera pan: never trigger accidental tap selection or order
+			elseif maxMoved <= 10 then
+				-- Short tap (<= 10px): unit selection or active move/attack command
 				if not moveMode and not attackMode then
-					selectEntity(hitEntity(input.Position))
+					selectEntity(hitEntity(endPos))
 				else
-					issueAtPosition(input.Position)
-				end
-			elseif gestureOwner == "pending" then
-				if not moveMode and not attackMode then
-					selectEntity(hitEntity(input.Position))
-				else
-					issueAtPosition(input.Position)
+					issueAtPosition(endPos)
 				end
 			end
-			if activeTouchCount() == 0 then S.gestureOwner = nil end
+			if activeTouchCount() == 0 then
+				S.gestureOwner = nil
+				S.pinchDistance = nil
+			end
 		end
 	end)
 
@@ -15595,28 +16499,43 @@ do
 	RunService.RenderStepped:Connect(function(delta)
 		-- Strict lobby gate: ZERO camera math, ZERO raycasting, ZERO minimap/HUD work when not in an active match
 		if not matchUi.Visible then return end
-		local movement = Vector2.zero
-		local mouse = UserInputService:GetMouseLocation()
-		local viewport = workspace.CurrentCamera.ViewportSize
-		if S.deviceMode == "pc" and S.edgeScrollEnabled then
-			if mouse.X <= 18 then movement -= Vector2.new(1, 0) end
-			if mouse.X >= viewport.X - 18 then movement += Vector2.new(1, 0) end
-			if mouse.Y <= 18 then movement -= Vector2.new(0, 1) end
-			if mouse.Y >= viewport.Y - 18 then movement += Vector2.new(0, 1) end
+		local anyModalOpen = isAnyInGameModalOpen()
+		if S.middleDragging and not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton3) then
+			S.middleDragging = false
+			S.middleLastPos = nil
 		end
-		for code, actionName in cameraKeys do
-			if UserInputService:IsKeyDown(code) then
-				S.padState[actionName] = true
-			elseif S.deviceMode ~= "phone" then
-				S.padState[actionName] = false
+
+		local movement = Vector2.zero
+		local viewport = workspace.CurrentCamera.ViewportSize
+		-- PC Screen Edge-Scroll (~24px margin) while inMatch and no modal/drag/textbox active
+		if S.deviceMode == "pc" and S.edgeScrollEnabled and UserInputService.MouseEnabled
+			and not anyModalOpen and not S.middleDragging and not S.minimapDragging and not S.boxSelecting
+			and UserInputService:GetFocusedTextBox() == nil
+			and viewport.X > 100 and viewport.Y > 100
+		then
+			local mouse = UserInputService:GetMouseLocation()
+			local edgeMargin = 24
+			if mouse.X >= 0 and mouse.Y >= 0 and mouse.X <= viewport.X and mouse.Y <= viewport.Y then
+				if mouse.X <= edgeMargin then movement -= Vector2.new(1, 0) end
+				if mouse.X >= viewport.X - edgeMargin then movement += Vector2.new(1, 0) end
+				if mouse.Y <= edgeMargin then movement -= Vector2.new(0, 1) end
+				if mouse.Y >= viewport.Y - edgeMargin then movement += Vector2.new(0, 1) end
 			end
+		end
+
+		-- WASD & Arrow keys (independent of virtual padState so paired keys never cancel each other)
+		if not anyModalOpen and UserInputService:GetFocusedTextBox() == nil then
+			if UserInputService:IsKeyDown(Enum.KeyCode.A) or UserInputService:IsKeyDown(Enum.KeyCode.Left) then movement -= Vector2.new(1, 0) end
+			if UserInputService:IsKeyDown(Enum.KeyCode.D) or UserInputService:IsKeyDown(Enum.KeyCode.Right) then movement += Vector2.new(1, 0) end
+			if UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up) then movement -= Vector2.new(0, 1) end
+			if UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.Down) then movement += Vector2.new(0, 1) end
 		end
 		if S.padState.left then movement -= Vector2.new(1, 0) end
 		if S.padState.right then movement += Vector2.new(1, 0) end
 		if S.padState.forward then movement -= Vector2.new(0, 1) end
 		if S.padState.back then movement += Vector2.new(0, 1) end
 		if movement.Magnitude > 0 then
-			S.cameraPosition += movement.Unit * 34 * delta / S.cameraZoom
+			S.cameraPosition += movement.Unit * 72 * delta / S.cameraZoom
 			clampCamera()
 		end
 		applyCamera(false)
@@ -15661,9 +16580,26 @@ do
 				S.authoritativeSnapshot = update.snapshot
 			end
 		elseif update.type == "Started" then
+			-- Hide Lobby and EVERY modal overlay so zero invisible full-screen frames can block 3D battlefield mouse/touch input
 			lobby.Visible = false
 			UI.waiting.Visible = false
+			if UI.friendsModal then UI.friendsModal.backdrop.Visible = false end
+			if UI.profileModal then UI.profileModal.backdrop.Visible = false end
+			if UI.settingsModal then UI.settingsModal.backdrop.Visible = false end
+			if UI.mapAdminModal then UI.mapAdminModal.backdrop.Visible = false end
+			if UI.passwordModal then UI.passwordModal.backdrop.Visible = false end
+			if UI.roomErrorModal then UI.roomErrorModal.backdrop.Visible = false end
+			if UI.inGameMenuModal then UI.inGameMenuModal.backdrop.Visible = false end
 			UI.matchEndModal.backdrop.Visible = false
+			S.boxSelecting = false
+			S.middleDragging = false
+			S.middleLastPos = nil
+			S.minimapDragging = false
+			table.clear(S.touchPoints)
+			table.clear(S.touchStarts)
+			table.clear(S.touchMovedMax)
+			S.gestureOwner = nil
+			S.pinchDistance = nil
 			matchUi.Visible = true
 			S.matchClockStart = os.clock()
 
@@ -15703,7 +16639,7 @@ do
 			UI.mobSupplyLabel.Text = string.format("%d/%d", supVal, maxSup)
 
 			local capped = supVal >= maxSup
-			UI.supplyValLabel.TextColor3 = capped and Colors.CrimsonSoft or Colors.TextPrimary
+			UI.supplyValLabel.TextColor3 = capped and Colors.CrimsonSoft or Color3.fromHex("#4ADE80")
 			UI.mobSupplyLabel.TextColor3 = capped and Colors.CrimsonSoft or Colors.TextPrimary
 			if UI.supplyStroke then UI.supplyStroke.Color = capped and Colors.CrimsonBright or Colors.Bronze end
 			UI.resourceLabel.Text = t("hud.resourceSummary", {mineral = minVal, gas = gasVal, supply = supVal, max = maxSup})
@@ -15829,7 +16765,7 @@ local function refreshLocalizedText()
 	Fn.renderRoomRows(S.currentRoomsCache, true)
 
 	UI.createScreenTitle.Text = t("create.screenTitle")
-	UI.createTitleSub.Text = t("create.title")
+	if UI.createStatusHeader then UI.createStatusHeader.Text = t("create.title") .. " · " .. t("create.statusHeader") end
 	UI.createFieldNameLbl.Text = t("create.fieldName")
 	UI.createName.PlaceholderText = t("create.roomNamePlaceholder")
 	UI.createFieldVisLbl.Text = t("create.fieldVisibility")
@@ -15854,7 +16790,7 @@ local function refreshLocalizedText()
 	UI.profileModal.titleLabel.Text = t("profile.title")
 	UI.profileSubtitleLabel.Text = t("profile.subtitle", {name = player.Name})
 	UI.profileRankBadge.Text = t("profile.rankBadge")
-	UI.profileSummaryLabel.Text = t("profile.summary")
+	if Fn.refreshProfileStats then Fn.refreshProfileStats() else UI.profileSummaryLabel.Text = t("profile.summary") end
 	UI.closeProfBtn.Text = t("modal.close")
 
 	UI.settingsModal.titleLabel.Text = t("settings.title")
@@ -15895,11 +16831,16 @@ local function refreshLocalizedText()
 	UI.hostStart.Text = t("waiting.startMatch")
 	if S.lastWaitingState then Fn.applyWaitingRoom(S.lastWaitingState) end
 
-	UI.mineralCapLabel.Text = t("hud.minerals")
-	UI.gasCapLabel.Text = t("hud.gas")
-	UI.supplyCapLabel.Text = t("hud.supply")
+	if UI.mineralCapLabel then UI.mineralCapLabel.Text = t("hud.minerals") end
+	if UI.gasCapLabel then UI.gasCapLabel.Text = t("hud.gas") end
+	if UI.supplyCapLabel then UI.supplyCapLabel.Text = t("hud.supply") end
+	if UI.inGameMenuModal then UI.inGameMenuModal.titleLabel.Text = t("inGameMenu.title") end
+	if UI.resumeGameBtn then UI.resumeGameBtn.Text = t("inGameMenu.resume") end
+	if UI.inGameSettingsBtn then UI.inGameSettingsBtn.Text = t("header.settings") end
+	if UI.inGameExitBtn then UI.inGameExitBtn.Text = t("inGameMenu.exitToLobby") end
 	UI.surrenderButton.Text = t("hud.surrender")
 	UI.menuToggleButton.Text = t("hud.menu")
+	if UI.mobMenuBtn then UI.mobMenuBtn.Text = t("hud.menu") end
 	UI.minimapTitleLabel.Text = t("hud.minimapTitle")
 	if UI.homeBtn then UI.homeBtn.Text = t("hud.homeBase") end
 	UI.pingBtn.Text = t("hud.ping")
@@ -15946,7 +16887,40 @@ Localization.onLanguageChanged(refreshLocalizedText)
 
 local function applyResponsiveLayout()
 	local viewport = workspace.CurrentCamera.ViewportSize
-	local topSafe = getTopSafeOffset()
+	local rawTopSafe = getTopSafeOffset()
+
+	-- Battle.net Lobby 5 Screens & All Modals: Edge-to-Edge Proportional Virtual-Canvas Scaling (LobbyUiScale)
+	-- Keeps PC (>= 1120x640) at exact 1.0 native pixels and scales phones cleanly edge-to-edge (1 / scale) with zero overflow!
+	local scale = 1.0
+	if viewport.X < 1120 or viewport.Y < 640 then
+		scale = math.clamp(math.min(viewport.X / 1120, viewport.Y / 640), 0.45, 1.0)
+	end
+	S.lobbyScale = scale
+	if UI.lobbyUiScale then
+		UI.lobbyUiScale.Scale = scale
+	end
+	if UI.lobbyScaledRoot then
+		UI.lobbyScaledRoot.Position = UDim2.fromScale(0, 0)
+		UI.lobbyScaledRoot.Size = UDim2.fromScale(1 / scale, 1 / scale)
+	end
+
+	-- Apply identical responsive scale (InGameMenuScale) to centered In-Game Menu / Match End / Settings modals (never on 3D raycast layer)
+	local scaledOverlays = {
+		{modal = UI.inGameMenuModal, uiScale = UI.inGameMenuScale},
+		{modal = UI.matchEndModal, uiScale = UI.matchEndScale},
+		{modal = UI.settingsModal, uiScale = UI.settingsModalScale},
+	}
+	for _, entry in scaledOverlays do
+		if entry.uiScale then
+			entry.uiScale.Scale = scale
+		end
+		if entry.modal and entry.modal.backdrop then
+			entry.modal.backdrop.Position = UDim2.fromScale(0, 0)
+			entry.modal.backdrop.Size = UDim2.fromScale(1 / scale, 1 / scale)
+		end
+	end
+
+	local topSafe = math.ceil(rawTopSafe / scale)
 	local headerHeight = 60 + topSafe
 
 	UI.topBar.Size = UDim2.new(1, 0, 0, headerHeight)
@@ -15955,9 +16929,8 @@ local function applyResponsiveLayout()
 	screenStage.Position = UDim2.fromOffset(10, headerHeight + 6)
 	screenStage.Size = UDim2.new(1, -20, 1, -(headerHeight + 14))
 
-	-- Keep every modal strictly clamped inside topbar-safe viewport bounds (both X and Y)
-	-- Dialog sizes remain responsive Scale + UISizeConstraint (zero fixed-pixel overflow overrides!)
-	local modalSafeTop = math.max(48, topSafe + 8)
+	-- Keep every modal strictly clamped inside topbar-safe scaled viewport bounds (both X and Y)
+	local modalSafeTop = math.max(math.ceil(44 / scale), topSafe + 8)
 	local allModals = {
 		UI.friendsModal,
 		UI.profileModal,
@@ -15966,6 +16939,7 @@ local function applyResponsiveLayout()
 		UI.passwordModal,
 		UI.roomErrorModal,
 		UI.waitingModal,
+		UI.inGameMenuModal,
 		UI.matchEndModal,
 	}
 	for _, modal in allModals do
@@ -15974,8 +16948,9 @@ local function applyResponsiveLayout()
 		end
 	end
 
+	local virtualW = viewport.X / scale
 	local hasTitleLogo = AssetCatalog.getTitleLogo() ~= nil
-	if viewport.X < 740 then
+	if virtualW < 740 then
 		UI.logoBadge.Size = UDim2.fromOffset(if hasTitleLogo then 220 else 212, if hasTitleLogo then 48 else 46)
 		UI.logoTitle.TextSize = 14
 		UI.marqueePanel.Visible = false
@@ -15999,7 +16974,7 @@ local function applyResponsiveLayout()
 		UI.createMiniChat.Visible = false
 		UI.createActionBar.Position = UDim2.new(0, 0, 1, 0)
 		UI.createActionBar.Size = UDim2.new(1, 0, 0, 42)
-	elseif viewport.X < 1100 then
+	elseif virtualW < 1100 then
 		UI.logoBadge.Size = UDim2.fromOffset(if hasTitleLogo then 244 else 252, if hasTitleLogo then 52 else 50)
 		UI.logoTitle.TextSize = 16
 		UI.marqueePanel.Visible = true
@@ -16040,7 +17015,7 @@ local function applyResponsiveLayout()
 		UI.bnetSidebar.Position = UDim2.fromOffset(0, 0)
 		UI.bnetSidebar.Size = UDim2.new(0, 174, 1, 0)
 		UI.rosterPanel.Visible = true
-		local rosterW = math.clamp(math.floor(viewport.X * 0.25), 240, 320)
+		local rosterW = math.clamp(math.floor(virtualW * 0.25), 240, 320)
 		UI.rosterPanel.Size = UDim2.new(0, rosterW, 1, 0)
 		UI.channelChatPanel.Position = UDim2.fromOffset(184, 0)
 		UI.channelChatPanel.Size = UDim2.new(1, -(194 + rosterW), 1, 0)
@@ -16153,40 +17128,40 @@ local BUTTON_STYLES = {
 	-- Classic heavy-beveled dark iron/bronze Battle.net sidebar button
 	bnetNav = {
 		bg = Color3.fromHex("#2B2520"),
-		bgHover = Color3.fromHex("#3D3026"),
+		bgHover = Color3.fromHex("#3D3630"),
 		bgDown = Color3.fromHex("#1B1612"),
 		stroke = Color3.fromHex("#7D6B57"),
-		strokeHover = Color3.fromHex("#E04545"),
+		strokeHover = Color3.fromHex("#A89680"),
 		text = Color3.fromHex("#F5ECD8"),
-		textHover = Color3.fromHex("#FFF5E0"),
+		textHover = Color3.fromHex("#FFFFFF"),
 	},
-	-- Pitch-black recessed with razor-sharp 1px crimson border & Battle.net glowing green text
+	-- Pitch-black recessed with crisp border & Battle.net glowing green text
 	crimsonGreen = {
-		bg = Color3.fromHex("#0D0A0C"),
-		bgHover = Color3.fromHex("#240D10"),
-		bgDown = Color3.fromHex("#160709"),
-		stroke = Color3.fromHex("#B32424"),
-		strokeHover = Color3.fromHex("#EF4444"),
+		bg = Color3.fromHex("#0D0E12"),
+		bgHover = Color3.fromHex("#182026"),
+		bgDown = Color3.fromHex("#08090C"),
+		stroke = Color3.fromHex("#3F4C5A"),
+		strokeHover = Color3.fromHex("#64788C"),
 		text = Color3.fromHex("#4ADE80"),
 		textHover = Color3.fromHex("#86EFAC"),
 	},
-	-- Pitch-black recessed with 1px crimson border & bright crisp white text
+	-- Pitch-black recessed with crisp border & bright crisp white text
 	crimson = {
-		bg = Color3.fromHex("#140D10"),
-		bgHover = Color3.fromHex("#291115"),
-		bgDown = Color3.fromHex("#0F080A"),
-		stroke = Color3.fromHex("#A82424"),
-		strokeHover = Color3.fromHex("#EF4444"),
+		bg = Color3.fromHex("#14171E"),
+		bgHover = Color3.fromHex("#222834"),
+		bgDown = Color3.fromHex("#0C0E13"),
+		stroke = Color3.fromHex("#4B5563"),
+		strokeHover = Color3.fromHex("#7A8699"),
 		text = Color3.fromHex("#F3F4F6"),
 		textHover = Color3.fromHex("#FFFFFF"),
 	},
-	-- Industrial dark crimson-steel primary CTA (zero flat blue!)
+	-- Industrial dark steel primary CTA
 	primary = {
-		bg = Color3.fromHex("#2B1216"),
-		bgHover = Color3.fromHex("#421920"),
-		bgDown = Color3.fromHex("#1B0B0E"),
-		stroke = Color3.fromHex("#D93838"),
-		strokeHover = Color3.fromHex("#F87171"),
+		bg = Color3.fromHex("#1F2633"),
+		bgHover = Color3.fromHex("#2E384B"),
+		bgDown = Color3.fromHex("#141922"),
+		stroke = Color3.fromHex("#64748B"),
+		strokeHover = Color3.fromHex("#94A3B8"),
 		text = Color3.fromHex("#FFFFFF"),
 		textHover = Color3.fromHex("#FEF3C7"),
 	},
@@ -16206,7 +17181,7 @@ local BUTTON_STYLES = {
 		bgHover = Color3.fromHex("#2E3440"),
 		bgDown = Color3.fromHex("#14171D"),
 		stroke = Color3.fromHex("#665B4E"),
-		strokeHover = Color3.fromHex("#D93838"),
+		strokeHover = Color3.fromHex("#94A3B8"),
 		text = Color3.fromHex("#E5E7EB"),
 		textHover = Color3.fromHex("#FFFFFF"),
 	},
@@ -16220,23 +17195,23 @@ local BUTTON_STYLES = {
 		text = Color3.fromHex("#A7F3D0"),
 		textHover = Color3.fromHex("#ECFDF5"),
 	},
-	-- Deep alert crimson
+	-- Deep alert crimson (no glowing red hover outline)
 	danger = {
 		bg = Color3.fromHex("#471217"),
-		bgHover = Color3.fromHex("#661820"),
+		bgHover = Color3.fromHex("#5E1B22"),
 		bgDown = Color3.fromHex("#2E0B0E"),
-		stroke = Color3.fromHex("#EF4444"),
-		strokeHover = Color3.fromHex("#FCA5A5"),
+		stroke = Color3.fromHex("#7F2B32"),
+		strokeHover = Color3.fromHex("#A1464E"),
 		text = Color3.fromHex("#FEE2E2"),
 		textHover = Color3.fromHex("#FFFFFF"),
 	},
 	-- Recessed dark terminal ghost button
 	ghost = {
 		bg = Color3.fromHex("#111318"),
-		bgHover = Color3.fromHex("#221215"),
+		bgHover = Color3.fromHex("#1D212B"),
 		bgDown = Color3.fromHex("#090A0D"),
-		stroke = Color3.fromHex("#5E2929"),
-		strokeHover = Color3.fromHex("#D93838"),
+		stroke = Color3.fromHex("#374151"),
+		strokeHover = Color3.fromHex("#6B7280"),
 		text = Color3.fromHex("#D1D5DB"),
 		textHover = Color3.fromHex("#F9FAFB"),
 	},
@@ -16461,18 +17436,17 @@ function UITheme.createArmorFrame(parent: Instance, opts: {[string]: any})
 	return frame, frame
 end
 
--- Pitch-black recessed console viewport with crisp sf_ConsolePanelFrame metallic/crimson border
+-- Crisp aspect-ratio-independent dark translucent console with uniform 1px crimson border & clean inner padding
 function UITheme.createCrimsonConsole(parent: Instance, opts: {[string]: any})
-	local consoleFrameId = if opts.useFrameArt ~= false then AssetCatalog.getConsolePanelFrame() else nil
-	local hasFrameArt = consoleFrameId ~= nil
+	local useContentWrapper = opts.useFrameArt ~= false
 
 	local console = Instance.new("Frame")
 	console.Name = opts.name or "CrimsonConsole"
 	console.AnchorPoint = opts.anchorPoint or Vector2.zero
 	console.Position = opts.position or UDim2.new()
 	console.Size = opts.size or UDim2.fromOffset(240, 160)
-	console.BackgroundColor3 = opts.backgroundColor or UITheme.Colors.Void
-	console.BackgroundTransparency = if opts.backgroundTransparency ~= nil then opts.backgroundTransparency else (if hasFrameArt then 0.14 else 0)
+	console.BackgroundColor3 = opts.backgroundColor or Color3.fromHex("#06080E")
+	console.BackgroundTransparency = if opts.backgroundTransparency ~= nil then opts.backgroundTransparency else 0.16
 	console.BorderSizePixel = 0
 	console.Active = opts.active == true
 	console.ClipsDescendants = opts.clipsDescendants ~= false
@@ -16482,54 +17456,49 @@ function UITheme.createCrimsonConsole(parent: Instance, opts: {[string]: any})
 	end
 	console.Parent = parent
 
-	if hasFrameArt then
-		addCorner(console, opts.cornerRadius or 2)
-		addStroke(console, opts.strokeColor or UITheme.Colors.CrimsonBorder, opts.strokeThickness or 1, 0.72)
+	addCorner(console, opts.cornerRadius or 2)
+	addStroke(
+		console,
+		opts.strokeColor or Color3.fromHex("#991B1B"),
+		opts.strokeThickness or 1,
+		opts.strokeTransparency or 0
+	)
 
-		local frameArt = Instance.new("ImageLabel")
-		frameArt.Name = "ConsoleFrameArt"
-		frameArt.AnchorPoint = Vector2.new(0.5, 0.5)
-		frameArt.Position = UDim2.fromScale(0.5, 0.5)
-		frameArt.Size = UDim2.fromScale(1.06, 1.06)
-		frameArt.BackgroundTransparency = 1
-		frameArt.BorderSizePixel = 0
-		frameArt.Image = consoleFrameId :: string
-		frameArt.ScaleType = Enum.ScaleType.Stretch
-		frameArt.Active = false
-		frameArt.ZIndex = 1
-		frameArt.Parent = console
+	if opts.topGlow then
+		local glow = Instance.new("Frame")
+		glow.Name = "CrimsonTopGlow"
+		glow.Position = UDim2.fromOffset(1, 0)
+		glow.Size = UDim2.new(1, -2, 0, 1)
+		glow.BackgroundColor3 = UITheme.Colors.CrimsonBright
+		glow.BackgroundTransparency = 0.45
+		glow.BorderSizePixel = 0
+		glow.Active = false
+		glow.ZIndex = 1
+		glow.Parent = console
+	end
 
-		local padX = opts.contentInsetX or opts.contentInset or 16
-		local padY = opts.contentInsetY or opts.contentInset or 14
-		local scaleX = opts.contentInsetScaleX or 0.015
-		local scaleY = opts.contentInsetScaleY or 0.015
+	if useContentWrapper then
+		local padX = opts.contentInsetX or opts.contentInset or 12
+		local padY = opts.contentInsetY or opts.contentInset or 12
 		local content = Instance.new("Frame")
 		content.Name = "ConsoleContent"
-		content.Position = UDim2.new(scaleX, padX, scaleY, padY)
-		content.Size = UDim2.new(1 - scaleX * 2, -padX * 2, 1 - scaleY * 2, -padY * 2)
+		content.Position = UDim2.fromScale(0, 0)
+		content.Size = UDim2.fromScale(1, 1)
 		content.BackgroundTransparency = 1
 		content.BorderSizePixel = 0
 		content.ClipsDescendants = true
 		content.Active = false
 		content.ZIndex = 2
 		content.Parent = console
-		return console, content
-	else
-		addCorner(console, opts.cornerRadius or 2)
-		addStroke(console, opts.strokeColor or UITheme.Colors.CrimsonBorder, opts.strokeThickness or 1, opts.strokeTransparency or 0)
 
-		if opts.topGlow then
-			local glow = Instance.new("Frame")
-			glow.Name = "CrimsonTopGlow"
-			glow.Position = UDim2.fromOffset(1, 0)
-			glow.Size = UDim2.new(1, -2, 0, 1)
-			glow.BackgroundColor3 = UITheme.Colors.CrimsonBright
-			glow.BackgroundTransparency = 0.35
-			glow.BorderSizePixel = 0
-			glow.Active = false
-			glow.ZIndex = 1
-			glow.Parent = console
-		end
+		local contentPad = Instance.new("UIPadding")
+		contentPad.Name = "ConsolePadding"
+		contentPad.PaddingLeft = UDim.new(0, padX)
+		contentPad.PaddingRight = UDim.new(0, padX)
+		contentPad.PaddingTop = UDim.new(0, padY)
+		contentPad.PaddingBottom = UDim.new(0, padY)
+		contentPad.Parent = content
+		return console, content
 	end
 
 	return console, console
@@ -16931,21 +17900,23 @@ function UITheme.setBadgeTone(badge: TextLabel, text: string, accent: Color3)
 	end
 end
 
-local METAL_COLOR_NORMAL = Color3.fromRGB(225, 225, 232)
-local METAL_COLOR_HOVER = Color3.fromRGB(255, 210, 175)
-local METAL_COLOR_PRESS = Color3.fromRGB(185, 165, 160)
-local METAL_STROKE_HOVER = Color3.fromRGB(235, 75, 55)
-local METAL_TEXT_HOVER = Color3.fromHex("#FFF5E0")
+local METAL_COLOR_NORMAL = Color3.fromRGB(220, 222, 230)
+local METAL_COLOR_HOVER = Color3.fromRGB(255, 255, 255)
+local METAL_COLOR_PRESS = Color3.fromRGB(180, 184, 194)
+local METAL_COLOR_ACTIVE = Color3.fromRGB(246, 248, 255)
+local METAL_TEXT_HOVER = Color3.fromRGB(255, 255, 255)
 
 local function metalTintForStyle(styleName: string): Color3
-	if styleName == "danger" or styleName == "primary" then
-		return Color3.fromRGB(242, 206, 208)
+	if styleName == "danger" then
+		return Color3.fromRGB(238, 196, 200)
+	elseif styleName == "primary" then
+		return Color3.fromRGB(238, 240, 248)
 	elseif styleName == "amber" then
-		return Color3.fromRGB(245, 228, 194)
+		return Color3.fromRGB(246, 230, 196)
 	elseif styleName == "success" then
 		return Color3.fromRGB(205, 240, 218)
 	elseif styleName == "ghost" then
-		return Color3.fromRGB(190, 194, 205)
+		return Color3.fromRGB(188, 192, 204)
 	end
 	return METAL_COLOR_NORMAL
 end
@@ -16960,7 +17931,9 @@ function UITheme.styleButton(btn: TextButton, styleName: string?)
 		btn.BackgroundTransparency = 1
 		local bgImage = btn:FindFirstChild("BgImage")
 		if bgImage and bgImage:IsA("ImageLabel") then
-			bgImage.ImageColor3 = metalTintForStyle(resolvedStyle)
+			bgImage.ImageColor3 = if btn:GetAttribute("ThemeActive") == true
+				then METAL_COLOR_ACTIVE
+				else metalTintForStyle(resolvedStyle)
 		end
 	else
 		btn.BackgroundColor3 = spec.bg
@@ -16976,27 +17949,19 @@ function UITheme.styleButton(btn: TextButton, styleName: string?)
 		buttonLabel.TextColor3 = spec.text
 	end
 	local stroke = btn:FindFirstChildOfClass("UIStroke")
-	if stroke then
+	if stroke and not usesMetalArt then
 		stroke.Color = spec.stroke
-		if usesMetalArt then
-			stroke.Thickness = 1
-			stroke.Transparency = 0.35
-		else
-			stroke.Transparency = 0
-		end
+		stroke.Transparency = 0
 	end
 end
 
 function UITheme.setButtonActive(btn: TextButton, active: boolean, activeStyle: string?, inactiveStyle: string?)
 	btn:SetAttribute("ThemeActive", active)
 	UITheme.styleButton(btn, active and (activeStyle or "primary") or (inactiveStyle or "secondary"))
-	local stroke = btn:FindFirstChildOfClass("UIStroke")
-	if stroke then
-		if btn:GetAttribute("UseMetalArt") == true then
-			stroke.Thickness = if active then 1.4 else 1
-			stroke.Transparency = if active then 0.1 else 0.35
-		else
-			stroke.Thickness = active and 1.8 or 1
+	if btn:GetAttribute("UseMetalArt") ~= true then
+		local stroke = btn:FindFirstChildOfClass("UIStroke")
+		if stroke then
+			stroke.Thickness = active and 1.6 or 1
 		end
 	end
 end
@@ -17005,7 +17970,7 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 	local styleName = opts.style or "secondary"
 	local spec = BUTTON_STYLES[styleName] or BUTTON_STYLES.secondary
 	-- Keep sf_MetalButtonNormal geometry strictly constant across Normal/Hover/Press
-	-- (never swap bgImage.Image to MetalButtonHover so button pixel dimensions never jump on hover!)
+	-- (never swap bgImage.Image to MetalButtonHover and NEVER add a red hover UIStroke!)
 	local normalImg = if opts.useMetalArt ~= false then AssetCatalog.getMetalButtonNormal() else nil
 	local useMetalArt = normalImg ~= nil
 
@@ -17027,9 +17992,8 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 	btn.Font = opts.font or UITheme.Fonts.Heading
 	btn.TextSize = opts.textSize or 14
 	btn.TextWrapped = opts.wrapped == true
-	if opts.xAlign then
-		btn.TextXAlignment = opts.xAlign
-	end
+	btn.TextXAlignment = opts.xAlign or Enum.TextXAlignment.Center
+	btn.TextYAlignment = opts.yAlign or Enum.TextYAlignment.Center
 	btn.ZIndex = opts.zIndex or 2
 	if opts.layoutOrder then
 		btn.LayoutOrder = opts.layoutOrder
@@ -17041,7 +18005,10 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 	local radius = opts.cornerRadius ~= nil and opts.cornerRadius or 2
 	addCorner(btn, radius)
 	local baseStrokeThickness = opts.strokeThickness or 1
-	local stroke = addStroke(btn, opts.strokeColor or spec.stroke, baseStrokeThickness, if useMetalArt then 0.35 else 0)
+	local stroke: UIStroke? = nil
+	if not useMetalArt then
+		stroke = addStroke(btn, opts.strokeColor or spec.stroke, baseStrokeThickness, opts.strokeTransparency or 0)
+	end
 	-- Never attach UIGradient directly to TextButton: in Roblox, UIGradient multiplies TextColor3 and darkens text!
 
 	local bgImage: ImageLabel? = nil
@@ -17066,7 +18033,7 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 		fgLabel.Name = "ButtonLabel"
 		fgLabel.AnchorPoint = Vector2.new(0.5, 0.5)
 		fgLabel.Position = UDim2.fromScale(0.5, 0.5)
-		fgLabel.Size = UDim2.new(1, -12, 1, -4)
+		fgLabel.Size = UDim2.new(1, -16, 1, -6)
 		fgLabel.AutomaticSize = Enum.AutomaticSize.None
 		fgLabel.BackgroundTransparency = 1
 		fgLabel.BorderSizePixel = 0
@@ -17123,7 +18090,7 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 			leftGlow.Name = "SideAccent"
 			leftGlow.Position = UDim2.fromOffset(0, 3)
 			leftGlow.Size = UDim2.new(0, 3, 1, -6)
-			leftGlow.BackgroundColor3 = UITheme.Colors.CrimsonBright
+			leftGlow.BackgroundColor3 = UITheme.Colors.BronzeLight
 			leftGlow.BorderSizePixel = 0
 			leftGlow.Active = false
 			leftGlow.ZIndex = 1
@@ -17149,7 +18116,7 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 		pill.ZIndex = 3
 		pill.Parent = btn
 		addCorner(pill, 2)
-		addStroke(pill, UITheme.Colors.CrimsonBorder, 1, 0.25)
+		addStroke(pill, UITheme.Colors.BronzeLight, 1, 0.35)
 	end
 
 	local function currentStyleKey(): string
@@ -17165,16 +18132,16 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 	local function applyHoverVisual()
 		local s = currentSpec()
 		if bgImage then
+			-- Clean subtle brightness lift only (ZERO red hover UIStroke!)
 			bgImage.ImageColor3 = METAL_COLOR_HOVER
-			stroke.Color = METAL_STROKE_HOVER
-			stroke.Thickness = 1.5
-			stroke.Transparency = 0
 			if buttonLabel then
 				buttonLabel.TextColor3 = s.textHover or METAL_TEXT_HOVER
 			end
 		else
 			btn.BackgroundColor3 = s.bgHover
-			stroke.Color = s.strokeHover
+			if stroke then
+				stroke.Color = opts.strokeColor or s.strokeHover
+			end
 			if s.textHover and not opts.textColor then
 				btn.TextColor3 = s.textHover
 			end
@@ -17185,17 +18152,16 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 		local s = currentSpec()
 		local isActive = btn:GetAttribute("ThemeActive") == true
 		if bgImage then
-			bgImage.ImageColor3 = metalTintForStyle(currentStyleKey())
-			stroke.Color = opts.strokeColor or s.stroke
-			stroke.Thickness = if isActive then 1.4 else baseStrokeThickness
-			stroke.Transparency = if isActive then 0.1 else 0.35
+			bgImage.ImageColor3 = if isActive then METAL_COLOR_ACTIVE else metalTintForStyle(currentStyleKey())
 			if buttonLabel then
 				buttonLabel.TextColor3 = btn.TextColor3
 			end
 		else
 			btn.BackgroundColor3 = s.bg
-			stroke.Color = opts.strokeColor or s.stroke
-			stroke.Thickness = if isActive then 1.8 else baseStrokeThickness
+			if stroke then
+				stroke.Color = opts.strokeColor or s.stroke
+				stroke.Thickness = if isActive then 1.6 else baseStrokeThickness
+			end
 			if not opts.textColor then
 				btn.TextColor3 = s.text
 			end
@@ -17214,9 +18180,6 @@ function UITheme.createButton(parent: Instance, opts: {[string]: any}): TextButt
 		local s = currentSpec()
 		if bgImage then
 			bgImage.ImageColor3 = METAL_COLOR_PRESS
-			stroke.Color = METAL_STROKE_HOVER
-			stroke.Thickness = 1.5
-			stroke.Transparency = 0
 			if buttonLabel then
 				buttonLabel.TextColor3 = METAL_TEXT_HOVER
 			end
@@ -17324,23 +18287,38 @@ function UITheme.createModal(parent: Instance, opts: {[string]: any})
 	local minH = if typeof(opts.minSize) == "Vector2" then opts.minSize.Y else math.min(180, maxH)
 	local scaleSize = opts.scaleSize or UDim2.fromScale(0.92, 0.90)
 
-	local dialog, dialogContent = UITheme.createArmorFrame(backdrop, {
-		name = opts.dialogName or "Dialog",
-		anchorPoint = Vector2.new(0.5, 0.5),
-		position = UDim2.fromScale(0.5, 0.5),
-		size = scaleSize,
-		backgroundTransparency = if opts.dialogTransparency ~= nil then opts.dialogTransparency else 0.30,
-		strokeColor = opts.accentColor or UITheme.Colors.BronzeLight,
-		strokeThickness = 2,
-		clipsDescendants = true,
-		contentInsetX = 18,
-		contentInsetY = 16,
-		contentInsetScaleX = 0.018,
-		contentInsetScaleY = 0.018,
-		hazardStripes = true,
-		rivets = true,
-		active = true,
-	})
+	local dialog = Instance.new("Frame")
+	dialog.Name = opts.dialogName or "Dialog"
+	dialog.AnchorPoint = Vector2.new(0.5, 0.5)
+	dialog.Position = UDim2.fromScale(0.5, 0.5)
+	dialog.Size = scaleSize
+	dialog.BackgroundColor3 = Color3.fromHex("#080B11")
+	dialog.BackgroundTransparency = if opts.dialogTransparency ~= nil then math.min(opts.dialogTransparency, 0.14) else 0.08
+	dialog.BorderSizePixel = 0
+	dialog.ClipsDescendants = true
+	dialog.Active = true
+	dialog.ZIndex = 2
+	dialog.Parent = backdrop
+	addCorner(dialog, 3)
+	addStroke(dialog, Color3.fromHex("#991B1B"), 1, 0)
+
+	local dialogContent = Instance.new("Frame")
+	dialogContent.Name = "DialogContent"
+	dialogContent.Position = UDim2.fromScale(0, 0)
+	dialogContent.Size = UDim2.fromScale(1, 1)
+	dialogContent.BackgroundTransparency = 1
+	dialogContent.BorderSizePixel = 0
+	dialogContent.ClipsDescendants = true
+	dialogContent.Active = false
+	dialogContent.ZIndex = 2
+	dialogContent.Parent = dialog
+	local dialogPad = Instance.new("UIPadding")
+	dialogPad.Name = "DialogPadding"
+	dialogPad.PaddingLeft = UDim.new(0, 14)
+	dialogPad.PaddingRight = UDim.new(0, 14)
+	dialogPad.PaddingTop = UDim.new(0, 12)
+	dialogPad.PaddingBottom = UDim.new(0, 12)
+	dialogPad.Parent = dialogContent
 
 	local sizeConstraint = Instance.new("UISizeConstraint")
 	sizeConstraint.Name = "ModalSizeConstraint"
@@ -18409,6 +19387,7 @@ function UITheme.createCommandSlot(parent: Instance, opts: {[string]: any}): Tex
 		wrapped = true,
 		useMetalArt = not hasIcon,
 		zIndex = opts.zIndex or 44,
+		layoutOrder = opts.layoutOrder,
 		onClick = opts.onClick,
 	})
 	btn.ClipsDescendants = true
@@ -18421,7 +19400,7 @@ function UITheme.createCommandSlot(parent: Instance, opts: {[string]: any}): Tex
 		iconImg.Name = "CommandIcon"
 		iconImg.AnchorPoint = Vector2.new(0.5, 0.5)
 		iconImg.Position = UDim2.fromScale(0.5, 0.5)
-		iconImg.Size = UDim2.new(1, -4, 1, -4)
+		iconImg.Size = UDim2.new(1, -2, 1, -2)
 		iconImg.BackgroundTransparency = 1
 		iconImg.BorderSizePixel = 0
 		iconImg.Image = opts.assetId
@@ -18437,23 +19416,23 @@ function UITheme.createCommandSlot(parent: Instance, opts: {[string]: any}): Tex
 		if hotkeyPill and hotkeyPill:IsA("TextLabel") then
 			hotkeyPill.AnchorPoint = Vector2.new(0, 0)
 			hotkeyPill.Position = UDim2.fromOffset(2, 2)
-			hotkeyPill.Size = UDim2.fromOffset(16, 13)
+			hotkeyPill.Size = UDim2.fromOffset(15, 12)
 			hotkeyPill.BackgroundColor3 = Color3.fromRGB(4, 6, 10)
 			hotkeyPill.BackgroundTransparency = 0.25
-			hotkeyPill.TextSize = 9
+			hotkeyPill.TextSize = 8
 			hotkeyPill.ZIndex = 5
 		end
 
 		-- Sleek translucent dark bottom caption strip so artwork fills 100% of the tile cleanly
 		local captionStrip = UITheme.createLabel(btn, {
 			name = "SlotCaption",
-			position = UDim2.new(0, 0, 1, -15),
-			size = UDim2.new(1, 0, 0, 15),
+			position = UDim2.new(0, 0, 1, -13),
+			size = UDim2.new(1, 0, 0, 13),
 			backgroundColor = Color3.fromRGB(4, 6, 10),
 			backgroundTransparency = 0.35,
 			text = btn.Text,
 			font = UITheme.Fonts.Heading,
-			textSize = math.min(opts.textSize or 10, 10),
+			textSize = math.min(opts.textSize or 9, 9),
 			textColor = btn.TextColor3,
 			xAlign = Enum.TextXAlignment.Center,
 			yAlign = Enum.TextYAlignment.Center,

@@ -1,6 +1,6 @@
 # Starfall Command 최종 테스트 보고서
 
-작성일: 2026-12-15
+작성일: 2026-12-16
 
 ## 1. 완료된 구현 기능(소스/빌드 검증 기준, 실제 플레이 검증은 아님)
 
@@ -60,6 +60,26 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\ServerScriptService\Main.server.luau`: `sendRoomError`를 추가해 `RoomAction`(`Create`, `Join`, `UpdateSettings`, `Start`, `SetTeam`, `SetRace`, `SetReady`, `Kick`, `ChangeMap`, `ChangeMode`) 및 `LobbyRefresh` 실패 시 `{type = "RoomError", action = ..., error = ...}` 페이로드를 클라이언트로 일관되게 전송하도록 했다.
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
+
+### UI/채팅/4베이 StarCraft 콘솔 개선 6종 · 모바일 휴대폰 반응형 스케일링 · PC/모바일 전장 카메라 팬(소스/빌드/정적 검증 기준, Studio·실기기 런타임 재검증 대기)
+
+소유자의 Roblox Studio 및 휴대폰 화면 피드백을 반영해 다음 3개 영역을 구현하고 빌드·회귀 검사를 통과했다.
+
+1. **UI · 채팅 격리 · 테두리/엠블럼 · 클래식 StarCraft 4베이 PC 콘솔 개선 6종 (`UITheme.luau`, `Main.client.luau`, `Main.server.luau`, `Localization.luau`)**:
+   - 모든 버튼/닫기 버튼의 붉은 호버 `UIStroke` 제거, `ButtonLabel` 정중앙 정렬, 방 생성 드롭다운 버튼 중앙 정렬 적용.
+   - 채널 로비(`channelChatHistory`)·게임 생성(독립 상태/안내 패널)·출격 대기실(`waitingChatHistory`, 서버 `fireRoomChat`/`getRoomMemberPlayers` `room:<roomId>` 격리, 입장/퇴장 시 `Fn.clearWaitingChat` 초기화) 채팅 로그 완전 분리.
+   - `UITheme.createCrimsonConsole` 균일 1px 크림슨 `UIStroke` + `ConsolePadding` 적용(비율 왜곡 `ConsoleFrameArt` 제거) 및 프로필 `TerranEmblem` 주변 박스 테두리 제거.
+   - PC 상단 플로팅 타이머 + 우상단 3종 자원 HUD 및 하단 4베이 콘솔(Bay 1 미니맵 `192×192`, Bay 2 선택/2×6 그리드, Bay 3 `메뉴` 버튼→`InGameMenuOverlay` + 정사각형 `PortraitBayBox`, Bay 4 엄격한 3×3 `CommandGridWell`) 구성.
+2. **모바일 휴대폰 반응형 스케일링 및 레이아웃 (`Main.client.luau`)**:
+   - **Battle.net 로비 5개 화면 & 모달 (`LobbyUiScale`, `InGameMenuScale`)**: PC(`>= 1120×640`)는 `scale = 1.0` 유지, 휴대폰/소형 뷰포트는 `scale = math.clamp(math.min(viewport.X / 1120, viewport.Y / 640), 0.45, 1.0)` 및 `LobbyScaledRoot.Size = UDim2.fromScale(1 / scale, 1 / scale)`(배경 `LobbyBackdrop`은 100% 풀블리드 유지, `topSafe = math.ceil(rawTopSafe / scale)`, `virtualW = viewport.X / scale`)으로 화면 A~E와 모든 모달을 검은 여백·넘침 없이 비례 축소한다. `InGameMenuOverlay`·`MatchEndOverlay`·`SettingsOverlay`에도 `InGameMenuScale`을 적용했다.
+   - **인게임 모바일 HUD (`MobileTacticalHud`, 3D 터치/레이캐스트 계층 `UIScale` 미사용)**: `mFactor = math.clamp(math.min(viewport.X / 844, viewport.Y / 390), 0.72, 1.15)` 기반 순수 픽셀 계산으로 `MobileTopRibbon`(`floor(32 * mFactor)`, `18~22px` 아이콘, `메뉴` 버튼), `MobileMinimapDock`(`78..126px`), `MobileLeftThumbZone`(`36..52px`), `MobileActionDock`(`38..56px`, 최대 폭 `viewport.X - leftThumbWidth - 24` 클램핑), `PanBanner`(`floor(42 * mFactor)`)를 실시간 재조정해 `667×375`~`920×420` 휴대폰에서도 겹침을 방지한다.
+3. **PC/모바일 전장 카메라 이동 개선 (`Main.client.luau`)**:
+   - `lobby`/`matchUi`/`mobileHud`/`panBanner`/`selectionBox`에 `Active = false` 명시 및 매치 시작 시 모든 모달 백드롭 숨김·드래그/터치 상태 초기화로 투명 오버레이 입력 차단 방지.
+   - PC `24px` 화면 가장자리 엣지 스크롤, 마우스 가운데 버튼(`MouseButton3`) 드래그 팬, `WASD`/방향키 8키 독립 입력 처리(기존 쌍둥이 키 덮어쓰기 결함 수정) 구현.
+   - 모바일 1손가락 전장 드래그(`> 10px`) 시 반전 월드 드래그(`-delta.X * worldPerPx, -delta.Y * worldPerPx`, Y축 부호 교정) 카메라 팬, `<= 10px` 짧은 탭 선택/명령, 2손가락 핀치 줌 분리 동작 구현.
+4. **정적 감사 · 회귀 검사 · 빌드 결과**:
+   - 전체 37개 `.luau` 파일 정적 감사: 구분자 오류 0건, 블록 균형 오류 0건(`MapRenderer.luau` 포함 깊이 0), Luau 모호 구문 0건, `src/` `:GetDebugId(` 0건, 최대 동시 지역 변수 `Main.server.luau` 148 / `Main.client.luau` 120(한도 180/200 미만), `Localization.luau` `ko`/`en` 434개 키 100% 1:1 일치(참조 579건 누락 0건), 클라이언트 `UI.*` 235건/`Fn.*` 35건 미선언 0건.
+   - `.\build-place.ps1` 및 `.\tests\smoke_check.ps1`(31종 Asset ID, `LostTemple`, 6종 UI/채팅/4베이 콘솔, `LobbyUiScale`/`InGameMenuScale`/3D `UIScale` 금지, `mFactor` 콤팩트 모바일 HUD, PC/모바일 전장 카메라 팬 단언 포함) 모두 종료 코드 0 통과를 확인했다. (Roblox Studio 실플레이·Android/iOS 휴대폰 실기기·멀티플레이 런타임 검증은 미실행 상태이므로 11단계는 계속 미검증 상태다.)
 
 ### 공식 4인 대칭 기본 맵 `LostTemple` (`로스트 템플`) 구축 및 3D/2D 고지대·램프·섬 멀티 렌더링(소스/빌드/정적 검증 기준, Studio 런타임 재검증 대기)
 

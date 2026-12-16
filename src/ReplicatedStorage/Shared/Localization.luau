@@ -484,6 +484,14 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["match.returnToLobby"] = "로비로 돌아가기",
 		["match.surrenderRequested"] = "항복 신호 전송 중...",
 		["match.endStats"] = "진행 시간: {elapsed}\n종료 사유: {reason}\n잔여 미네랄: {minerals} · 잔여 가스: {gas}",
+		["inGameMenu.title"] = "게임 메뉴",
+		["inGameMenu.resume"] = "게임 계속하기",
+		["inGameMenu.exitToLobby"] = "로비로 나가기",
+		["create.statusHeader"] = "방 생성 상태 및 안내",
+		["create.statusSummary"] = "현재 설정 · 전장: {map} · 유형: {mode} · 팀: {team} · 공개: {privacy} · 속도: {speed}",
+		["create.statusTip"] = "팁: 방을 생성하면 출격 대기실로 입장하며, 대기실에서 AI 지휘관과 색상을 설정할 수 있습니다.",
+		["waiting.enteredNotice"] = "출격 대기실에 입장했습니다: {room}",
+		["profile.recordLine"] = "일반 게임 전적: {wins}승 {losses}패",
 	},
 	en = {
 		-- Header & Brand
@@ -959,6 +967,14 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["match.returnToLobby"] = "RETURN TO LOBBY",
 		["match.surrenderRequested"] = "TRANSMITTING SURRENDER...",
 		["match.endStats"] = "MISSION TIME: {elapsed}\nSTATUS: {reason}\nMINERALS LEFT: {minerals} · GAS LEFT: {gas}",
+		["inGameMenu.title"] = "GAME MENU",
+		["inGameMenu.resume"] = "RESUME GAME",
+		["inGameMenu.exitToLobby"] = "EXIT TO LOBBY",
+		["create.statusHeader"] = "ROOM CREATION STATUS",
+		["create.statusSummary"] = "SETUP · MAP: {map} · TYPE: {mode} · TEAM: {team} · PRIVACY: {privacy} · SPEED: {speed}",
+		["create.statusTip"] = "TIP: Creating a room enters the Waiting Room immediately, where you can configure AI commanders and colors.",
+		["waiting.enteredNotice"] = "Entered waiting room: {room}",
+		["profile.recordLine"] = "Normal Games Record: {wins}W - {losses}L",
 	},
 }
 

@@ -451,7 +451,7 @@ $checks = @(
     @{Source = $client; Needle = 't("match.defeatSurrendered")'; Name = "Surrender result modal defeated-by-surrender heading"},
     @{Source = $client; Needle = 't("match.returnToLobby")'; Name = "Match result modal Return to Lobby CTA"},
     @{Source = $client; Needle = "UI.resourcesPanel.Position = UDim2.new(1, -10, 0, 8)"; Name = "Raised PC top-right Resource/Surrender/Menu bar (Y=8px)"},
-    @{Source = $client; Needle = "UI.mobileTopRibbon.Position = UDim2.fromOffset(96, 6)"; Name = "Raised compact Mobile top HUD ribbon clear of Roblox logo"},
+    @{Source = $client; Needle = "UI.mobileTopRibbon.Position = UDim2.fromOffset(topLeftSafe, 6)"; Name = "Raised compact Mobile top HUD ribbon clear of Roblox logo"},
     @{Source = $uiTheme; Needle = "function UITheme.createWireframe"; Name = "StarCraft green/yellow/red wireframe HUD builder"},
     @{Source = $uiTheme; Needle = "function UITheme.createPortrait"; Name = "StarCraft CRT comms portrait builder"},
     @{Source = $uiTheme; Needle = "function UITheme.createCommandSlot"; Name = "StarCraft 3x3 beveled command slot builder"},
@@ -478,14 +478,14 @@ $checks = @(
     @{Source = $assetCatalog; Needle = "function AssetCatalog.getAllAssetIds"; Name = "AssetCatalog.getAllAssetIds preload list export"},
     @{Source = $client; Needle = 'game:GetService("ContentProvider")'; Name = "Client ContentProvider service for instant 2D preload"},
     @{Source = $client; Needle = "ContentProvider:PreloadAsync(allAssetIds)"; Name = "Client background ContentProvider:PreloadAsync for all 22 assets"},
-    @{Source = $client; Needle = "UI.panBanner.Position = UDim2.new(0.5, 0, 0, 52)"; Name = "PC combat PanBanner positioned safely below Y=8px top-right bar"},
-    @{Source = $client; Needle = "UI.panBanner.Position = UDim2.new(0.5, 0, 0, 48)"; Name = "Mobile combat PanBanner positioned safely below MobileTopRibbon"},
+    @{Source = $client; Needle = "UI.panBanner.Position = UDim2.new(0.5, 0, 0, 44)"; Name = "PC combat PanBanner positioned cleanly below Y=8px floating top-center timer"},
+    @{Source = $client; Needle = "UI.panBanner.Position = UDim2.new(0.5, 0, 0, panY)"; Name = "Mobile combat PanBanner positioned safely below MobileTopRibbon"},
     @{Source = $client; Needle = 'panBannerConstraint.Name = "PanBannerConstraint"'; Name = "Combat PanBanner UISizeConstraint width clamping"},
     @{Source = $uiTheme; Needle = 'iconImg.ScaleType = Enum.ScaleType.Crop'; Name = "Full-bleed ScaleType.Crop on Command Card & Mobile Medallion slots"},
     @{Source = $uiTheme; Needle = 'name = "SlotCaption"'; Name = "Translucent bottom caption strip over full-bleed Command Card art"},
     @{Source = $uiTheme; Needle = 'scrim.BackgroundTransparency = 0.58'; Name = "Lightened LobbyBackdrop scrim transparency (0.58)"},
     @{Source = $server; Needle = "local getRuntimeId:"; Name = "Server normal Luau runtime ID helper replacing Plugin-only GetDebugId"},
-    # Regression checks: All 8 Battle.net/Console/Rank 2D UI frame & button assets wired cleanly without SliceCenter
+    # Regression checks: All 8 Battle.net/Console/Rank 2D UI frame & button assets registered & wired cleanly without SliceCenter
     @{Source = $assetCatalog; Needle = "function AssetCatalog.getTitleLogo"; Name = "AssetCatalog.getTitleLogo getter"},
     @{Source = $assetCatalog; Needle = "function AssetCatalog.getTopBannerFrame"; Name = "AssetCatalog.getTopBannerFrame getter"},
     @{Source = $assetCatalog; Needle = "function AssetCatalog.getBattleNetFrame"; Name = "AssetCatalog.getBattleNetFrame getter"},
@@ -495,30 +495,38 @@ $checks = @(
     @{Source = $assetCatalog; Needle = "function AssetCatalog.getInGameConsoleFrame"; Name = "AssetCatalog.getInGameConsoleFrame getter"},
     @{Source = $assetCatalog; Needle = "function AssetCatalog.getRankBadge"; Name = "AssetCatalog.getRankBadge getter"},
     @{Source = $uiTheme; Needle = 'frameArt.Name = "ArmorFrameArt"'; Name = "UITheme.createArmorFrame sf_BattleNetFrame Stretch overlay"},
-    @{Source = $uiTheme; Needle = 'frameArt.Name = "ConsoleFrameArt"'; Name = "UITheme.createCrimsonConsole sf_ConsolePanelFrame Stretch overlay"},
-    @{Source = $uiTheme; Needle = 'img.Name = "BgImage"'; Name = "UITheme.createButton sf_MetalButtonNormal/Hover BgImage child"},
+    @{Source = $uiTheme; Needle = 'contentPad.Name = "ConsolePadding"'; Name = "UITheme.createCrimsonConsole uniform 1px crimson border & clean UIPadding"},
+    @{Source = $uiTheme; Needle = 'img.Name = "BgImage"'; Name = "UITheme.createButton sf_MetalButtonNormal BgImage child"},
     @{Source = $uiTheme; Needle = 'fgLabel.Name = "ButtonLabel"'; Name = "UITheme.createButton foreground ButtonLabel above BgImage"},
     @{Source = $uiTheme; Needle = 'btn:GetPropertyChangedSignal("Text")'; Name = "UITheme.createButton automatic Text property sync for ButtonLabel"},
     @{Source = $client; Needle = 'titleLogoImg.Name = "TitleLogo"'; Name = "Header sf_TitleLogo ImageLabel with ScaleType.Fit"},
     @{Source = $client; Needle = 'topBannerArt.Name = "TopBannerArt"'; Name = "Header marquee sf_TopBannerFrame ImageLabel"},
-    @{Source = $client; Needle = 'consoleArt.Name = "InGameConsoleArt"'; Name = "PC BottomConsole sf_InGameConsoleFrame ImageLabel"},
     @{Source = $client; Needle = 'rankBox.Name = "RankBadgeSlot"'; Name = "Battle.net Roster sf_RankBadge slot"},
-    @{Source = $client; Needle = 'profileRankHolder.Name = "ProfileRankBadgeHolder"'; Name = "Profile card sf_RankBadge slot"},
-    # Regression checks: Constant MetalButtonNormal geometry on hover (zero size jump), frame safe-inset ArmorContent/ConsoleContent, Patrol/Back icons & 3-bay InGameConsoleFrame alignment
-    @{Source = $uiTheme; Needle = 'local METAL_COLOR_NORMAL = Color3.fromRGB(225, 225, 232)'; Name = "UITheme constant metal normal tint"},
-    @{Source = $uiTheme; Needle = 'local METAL_COLOR_HOVER = Color3.fromRGB(255, 210, 175)'; Name = "UITheme warm amber-crimson hover tint"},
-    @{Source = $uiTheme; Needle = 'local METAL_COLOR_PRESS = Color3.fromRGB(185, 165, 160)'; Name = "UITheme pressed metal tint"},
-    @{Source = $uiTheme; Needle = 'local METAL_STROKE_HOVER = Color3.fromRGB(235, 75, 55)'; Name = "UITheme hover crimson border glow"},
+    @{Source = $client; Needle = 'profileRankHolder.Name = "ProfileRankBadgeHolder"'; Name = "Profile card Terran Emblem slot"},
+    # Regression checks: Zero red hover UIStroke, centered ButtonLabel, isolated channel/room chat, crisp 1px console borders, and 4-bay StarCraft PC HUD
+    @{Source = $uiTheme; Needle = 'local METAL_COLOR_NORMAL = Color3.fromRGB(220, 222, 230)'; Name = "UITheme constant neutral metal normal tint"},
+    @{Source = $uiTheme; Needle = 'local METAL_COLOR_HOVER = Color3.fromRGB(255, 255, 255)'; Name = "UITheme clean brightness-lift hover tint"},
+    @{Source = $uiTheme; Needle = 'local METAL_COLOR_PRESS = Color3.fromRGB(180, 184, 194)'; Name = "UITheme pressed metal tint"},
+    @{Source = $uiTheme; Needle = 'fgLabel.Size = UDim2.new(1, -16, 1, -6)'; Name = "UITheme centered ButtonLabel inset sizing"},
+    @{Source = $uiTheme; Needle = 'btn.TextXAlignment = opts.xAlign or Enum.TextXAlignment.Center'; Name = "UITheme default centered ButtonLabel X alignment"},
+    @{Source = $uiTheme; Needle = 'btn.TextYAlignment = opts.yAlign or Enum.TextYAlignment.Center'; Name = "UITheme default centered ButtonLabel Y alignment"},
     @{Source = $uiTheme; Needle = 'btn.AutomaticSize = Enum.AutomaticSize.None'; Name = "UITheme explicit AutomaticSize.None on buttons"},
     @{Source = $uiTheme; Needle = 'content.Name = "ArmorContent"'; Name = "UITheme.createArmorFrame safe inset ArmorContent container"},
     @{Source = $uiTheme; Needle = 'content.Name = "ConsoleContent"'; Name = "UITheme.createCrimsonConsole safe inset ConsoleContent container"},
     @{Source = $uiTheme; Needle = 'frameArt.Size = UDim2.fromScale(1.06, 1.06)'; Name = "UITheme frame art 1.06 centered overscan"},
     @{Source = $uiTheme; Needle = 'header.Parent = dialogContent'; Name = "UITheme.createModal header inside safe dialogContent"},
     @{Source = $uiTheme; Needle = 'footer.Parent = dialogContent'; Name = "UITheme.createModal footer inside safe dialogContent"},
+    @{Source = $client; Needle = 'channelChatHistory = {}'; Name = "Client dedicated Channel Lobby chat history"},
+    @{Source = $client; Needle = 'waitingChatHistory = {}'; Name = "Client dedicated Waiting Room chat history"},
+    @{Source = $client; Needle = 'Fn.clearWaitingChat = function()'; Name = "Client Waiting Room chat reset on room enter/leave"},
+    @{Source = $server; Needle = 'local function fireRoomChat('; Name = "Server room-scoped chat broadcaster"},
+    @{Source = $server; Needle = 'local function getRoomMemberPlayers('; Name = "Server room membership resolver for isolated room chat"},
     @{Source = $client; Needle = 'AssetCatalog.getCommandIcon("Cancel")'; Name = "BuildBack/TrainBack full-bleed Cancel icon slot"},
-    @{Source = $client; Needle = 'position = UDim2.fromScale(0.02, 0.15)'; Name = "PC BottomConsole Left Minimap bay Scale alignment"},
-    @{Source = $client; Needle = 'position = UDim2.fromScale(0.24, 0.15)'; Name = "PC BottomConsole Center Selection bay Scale alignment"},
-    @{Source = $client; Needle = 'position = UDim2.fromScale(0.76, 0.15)'; Name = "PC BottomConsole Right 3x3 Command bay Scale alignment"},
+    @{Source = $client; Needle = 'name = "InGameMenuOverlay"'; Name = "PC In-Game Menu modal (Resume/Surrender/Settings/Exit)"},
+    @{Source = $client; Needle = 'createSteelBay(bottomConsole, "PortraitBay"'; Name = "PC BottomConsole Bay 3 Menu + Square Portrait bay"},
+    @{Source = $client; Needle = 'portraitBayBox.Name = "PortraitBayBox"'; Name = "PC Bay 3 recessed square Portrait container"},
+    @{Source = $client; Needle = 'commandGridWell.Name = "CommandGridWell"'; Name = "PC Bay 4 strict 3x3 square Command Card grid well"},
+    @{Source = $client; Needle = 'makeFloatingResourceItem("ResMinerals"'; Name = "PC floating top-right 3-resource bar (Minerals/Gas/Supply)"},
     # Lost Temple official 4-player symmetrical default map regression checks
     @{Source = $lostTemple; Needle = 'MapId = "LostTemple"'; Name = "LostTemple stable MapId"},
     @{Source = $lostTemple; Needle = 'MaxPlayers = 4'; Name = "LostTemple 4-player capacity"},
@@ -550,7 +558,26 @@ $checks = @(
     @{Source = $mapRenderer; Needle = '"AbyssalWater"'; Name = "MapRenderer 3D abyssal chasm border around corner islands"},
     @{Source = $uiTheme; Needle = 'plate.Name = if area.Kind == "Island" then "IslandPlateau"'; Name = "UITheme 2D minimap/preview high-ground & island plateaus"},
     @{Source = $uiTheme; Needle = 'rampFrame.Name = "TerrainRamp"'; Name = "UITheme 2D minimap/preview ramp rendering"},
-    @{Source = $uiTheme; Needle = 'block.Name = if isChasm then "AbyssalChasm"'; Name = "UITheme 2D minimap/preview abyssal chasm rendering"}
+    @{Source = $uiTheme; Needle = 'block.Name = if isChasm then "AbyssalChasm"'; Name = "UITheme 2D minimap/preview abyssal chasm rendering"},
+    # Mobile phone responsive scaling (LobbyUiScale + InGameMenuScale + compact MobileTacticalHud) & PC/Mobile battlefield camera pan
+    @{Source = $client; Needle = 'lobbyScaledRoot.Name = "LobbyScaledRoot"'; Name = "Battle.net Lobby virtual-canvas scaled root container"},
+    @{Source = $client; Needle = 'lobbyUiScale.Name = "LobbyUiScale"'; Name = "Battle.net Lobby dedicated LobbyUiScale"},
+    @{Source = $client; Needle = 'UI.lobbyScaledRoot.Size = UDim2.fromScale(1 / scale, 1 / scale)'; Name = "Edge-to-edge 1 / scale virtual-canvas Lobby sizing"},
+    @{Source = $client; Needle = 'local topSafe = math.ceil(rawTopSafe / scale)'; Name = "Topbar safe offset scaled inside Lobby virtual canvas"},
+    @{Source = $client; Needle = 'inGameMenuScale.Name = "InGameMenuScale"'; Name = "In-Game Menu modal dedicated InGameMenuScale"},
+    @{Source = $client; Needle = 'matchEndScale.Name = "InGameMenuScale"'; Name = "Match End modal dedicated InGameMenuScale"},
+    @{Source = $client; Needle = 'local mFactor = math.clamp(math.min(viewport.X / 844, viewport.Y / 390), 0.72, 1.15)'; Name = "Compact mobile HUD scaling factor mFactor"},
+    @{Source = $client; Needle = 'math.clamp(math.floor(96 * mFactor), 78, 126)'; Name = "Compact MobileMinimapDock sizing"},
+    @{Source = $client; Needle = 'math.clamp(math.floor(44 * mFactor), 36, 52)'; Name = "Compact MobileLeftThumbZone circular button sizing"},
+    @{Source = $client; Needle = 'math.clamp(math.floor(46 * mFactor), 38, 56)'; Name = "Compact MobileActionDock circular medallion sizing"},
+    @{Source = $client; Needle = 'viewport.X - leftThumbWidth - 24'; Name = "MobileActionDock width clamped clear of MobileLeftThumbZone"},
+    @{Source = $client; Needle = 'math.floor(42 * mFactor)'; Name = "Mobile PanBanner compact top-center offset"},
+    @{Source = $client; Needle = 'matchUi.Active = false'; Name = "MatchInterface non-blocking Active=false for 3D battlefield input"},
+    @{Source = $client; Needle = 'mobileHud.Active = false'; Name = "MobileTacticalHud non-blocking Active=false for 3D battlefield input"},
+    @{Source = $client; Needle = 'Enum.UserInputType.MouseButton3'; Name = "PC Middle-Mouse drag battlefield camera pan"},
+    @{Source = $client; Needle = 'local edgeMargin = 24'; Name = "PC 24px screen edge-scroll battlefield camera pan"},
+    @{Source = $client; Needle = 'S.gestureOwner == "pending" and totalDist > 10'; Name = "Mobile 1-finger drag (>10px) battlefield camera pan"},
+    @{Source = $client; Needle = 'Vector2.new(-delta.X * worldPerPx, -delta.Y * worldPerPx)'; Name = "Inverted world-space drag feel for PC/Mobile camera pan"}
 )
 
 foreach ($check in $checks) {
@@ -604,8 +631,8 @@ foreach ($asset in $all31Assets) {
 if ($uiTheme.Contains("SliceCenter") -or $client.Contains("SliceCenter")) {
     throw "Hardcoded SliceCenter is forbidden on Roblox-downscaled UI PNGs; use ScaleType.Stretch or ScaleType.Fit"
 }
-if ($client -notmatch '(?s)elseif gestureOwner == "pending" then\s+if not moveMode and not attackMode then\s+selectEntity\(hitEntity\(input\.Position\)\)') {
-    throw "Touch tap must select units instead of falling through to position-only gesture handling"
+if ($client -notmatch '(?s)elseif maxMoved <= 10 then\s+-- Short tap.*?\n\s+if not moveMode and not attackMode then\s+selectEntity\(hitEntity\(endPos\)\)') {
+    throw "Touch short tap (<=10px) must select units instead of falling through to position-only gesture handling"
 }
 $remoteBootstrapIndex = $server.IndexOf('local RoomUpdate = getRemote("RoomUpdate")')
 $firstModuleRequireIndex = $server.IndexOf("local RoomManager = require")
@@ -672,8 +699,15 @@ if ($client -match 'UDim2\.new\([^,\r\n]+,\s*[^,\r\n]+,\s*(?:[2-9]|\d{2,})\s*,\s
 if (-not $client.Contains('roomErrorMessage.TextWrapped = true') -or -not $client.Contains('errLabel.TextWrapped = true')) {
     throw "Room error display labels must enable TextWrapped so full error reasons remain readable"
 }
-if ($client.Contains("UIScale") -or $uiTheme.Contains("UIScale")) {
-    throw "Client UI uses forbidden UIScale"
+if ($uiTheme.Contains("UIScale")) {
+    throw "UITheme.luau must never attach UIScale"
+}
+if ($client -match 'Instance\.new\("UIScale"\)\s*[\r\n]+[^\r\n]*\.Parent\s*=\s*(?:ui|matchUi|mobileHud)\b' -or $client -match 'UIScale[^\r\n]*Parent\s*=\s*(?:ui|matchUi|mobileHud)\b') {
+    throw "UIScale must NEVER be attached to root ScreenGui, matchUi 3D raycast layer, or MobileTacticalHud (allowed only on LobbyScaledRoot and centered modal backdrops)"
+}
+$uiScaleMatches = [regex]::Matches($client, 'Instance\.new\("UIScale"\)')
+if ($uiScaleMatches.Count -lt 1 -or $uiScaleMatches.Count -gt 4) {
+    throw "Unexpected UIScale count in Main.client.luau ($($uiScaleMatches.Count)); expected only LobbyUiScale + centered modal InGameMenuScale"
 }
 if ($client.Contains("FilterStringAsync") -or $client.Contains("GetNonChatStringForBroadcastAsync")) {
     throw "Client must never call TextService filtering directly; filtering must run server-side"
@@ -750,6 +784,18 @@ if (-not $createBtnMatch.Success) {
 if ($createBtnMatch.Value.Contains("getMetalButtonHover") -or $createBtnMatch.Value.Contains("bgImage.Image =")) {
     throw "UITheme.createButton must keep bgImage.Image constant (MetalButtonNormal) and never swap image on hover/press"
 }
+if ($uiTheme.Contains("METAL_STROKE_HOVER") -or $createBtnMatch.Value.Contains("Color3.fromRGB(235, 75, 55)")) {
+    throw "UITheme.createButton must NEVER render a red hover UIStroke border"
+}
+if ($uiTheme.Contains('frameArt.Name = "ConsoleFrameArt"')) {
+    throw "UITheme.createCrimsonConsole must render uniform 1px crimson UIStroke instead of stretched ConsoleFrameArt PNG"
+}
+if ($client.Contains("mapButton.TextXAlignment = Enum.TextXAlignment.Left") -or $client.Contains("modeButton.TextXAlignment = Enum.TextXAlignment.Left") -or $client.Contains("maxButton.TextXAlignment = Enum.TextXAlignment.Left")) {
+    throw "Create Game dropdown buttons must stay dead-center (never Left-aligned)"
+}
+if ($client -match 'emblemBox = UITheme\.createCrimsonConsole\(profileModal\.body') {
+    throw "Profile Terran Emblem must render cleanly without yellow/red box borders"
+}
 if ($client -notmatch '(?s)UI\.patrolButton = commandButton\("Patrol".*?"cmd\.patrolTip",\s*"Patrol",\s*"⇄"\)') {
     throw "PC Patrol command slot must use dedicated CommandIcons.Patrol asset with natural white ImageColor3"
 }
@@ -766,4 +812,4 @@ if ($client -notmatch '(?s)local backFromTrainBtn = UITheme\.createCommandSlot\(
     throw "TrainBack must use UITheme.createCommandSlot with Cancel full-bleed icon"
 }
 
-Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, chat readiness, Hangul fonts, ambiguous-syntax audit, no GetDebugId, full-bleed 2D art, PreloadAsync, constant-geometry hover, frame safe-inset, Patrol/Back icons, 3-bay InGameConsoleFrame alignment, and source regression assertions found"
+Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, isolated channel/room chat, Hangul fonts, ambiguous-syntax audit, no GetDebugId, full-bleed 2D art, PreloadAsync, zero red hover stroke, centered ButtonLabel, uniform 1px crimson console, Patrol/Back icons, 4-bay StarCraft PC HUD, mobile LobbyUiScale & compact MobileTacticalHud, PC/Mobile battlefield camera pan, and 31-asset verification found"

@@ -308,6 +308,8 @@ if ServerRole.assertLobby(serverRole) then
 			print("[Starfall] Studio Local Test Mode activated: " .. tostring(roomManager.studioLocalReason))
 			ChannelChat:FireAllClients({
 				type = "System",
+				scope = "channel",
+				channel = Localization.t("bnet.defaultChannel"),
 				text = Localization.t("bnet.studioLocalNotice"),
 				color = "#38BDF8",
 			})
@@ -316,7 +318,48 @@ if ServerRole.assertLobby(serverRole) then
 	end)
 end
 
--- Battle.net Channel Chat Server Relay (immediate from frame 1; live servers strictly filter via TextService)
+local function getRoomMemberPlayers(targetRoomId: string): {Player}
+	local members: {Player} = {}
+	if type(targetRoomId) ~= "string" or targetRoomId == "" then
+		return members
+	end
+	local seen: {[number]: boolean} = {}
+	local waitingState = nil
+	if roomManager then
+		local snap, snapErr = roomManager:getSnapshot(targetRoomId)
+		if not snapErr and typeof(snap) == "table" and typeof(snap.waitingRoom) == "table" then
+			waitingState = snap.waitingRoom
+		end
+	end
+	if not waitingState and room.id == targetRoomId and typeof(room.waitingRoom) == "table" then
+		waitingState = room.waitingRoom
+	end
+	if typeof(waitingState) == "table" and typeof(waitingState.slots) == "table" then
+		for _, slot in waitingState.slots do
+			if typeof(slot) == "table" and slot.state == "human" and type(slot.userId) == "number" and not seen[slot.userId] then
+				seen[slot.userId] = true
+				local member = Players:GetPlayerByUserId(slot.userId)
+				if member then
+					table.insert(members, member)
+				end
+			end
+		end
+	end
+	return members
+end
+
+local function fireRoomChat(targetRoomId: string, payload: {[string]: any})
+	if type(targetRoomId) ~= "string" or targetRoomId == "" then
+		return
+	end
+	payload.scope = "room"
+	payload.channel = "room:" .. targetRoomId
+	for _, member in getRoomMemberPlayers(targetRoomId) do
+		ChannelChat:FireClient(member, payload)
+	end
+end
+
+-- Battle.net Channel & Waiting Room Chat Server Relay (strictly isolated by channel vs room:<roomId>; live servers filter via TextService)
 ChannelChat.OnServerEvent:Connect(function(player, payload)
 	if typeof(payload) ~= "table" or type(payload.text) ~= "string" then
 		return
@@ -342,8 +385,23 @@ ChannelChat.OnServerEvent:Connect(function(player, payload)
 	chatWindows[player.UserId] = retained
 
 	local channelName = if type(payload.channel) == "string" and payload.channel ~= ""
-		then Localization.utf8Truncate(payload.channel:gsub("[%c]", ""), 40)
+		then Localization.utf8Truncate(payload.channel:gsub("[%c]", ""), 64)
 		else Localization.t("bnet.defaultChannel")
+
+	local isRoomChannel = string.sub(channelName, 1, 5) == "room:"
+	local targetRoomId = if isRoomChannel then string.sub(channelName, 6) else ""
+	if isRoomChannel then
+		local inRoom = false
+		for _, member in getRoomMemberPlayers(targetRoomId) do
+			if member == player then
+				inRoom = true
+				break
+			end
+		end
+		if not inRoom then
+			return
+		end
+	end
 
 	local filteredText = trimmed
 	local okFilter, filterOrErr = pcall(function()
@@ -357,14 +415,25 @@ ChannelChat.OnServerEvent:Connect(function(player, payload)
 		return
 	end
 
-	ChannelChat:FireAllClients({
-		type = "Message",
-		userId = player.UserId,
-		displayName = player.DisplayName,
-		channel = channelName,
-		text = filteredText,
-		timestamp = os.time(),
-	})
+	if isRoomChannel then
+		fireRoomChat(targetRoomId, {
+			type = "Message",
+			userId = player.UserId,
+			displayName = player.DisplayName,
+			text = filteredText,
+			timestamp = os.time(),
+		})
+	else
+		ChannelChat:FireAllClients({
+			type = "Message",
+			scope = "channel",
+			userId = player.UserId,
+			displayName = player.DisplayName,
+			channel = channelName,
+			text = filteredText,
+			timestamp = os.time(),
+		})
+	end
 end)
 
 local function makePart(parent: Instance, name: string, size: Vector3, position: Vector3, color: Color3)
@@ -774,12 +843,13 @@ RoomAction.OnServerEvent:Connect(function(player, action)
 			sendRoomError(player, "SetSlotState", roomServiceError())
 			return
 		end
-		local result = roomManager:setSlotState(player, action.id or room.id, action.slotIndex, action.state)
+		local targetRoomId = tostring(action.id or room.id or "")
+		local result = roomManager:setSlotState(player, targetRoomId, action.slotIndex, action.state)
 		if not result.ok then sendRoomError(player, "SetSlotState", result.error or Localization.t("error.unknownServer")); return end
 		local stateLabel = if action.state == "ai" then Localization.t("waiting.slotComputer")
 			elseif action.state == "closed" then Localization.t("waiting.slotClosed")
 			else Localization.t("waiting.slotOpen")
-		ChannelChat:FireAllClients({
+		fireRoomChat(targetRoomId, {
 			type = "System",
 			text = Localization.t("waiting.slotChangedNotice", {slot = tostring(action.slotIndex), state = stateLabel}),
 			color = "#A5B8D9",
@@ -2303,6 +2373,8 @@ Players.PlayerAdded:Connect(function(player)
 		task.defer(function()
 			ChannelChat:FireClient(player, {
 				type = "System",
+				scope = "channel",
+				channel = Localization.t("bnet.defaultChannel"),
 				text = Localization.t("bnet.studioLocalNotice"),
 				color = "#38BDF8",
 			})
