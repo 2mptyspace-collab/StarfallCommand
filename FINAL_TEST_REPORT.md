@@ -61,6 +61,21 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
 
+### 채널별 격리 채팅 히스토리 및 전 해상도 양방향 비례 스케일링(소스/빌드/정적 검증 기준, Studio·실기기 런타임 재검증 대기)
+
+소유자 요청에 따라 채널별 독립 채팅 히스토리/로스터 격리와 전 해상도 양방향 비례 UI/HUD 스케일링(`0.42×..2.2×`)을 구현하고 정적 감사·빌드·회귀 검사를 통과했다.
+
+1. **채널별 완전 격리 채팅 히스토리 & 실시간 로스터 (`Main.server.luau`, `Main.client.luau`)**:
+   - **서버**: `playerChannels: {[Player]: string}`(기본 `"테라 중앙 채널-1"`, `PlayerRemoving` 자동 정리) 및 채널별 50건 링 버퍼 `channelHistories`(최대 64개 채널 캡)를 추가했다. `ChannelChat.OnServerEvent`에서 `JoinChannel` 액션으로 채널 전환·최근 이력+로스터 `ChannelSync` 동기화·영향 채널 `ChannelRoster` 브로드캐스트를 처리하며, 일반 채널 채팅은 `TextService:FilterStringAsync` 필터링 후 **현재 동일 채널 참가자에게만 `FireClient` 전달**한다(`ChannelChat:FireAllClients` 제거, 대기실 `room:<roomId>` 채팅 100% 격리 유지).
+   - **클라이언트**: `S.channelChatHistories: {[string]: {any}}`와 `Fn.appendChannelMessage`/`Fn.renderActiveChannelChat`/`Fn.switchChannel`을 구현해 채널 전환 시 이전 채널 메시지가 완전히 숨겨지고 복귀 시 해당 채널의 저장 이력이 즉시 복원된다. 최초 방문 빈 채널에만 한국어 채널 입장 안내 1줄이 추가되며 `seq` 기반 중복 방지로 서버 `ChannelSync`와 깔끔히 병합된다.
+2. **전 해상도 양방향 비례 화면 스케일링 (`Main.client.luau`)**:
+   - **16:9 기준 가상 캔버스 (`BASE_W = 1280`, `BASE_H = 720`)**: `uiScale = math.clamp(math.min(viewport.X / 1280, viewport.Y / 720), 0.42, 2.2)`로 큰 모니터(`1920×1080`, `2560×1440`, 4K)에서 비례 확대되고 작은 창(`800×450`, 휴대폰 `667×375`)에서 비례 축소되며 `ViewportSize` 변경에 실시간 반응한다.
+   - **로비/모달 (`LobbyUiScale`, `InGameMenuScale`) & PC 인게임 HUD (`PcHudRoot` + `PcHudUiScale`)**: `LobbyScaledRoot`, `PcHudRoot`(타이머·자원·PC `PanBanner`·4베이 콘솔·인게임 메뉴/결과 모달 포함), 공용 `SettingsOverlay`에 `Scale = uiScale` 및 `UDim2.fromScale(1 / uiScale, 1 / uiScale)`을 적용하고 `topSafe = math.ceil(rawTopSafe / uiScale)`로 상단바 안전 여백을 유지한다. `LobbyBackdrop`은 외부 100% 풀블리드를 유지하며, `SelectionBox`와 3D 레이캐스트 입력 계층은 `PcHudRoot` 바깥(`matchUi`, `UIScale` 0개)에 두어 모든 해상도에서 100% 픽셀 정밀 클릭·드래그 선택을 보장한다.
+   - **모바일/태블릿 인게임 HUD (`MobileTacticalHud`, `UIScale` 미사용)**: `mFactor = math.clamp(math.min(viewport.X / 844, viewport.Y / 390), 0.65, 1.65)`로 소형 휴대폰(`667×375`)부터 대형 태블릿(`1366×1024`)까지 터치 레이캐스트 왜곡 없이 비례 스케일링한다.
+3. **정적 감사 · 회귀 검사 · 빌드 결과**:
+   - 전체 37개 `.luau` 파일 정적 감사: 구분자 오류 0건, 블록 균형 오류 0건, Luau 모호 구문 0건, `src/` `:GetDebugId(` 0건, 함수 프레임당 최대 동시 지역 변수 `Main.server.luau` 141 / `Main.client.luau` 126(한도 180/200 미만), `Localization.luau` `ko`/`en` 456개 키 100% 1:1 일치(참조 614건 누락 0건), 클라이언트 `UI.*` 241건/`Fn.*` 45건 미선언 0건.
+   - `.\build-place.ps1` 및 `.\tests\smoke_check.ps1`(채널 격리 채팅·`JoinChannel`/`ChannelSync`/`ChannelRoster`·`ChannelChat:FireAllClients` 금지·양방향 `0.42..2.2` 스케일링·`PcHudRoot`/`PcHudUiScale`·`selectionBox` 3D 레이캐스트 무`UIScale`·모바일 `0.65..1.65` 단언 포함, 기존 1–10단계·`LostTemple`·PBR 지형·StarCraft 1 테란 플레이·31종 Asset ID 단언 전체 유지) 모두 종료 코드 0 통과를 확인했다. (Roblox Studio 실플레이·실제 휴대폰/태블릿 기기·멀티플레이 런타임 검증은 미실행 상태이므로 11단계는 계속 미검증 상태다.)
+
 ### 배틀넷 관리자 맵 UI/`DataStore` 경고 정리 및 StarCraft 1 테라 연합 RTS 고도화(소스/빌드/정적 검증 기준, Studio·실기기 런타임 재검증 대기)
 
 소유자 결정에 따른 로비 관리자 맵 UI·시작 `DataStore` 경고 제거와 클래식 스타크래프트 1 스타일 테라 연합 인게임 RTS 조작·능력·밸런스·AI 지휘관 고도화를 완료하고 정적 감사·빌드·회귀 검사를 통과했다.

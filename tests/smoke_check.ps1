@@ -516,9 +516,23 @@ $checks = @(
     @{Source = $uiTheme; Needle = 'frameArt.Size = UDim2.fromScale(1.06, 1.06)'; Name = "UITheme frame art 1.06 centered overscan"},
     @{Source = $uiTheme; Needle = 'header.Parent = dialogContent'; Name = "UITheme.createModal header inside safe dialogContent"},
     @{Source = $uiTheme; Needle = 'footer.Parent = dialogContent'; Name = "UITheme.createModal footer inside safe dialogContent"},
-    @{Source = $client; Needle = 'channelChatHistory = {}'; Name = "Client dedicated Channel Lobby chat history"},
+    @{Source = $client; Needle = 'channelChatHistories = {}'; Name = "Client per-channel isolated Channel Lobby chat history map"},
+    @{Source = $client; Needle = 'channelRosters = {}'; Name = "Client per-channel isolated member roster map"},
+    @{Source = $client; Needle = 'Fn.appendChannelMessage = appendChannelMessage'; Name = "Client per-channel appendChannelMessage helper"},
+    @{Source = $client; Needle = 'Fn.renderActiveChannelChat = renderActiveChannelChat'; Name = "Client per-channel renderActiveChannelChat helper"},
+    @{Source = $client; Needle = 'Fn.switchChannel = switchChannel'; Name = "Client per-channel switchChannel helper"},
+    @{Source = $client; Needle = 'type = "JoinChannel"'; Name = "Client JoinChannel remote sync request"},
+    @{Source = $client; Needle = 'payload.type == "ChannelSync"'; Name = "Client ChannelSync history & roster handler"},
+    @{Source = $client; Needle = 'payload.type == "ChannelRoster"'; Name = "Client ChannelRoster live update handler"},
     @{Source = $client; Needle = 'waitingChatHistory = {}'; Name = "Client dedicated Waiting Room chat history"},
     @{Source = $client; Needle = 'Fn.clearWaitingChat = function()'; Name = "Client Waiting Room chat reset on room enter/leave"},
+    @{Source = $server; Needle = 'local playerChannels: {[Player]: string} = {}'; Name = "Server per-player channel tracking table"},
+    @{Source = $server; Needle = 'local channelHistories:'; Name = "Server per-channel chat ring buffer table"},
+    @{Source = $server; Needle = 'if payload.type == "JoinChannel" then'; Name = "Server JoinChannel action handler"},
+    @{Source = $server; Needle = 'type = "ChannelSync"'; Name = "Server ChannelSync history & roster payload"},
+    @{Source = $server; Needle = 'type = "ChannelRoster"'; Name = "Server ChannelRoster broadcast payload"},
+    @{Source = $server; Needle = 'local function fireChannelChat('; Name = "Server channel-isolated chat broadcaster"},
+    @{Source = $server; Needle = 'playerChannels[player] = nil'; Name = "Server PlayerRemoving channel cleanup"},
     @{Source = $server; Needle = 'local function fireRoomChat('; Name = "Server room-scoped chat broadcaster"},
     @{Source = $server; Needle = 'local function getRoomMemberPlayers('; Name = "Server room membership resolver for isolated room chat"},
     @{Source = $client; Needle = 'AssetCatalog.getCommandIcon("Cancel")'; Name = "BuildBack/TrainBack full-bleed Cancel icon slot"},
@@ -559,17 +573,23 @@ $checks = @(
     @{Source = $uiTheme; Needle = 'plate.Name = if area.Kind == "Island" then "IslandPlateau"'; Name = "UITheme 2D minimap/preview high-ground & island plateaus"},
     @{Source = $uiTheme; Needle = 'rampFrame.Name = "TerrainRamp"'; Name = "UITheme 2D minimap/preview ramp rendering"},
     @{Source = $uiTheme; Needle = 'block.Name = if isChasm then "AbyssalChasm"'; Name = "UITheme 2D minimap/preview abyssal chasm rendering"},
-    # Mobile phone responsive scaling (LobbyUiScale + InGameMenuScale + compact MobileTacticalHud) & PC/Mobile battlefield camera pan
+    # Full bidirectional proportional scaling (1280x720 baseline 0.42x..2.2x via LobbyUiScale + PcHudUiScale + compact/tablet MobileTacticalHud) & PC/Mobile battlefield camera pan
     @{Source = $client; Needle = 'lobbyScaledRoot.Name = "LobbyScaledRoot"'; Name = "Battle.net Lobby virtual-canvas scaled root container"},
     @{Source = $client; Needle = 'lobbyUiScale.Name = "LobbyUiScale"'; Name = "Battle.net Lobby dedicated LobbyUiScale"},
-    @{Source = $client; Needle = 'UI.lobbyScaledRoot.Size = UDim2.fromScale(1 / scale, 1 / scale)'; Name = "Edge-to-edge 1 / scale virtual-canvas Lobby sizing"},
-    @{Source = $client; Needle = 'local topSafe = math.ceil(rawTopSafe / scale)'; Name = "Topbar safe offset scaled inside Lobby virtual canvas"},
-    @{Source = $client; Needle = 'inGameMenuScale.Name = "InGameMenuScale"'; Name = "In-Game Menu modal dedicated InGameMenuScale"},
-    @{Source = $client; Needle = 'matchEndScale.Name = "InGameMenuScale"'; Name = "Match End modal dedicated InGameMenuScale"},
-    @{Source = $client; Needle = 'local mFactor = math.clamp(math.min(viewport.X / 844, viewport.Y / 390), 0.72, 1.15)'; Name = "Compact mobile HUD scaling factor mFactor"},
-    @{Source = $client; Needle = 'math.clamp(math.floor(96 * mFactor), 78, 126)'; Name = "Compact MobileMinimapDock sizing"},
-    @{Source = $client; Needle = 'math.clamp(math.floor(44 * mFactor), 36, 52)'; Name = "Compact MobileLeftThumbZone circular button sizing"},
-    @{Source = $client; Needle = 'math.clamp(math.floor(46 * mFactor), 38, 56)'; Name = "Compact MobileActionDock circular medallion sizing"},
+    @{Source = $client; Needle = 'local BASE_W = 1280'; Name = "Bidirectional scaling 16:9 baseline width (1280)"},
+    @{Source = $client; Needle = 'local BASE_H = 720'; Name = "Bidirectional scaling 16:9 baseline height (720)"},
+    @{Source = $client; Needle = 'local uiScale = math.clamp(math.min(viewport.X / BASE_W, viewport.Y / BASE_H), 0.42, 2.2)'; Name = "Bidirectional uiScale clamping (0.42x..2.2x, scales UP > 1.0 and DOWN < 1.0)"},
+    @{Source = $client; Needle = 'UI.lobbyScaledRoot.Size = UDim2.fromScale(1 / uiScale, 1 / uiScale)'; Name = "Edge-to-edge 1 / uiScale virtual-canvas Lobby sizing"},
+    @{Source = $client; Needle = 'local topSafe = math.ceil(rawTopSafe / uiScale)'; Name = "Topbar safe offset scaled inside Lobby virtual canvas"},
+    @{Source = $client; Needle = 'pcHudRoot.Name = "PcHudRoot"'; Name = "PC In-Game HUD dedicated PcHudRoot container"},
+    @{Source = $client; Needle = 'pcHudUiScale.Name = "PcHudUiScale"'; Name = "PC In-Game HUD dedicated PcHudUiScale"},
+    @{Source = $client; Needle = 'UI.pcHudRoot.Size = UDim2.fromScale(1 / uiScale, 1 / uiScale)'; Name = "Edge-to-edge 1 / uiScale virtual-canvas PC HUD sizing"},
+    @{Source = $client; Needle = 'selectionBox.Parent = matchUi'; Name = "3D drag-box SelectionBox stays OUTSIDE PcHudRoot with zero UIScale"},
+    @{Source = $client; Needle = 'settingsModalScale.Name = "InGameMenuScale"'; Name = "Shared Settings modal dedicated InGameMenuScale"},
+    @{Source = $client; Needle = 'local mFactor = math.clamp(math.min(viewport.X / 844, viewport.Y / 390), 0.65, 1.65)'; Name = "Bidirectional mobile/tablet HUD scaling factor mFactor (0.65..1.65)"},
+    @{Source = $client; Needle = 'math.clamp(math.floor(96 * mFactor), 74, 168)'; Name = "Bidirectional MobileMinimapDock sizing"},
+    @{Source = $client; Needle = 'math.clamp(math.floor(44 * mFactor), 34, 74)'; Name = "Bidirectional MobileLeftThumbZone circular button sizing"},
+    @{Source = $client; Needle = 'math.clamp(math.floor(46 * mFactor), 36, 78)'; Name = "Bidirectional MobileActionDock circular medallion sizing"},
     @{Source = $client; Needle = 'viewport.X - leftThumbWidth - 24'; Name = "MobileActionDock width clamped clear of MobileLeftThumbZone"},
     @{Source = $client; Needle = 'math.floor(42 * mFactor)'; Name = "Mobile PanBanner compact top-center offset"},
     @{Source = $client; Needle = 'matchUi.Active = false'; Name = "MatchInterface non-blocking Active=false for 3D battlefield input"},
@@ -771,15 +791,18 @@ if ($client -match 'UDim2\.new\([^,\r\n]+,\s*[^,\r\n]+,\s*(?:[2-9]|\d{2,})\s*,\s
 if (-not $client.Contains('roomErrorMessage.TextWrapped = true') -or -not $client.Contains('errLabel.TextWrapped = true')) {
     throw "Room error display labels must enable TextWrapped so full error reasons remain readable"
 }
+if ($server.Contains("ChannelChat:FireAllClients(")) {
+    throw "Server must NEVER broadcast channel chat via ChannelChat:FireAllClients; isolate strictly to channel members via FireClient"
+}
 if ($uiTheme.Contains("UIScale")) {
     throw "UITheme.luau must never attach UIScale"
 }
-if ($client -match 'Instance\.new\("UIScale"\)\s*[\r\n]+[^\r\n]*\.Parent\s*=\s*(?:ui|matchUi|mobileHud)\b' -or $client -match 'UIScale[^\r\n]*Parent\s*=\s*(?:ui|matchUi|mobileHud)\b') {
-    throw "UIScale must NEVER be attached to root ScreenGui, matchUi 3D raycast layer, or MobileTacticalHud (allowed only on LobbyScaledRoot and centered modal backdrops)"
+if ($client -match 'Instance\.new\("UIScale"\)\s*[\r\n]+[^\r\n]*\.Parent\s*=\s*(?:ui|matchUi|mobileHud|selectionBox)\b' -or $client -match 'UIScale[^\r\n]*Parent\s*=\s*(?:ui|matchUi|mobileHud|selectionBox)\b') {
+    throw "UIScale must NEVER be attached to root ScreenGui, matchUi 3D raycast layer, selectionBox, or MobileTacticalHud (allowed only on LobbyScaledRoot, PcHudRoot, and Settings backdrop)"
 }
 $uiScaleMatches = [regex]::Matches($client, 'Instance\.new\("UIScale"\)')
 if ($uiScaleMatches.Count -lt 1 -or $uiScaleMatches.Count -gt 4) {
-    throw "Unexpected UIScale count in Main.client.luau ($($uiScaleMatches.Count)); expected only LobbyUiScale + centered modal InGameMenuScale"
+    throw "Unexpected UIScale count in Main.client.luau ($($uiScaleMatches.Count)); expected only LobbyUiScale, PcHudUiScale, and Settings InGameMenuScale"
 }
 if ($client.Contains("FilterStringAsync") -or $client.Contains("GetNonChatStringForBroadcastAsync")) {
     throw "Client must never call TextService filtering directly; filtering must run server-side"

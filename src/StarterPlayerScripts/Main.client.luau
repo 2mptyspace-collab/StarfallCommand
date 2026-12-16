@@ -103,6 +103,7 @@ local S: {[string]: any} = {
 	edgeScrollEnabled = true,
 	combatFxEnabled = true,
 	activeLobbyScreen = "channel",
+	currentChannel = t("bnet.defaultChannel"),
 	activeChannelName = t("bnet.defaultChannel"),
 	selectedChannelDraft = t("bnet.defaultChannel"),
 	selectedWhisperTarget = nil,
@@ -149,6 +150,7 @@ local S: {[string]: any} = {
 	middleDragging = false,
 	middleLastPos = nil,
 	lobbyScale = 1,
+	uiScale = 1,
 	lastProductionQueueId = nil,
 	selectedBuilding = "terra-command-center",
 	activeCardTab = "CMD",
@@ -162,7 +164,8 @@ local S: {[string]: any} = {
 	lastCreatedRoomPassword = "",
 	playerRecords = {},
 	chatTrackers = {},
-	channelChatHistory = {},
+	channelChatHistories = {},
+	channelRosters = {},
 	waitingChatHistory = {},
 	activeWaitingRoomId = nil,
 	targetHighlightEntity = nil,
@@ -616,7 +619,7 @@ do
 	local _, chatHeaderTitle, chatStatusBadge = UITheme.createSectionHeader(channelChatContent, {
 		position = UDim2.fromOffset(0, 0),
 		size = UDim2.new(1, 0, 0, 28),
-		title = t("lobby.chatHeader"),
+		title = S.currentChannel .. " · " .. t("lobby.chatHeader"),
 		pipColor = Colors.EmeraldBright,
 		badgeText = t("lobby.chatConnectedBadge"),
 		badgeName = "ChatStatusBadge",
@@ -718,7 +721,7 @@ do
 				if sourceBox then sourceBox.Text = "" end
 				return
 			end
-			local targetChannel = S.activeChannelName
+			local targetChannel = S.currentChannel
 			if isWaitingRoom then
 				local roomId = S.activeWaitingRoomId or (UI.waiting and UI.waiting:GetAttribute("RoomId"))
 				if not roomId or tostring(roomId) == "" then
@@ -1021,20 +1024,21 @@ do
 	Fn.renderChannelPresets()
 
 	local confirmChannelBtn = button(channelSelectContent, "ConfirmChannel", t("channel.confirm"), UDim2.new(1, -152, 1, -44), UDim2.fromOffset(142, 42), function()
-		local chosen = Localization.utf8Truncate((chanNameInput.Text:match("^%s*(.-)%s*$") or ""), 40)
-		if chosen == "" then
-			chosen = t("bnet.defaultChannel")
+		if Fn.switchChannel then
+			Fn.switchChannel(chanNameInput.Text)
 		end
-		S.activeChannelName = chosen
-		S.selectedChannelDraft = chosen
-		UI.rosterTitleLabel.Text = t("bnet.rosterHeader", {channel = S.activeChannelName, count = #Players:GetPlayers()})
-		if UI.chatHeaderTitle then
-			UI.chatHeaderTitle.Text = S.activeChannelName .. " · " .. t("lobby.chatHeader")
-		end
-		Fn.appendSystemChatLine(t("bnet.channelJoinedNotice", {channel = S.activeChannelName}), "#4ADE80")
 		Fn.switchLobbyScreen("channel")
 	end, "crimsonGreen")
 	confirmChannelBtn.AnchorPoint = Vector2.new(1, 0)
+
+	chanNameInput.FocusLost:Connect(function(enterPressed)
+		if enterPressed then
+			if Fn.switchChannel then
+				Fn.switchChannel(chanNameInput.Text)
+			end
+			Fn.switchLobbyScreen("channel")
+		end
+	end)
 
 	local cancelChannelBtn = button(channelSelectContent, "CancelChannel", t("modal.cancel"), UDim2.new(1, 0, 1, -44), UDim2.fromOffset(142, 42), function()
 		Fn.switchLobbyScreen("channel")
@@ -1950,8 +1954,8 @@ Fn.switchLobbyScreen = function(screenName: string)
 	UI.createGameScreen.Visible = screenName == "createGame"
 
 	if screenName == "channelSelect" then
-		S.selectedChannelDraft = S.activeChannelName
-		UI.chanNameInput.Text = S.activeChannelName
+		S.selectedChannelDraft = S.currentChannel
+		UI.chanNameInput.Text = S.currentChannel
 		Fn.renderChannelPresets()
 	elseif screenName == "customGames" then
 		LobbyRefresh:FireServer({query = UI.search.Text, emptyOnly = S.emptyOnly})
@@ -2481,33 +2485,127 @@ do
 		appendRichLine(log, string.format('<font color="%s">%s</font>', color, escapeRichText(text)))
 	end
 
-	-- Channel Lobby Chat (Screen A): strictly isolated to S.channelChatHistory & UI.chatLog
-	Fn.appendSystemChatLine = function(text: string, hexColor: string)
-		local formatted = string.format('<font color="%s">%s</font>', hexColor, escapeRichText(text))
-		table.insert(S.channelChatHistory, formatted)
-		if #S.channelChatHistory > 120 then
-			table.remove(S.channelChatHistory, 1)
-		end
-		appendRichLine(UI.chatLog, formatted)
-	end
-
-	Fn.appendRelayChatMessage = function(displayName: string, textContent: string)
+	-- Channel Lobby Chat (Screen A): strictly isolated per-channel dictionary S.channelChatHistories[channelName] & UI.chatLog
+	local function formatRelayEntry(displayName: string, textContent: string): string
 		local isWhisper = textContent:sub(1, 3) == "/w "
 		local colorHex = isWhisper and "#38BDF8" or "#E5E7EB"
 		local tagHex = isWhisper and "#38BDF8" or "#FACC15"
-		local formatted = string.format(
+		return string.format(
 			'<font color="%s"><b>&lt;%s&gt;</b></font> <font color="%s">%s</font>',
 			tagHex,
 			escapeRichText(displayName),
 			colorHex,
 			escapeRichText(textContent)
 		)
-		table.insert(S.channelChatHistory, formatted)
-		if #S.channelChatHistory > 120 then
-			table.remove(S.channelChatHistory, 1)
-		end
-		appendRichLine(UI.chatLog, formatted)
 	end
+
+	local function appendChannelMessage(channelName: string?, entry: {[string]: any})
+		local targetChannel = if type(channelName) == "string" and channelName ~= "" then channelName else S.currentChannel
+		local history = S.channelChatHistories[targetChannel]
+		if not history then
+			history = {}
+			S.channelChatHistories[targetChannel] = history
+		end
+		if type(entry.seq) == "number" then
+			for _, existing in history do
+				if existing.seq == entry.seq then
+					return
+				end
+			end
+		end
+		local formatted = entry.formatted
+		if type(formatted) ~= "string" or formatted == "" then
+			if entry.type == "Message" then
+				formatted = formatRelayEntry(tostring(entry.displayName or t("lobby.chatCommanderFallback")), tostring(entry.text or ""))
+			else
+				local colorHex = if type(entry.color) == "string" and entry.color ~= "" then entry.color else "#38BDF8"
+				formatted = string.format('<font color="%s">%s</font>', colorHex, escapeRichText(tostring(entry.text or "")))
+			end
+			entry.formatted = formatted
+		end
+		table.insert(history, entry)
+		if #history > 120 then
+			table.remove(history, 1)
+		end
+		if targetChannel == S.currentChannel and UI.chatLog then
+			appendRichLine(UI.chatLog, formatted)
+		end
+	end
+	Fn.appendChannelMessage = appendChannelMessage
+
+	local function renderActiveChannelChat()
+		if not UI.chatLog then
+			return
+		end
+		clearListItems(UI.chatLog)
+		local history = S.channelChatHistories[S.currentChannel]
+		if typeof(history) == "table" then
+			for _, entry in history do
+				if typeof(entry) == "table" and type(entry.formatted) == "string" and entry.formatted ~= "" then
+					appendRichLine(UI.chatLog, entry.formatted)
+				end
+			end
+		end
+	end
+	Fn.renderActiveChannelChat = renderActiveChannelChat
+
+	Fn.appendSystemChatLine = function(text: string, hexColor: string, channelName: string?, seq: number?)
+		local color = if type(hexColor) == "string" and hexColor ~= "" then hexColor else "#38BDF8"
+		local formatted = string.format('<font color="%s">%s</font>', color, escapeRichText(text))
+		appendChannelMessage(channelName or S.currentChannel, {
+			type = "System",
+			text = text,
+			color = color,
+			seq = seq,
+			formatted = formatted,
+		})
+	end
+
+	Fn.appendRelayChatMessage = function(displayName: string, textContent: string, channelName: string?, timestamp: number?, userId: number?, seq: number?)
+		local formatted = formatRelayEntry(displayName, textContent)
+		appendChannelMessage(channelName or S.currentChannel, {
+			type = "Message",
+			userId = userId,
+			displayName = displayName,
+			text = textContent,
+			timestamp = timestamp,
+			seq = seq,
+			formatted = formatted,
+		})
+	end
+
+	local function switchChannel(newChannel: string)
+		local cleaned = tostring(newChannel or ""):gsub("[%c]", "")
+		local chosen = Localization.utf8Truncate((cleaned:match("^%s*(.-)%s*$") or ""), 40)
+		if chosen == "" or string.sub(chosen, 1, 5) == "room:" then
+			chosen = t("bnet.defaultChannel")
+		end
+		S.currentChannel = chosen
+		S.activeChannelName = chosen
+		S.selectedChannelDraft = chosen
+		if UI.chatHeaderTitle then
+			UI.chatHeaderTitle.Text = S.currentChannel .. " · " .. t("lobby.chatHeader")
+		end
+		local existingHistory = S.channelChatHistories[S.currentChannel]
+		if not existingHistory or #existingHistory == 0 then
+			S.channelChatHistories[S.currentChannel] = existingHistory or {}
+			table.insert(S.channelChatHistories[S.currentChannel], {
+				type = "System",
+				text = t("bnet.channelJoinedNotice", {channel = S.currentChannel}),
+				color = "#4ADE80",
+				formatted = string.format('<font color="#4ADE80">%s</font>', escapeRichText(t("bnet.channelJoinedNotice", {channel = S.currentChannel}))),
+			})
+		end
+		renderActiveChannelChat()
+		ChannelChat:FireServer({
+			type = "JoinChannel",
+			channel = S.currentChannel,
+		})
+		if Fn.refreshSocial then
+			Fn.refreshSocial()
+		end
+	end
+	Fn.switchChannel = switchChannel
 
 	-- Waiting Room Chat (Screen E): strictly isolated to S.waitingChatHistory & UI.waitingChatLog (cleared on room enter/leave)
 	Fn.clearWaitingChat = function()
@@ -2546,16 +2644,23 @@ do
 
 	Fn.appendChatMessage = function(log: Instance, message)
 		local textContent = tostring(message.Text or "")
+		local formatted: string
 		if message.TextSource then
 			local author = Players:GetPlayerByUserId(message.TextSource.UserId)
 			local nameStr = author and author.DisplayName or t("lobby.chatCommanderFallback")
-			local isWhisper = textContent:sub(1, 3) == "/w "
-			local colorHex = isWhisper and "#38BDF8" or "#E5E7EB"
-			local tagHex = isWhisper and "#38BDF8" or "#FACC15"
-			appendRichLine(log, string.format('<font color="%s"><b>&lt;%s&gt;</b></font> <font color="%s">%s</font>', tagHex, escapeRichText(nameStr), colorHex, escapeRichText(textContent)))
+			formatted = formatRelayEntry(nameStr, textContent)
 		else
 			local prefix = message.PrefixText and (escapeRichText(message.PrefixText) .. ": ") or ""
-			appendRichLine(log, string.format('<font color="#4ADE80"><b>[%s]</b> %s%s</font>', escapeRichText(t("lobby.chatNetTag")), prefix, escapeRichText(textContent)))
+			formatted = string.format('<font color="#4ADE80"><b>[%s]</b> %s%s</font>', escapeRichText(t("lobby.chatNetTag")), prefix, escapeRichText(textContent))
+		end
+		if log == UI.chatLog then
+			appendChannelMessage(S.currentChannel, {
+				type = "System",
+				text = textContent,
+				formatted = formatted,
+			})
+		else
+			appendRichLine(log, formatted)
 		end
 	end
 
@@ -2581,25 +2686,87 @@ do
 			end
 			return
 		end
-		if payload.type == "System" then
-			Fn.appendSystemChatLine(tostring(payload.text or ""), tostring(payload.color or "#38BDF8"))
-		elseif payload.type == "Message" then
-			if chan ~= "" and chan ~= S.activeChannelName then
-				return
+		if payload.type == "ChannelRoster" then
+			if chan ~= "" and typeof(payload.members) == "table" then
+				S.channelRosters[chan] = payload.members
+				if chan == S.currentChannel and Fn.refreshSocial then
+					Fn.refreshSocial()
+				end
 			end
+			return
+		elseif payload.type == "ChannelSync" then
+			local syncChan = if chan ~= "" then chan else S.currentChannel
+			if typeof(payload.members) == "table" then
+				S.channelRosters[syncChan] = payload.members
+			end
+			if typeof(payload.history) == "table" then
+				local targetHist = S.channelChatHistories[syncChan]
+				if not targetHist then
+					targetHist = {}
+					S.channelChatHistories[syncChan] = targetHist
+				end
+				for _, entry in payload.history do
+					if typeof(entry) == "table" then
+						local body = tostring(entry.text or "")
+						if body ~= "" then
+							if entry.type == "Message" then
+								local sender = tostring(entry.displayName or t("lobby.chatCommanderFallback"))
+								appendChannelMessage(syncChan, {
+									type = "Message",
+									userId = entry.userId,
+									displayName = sender,
+									text = body,
+									timestamp = entry.timestamp,
+									seq = entry.seq,
+									formatted = formatRelayEntry(sender, body),
+								})
+							else
+								local colorHex = tostring(entry.color or "#38BDF8")
+								appendChannelMessage(syncChan, {
+									type = "System",
+									text = body,
+									color = colorHex,
+									seq = entry.seq,
+									formatted = string.format('<font color="%s">%s</font>', colorHex, escapeRichText(body)),
+								})
+							end
+						end
+					end
+				end
+			end
+			if syncChan == S.currentChannel then
+				renderActiveChannelChat()
+				if Fn.refreshSocial then
+					Fn.refreshSocial()
+				end
+			end
+			return
+		elseif payload.type == "System" then
+			local targetChan = if chan ~= "" then chan else S.currentChannel
+			Fn.appendSystemChatLine(tostring(payload.text or ""), tostring(payload.color or "#38BDF8"), targetChan, payload.seq)
+		elseif payload.type == "Message" then
+			local targetChan = if chan ~= "" then chan else S.currentChannel
 			local sender = tostring(payload.displayName or t("lobby.chatCommanderFallback"))
 			local body = tostring(payload.text or "")
 			if body ~= "" then
-				Fn.appendRelayChatMessage(sender, body)
+				Fn.appendRelayChatMessage(sender, body, targetChan, payload.timestamp, payload.userId, payload.seq)
 			end
 		end
 	end)
 
-	local function populateRosterList(container: ScrollingFrame, showWhisperQuick: boolean)
+	local function populateRosterList(container: ScrollingFrame, showWhisperQuick: boolean, entries: {{userId: number, displayName: string}}?)
 		clearListItems(container)
-		for _, connectedPlayer in Players:GetPlayers() do
-			local isSelf = connectedPlayer == player
-			local isTarget = S.selectedWhisperTarget == connectedPlayer.DisplayName
+		local rosterEntries = entries
+		if typeof(rosterEntries) ~= "table" then
+			rosterEntries = {}
+			for _, connectedPlayer in Players:GetPlayers() do
+				table.insert(rosterEntries, {userId = connectedPlayer.UserId, displayName = connectedPlayer.DisplayName})
+			end
+		end
+		for _, member in rosterEntries do
+			local isSelf = member.userId == player.UserId
+			local memberName = tostring(member.displayName or t("lobby.chatCommanderFallback"))
+			local isTarget = S.selectedWhisperTarget == memberName
 
 			local row = Instance.new("TextButton")
 			row.Name = "PlayerRow"
@@ -2631,7 +2798,7 @@ do
 			UITheme.createLabel(row, {
 				position = UDim2.fromOffset(34, 0),
 				size = UDim2.new(1, showWhisperQuick and -124 or -80, 1, 0),
-				text = connectedPlayer.DisplayName .. (isSelf and (" (" .. t("lobby.youBadge") .. ")") or ""),
+				text = memberName .. (isSelf and (" (" .. t("lobby.youBadge") .. ")") or ""),
 				font = Fonts.Heading,
 				textSize = 12,
 				textColor = isSelf and Colors.Amber or Colors.TextPrimary,
@@ -2647,12 +2814,12 @@ do
 
 			if showWhisperQuick then
 				local wBtn = button(row, "QuickWhisper", t("bnet.whisperBtn"), UDim2.new(1, -4, 0.5, 0), UDim2.fromOffset(48, 22), function()
-					S.selectedWhisperTarget = connectedPlayer.DisplayName
+					S.selectedWhisperTarget = memberName
 					UI.friendsModal.backdrop.Visible = false
 					Fn.switchLobbyScreen("channel")
-					Fn.appendSystemChatLine(t("bnet.whisperHint", {name = connectedPlayer.DisplayName}), "#38BDF8")
+					Fn.appendSystemChatLine(t("bnet.whisperHint", {name = memberName}), "#38BDF8")
 					if UI.chatBox.TextEditable then
-						UI.chatBox.Text = "/w " .. connectedPlayer.DisplayName .. " "
+						UI.chatBox.Text = "/w " .. memberName .. " "
 						UI.chatBox:CaptureFocus()
 					end
 				end, "crimson")
@@ -2661,28 +2828,34 @@ do
 			end
 
 			row.Activated:Connect(function()
-				S.selectedWhisperTarget = connectedPlayer.DisplayName
+				S.selectedWhisperTarget = memberName
 				Fn.refreshSocial()
 			end)
 		end
 	end
 
 	Fn.refreshSocial = function()
-		local count = #Players:GetPlayers()
-		UI.rosterTitleLabel.Text = t("bnet.rosterHeader", {channel = S.activeChannelName, count = count})
-		UI.friendsSubLabel.Text = t("friends.subtitle", {count = count})
-		populateRosterList(UI.socialList, false)
-		populateRosterList(UI.friendsModalList, true)
+		local onlineCount = #Players:GetPlayers()
+		local channelMembers = S.channelRosters[S.currentChannel]
+		local channelCount = if typeof(channelMembers) == "table" then #channelMembers else onlineCount
+		UI.rosterTitleLabel.Text = t("bnet.rosterHeader", {channel = S.currentChannel, count = channelCount})
+		UI.friendsSubLabel.Text = t("friends.subtitle", {count = onlineCount})
+		populateRosterList(UI.socialList, false, channelMembers)
+		populateRosterList(UI.friendsModalList, true, nil)
 		Fn.refreshMarquee()
 	end
 
 	Players.PlayerAdded:Connect(Fn.refreshSocial)
 	Players.PlayerRemoving:Connect(Fn.refreshSocial)
 
-	-- Seed Battle.net welcome notices
-	Fn.appendSystemChatLine(t("bnet.channelWelcome1"), "#4ADE80")
-	Fn.appendSystemChatLine(t("bnet.channelWelcome2", {channel = S.activeChannelName, online = #Players:GetPlayers()}), "#FACC15")
-	Fn.appendSystemChatLine(t("bnet.channelHelpHint"), "#FACC15")
+	-- Seed Battle.net welcome notices in the default channel and sync channel membership/history with server
+	Fn.appendSystemChatLine(t("bnet.channelWelcome1"), "#4ADE80", S.currentChannel)
+	Fn.appendSystemChatLine(t("bnet.channelWelcome2", {channel = S.currentChannel, online = #Players:GetPlayers()}), "#FACC15", S.currentChannel)
+	Fn.appendSystemChatLine(t("bnet.channelHelpHint"), "#FACC15", S.currentChannel)
+	ChannelChat:FireServer({
+		type = "JoinChannel",
+		channel = S.currentChannel,
+	})
 	Fn.refreshSocial()
 
 	local function addBriefingLine(titleStr: string, valueStr: string, valueColor: Color3?)
@@ -3669,6 +3842,27 @@ matchUi.Visible = false
 matchUi.ZIndex = 40
 matchUi.Parent = ui
 
+-- Dedicated PC In-Game HUD & In-Game Modal proportional-scaling root (SelectionBox & 3D raycast stay OUTSIDE on matchUi with ZERO UIScale!)
+do
+	local pcHudRoot = Instance.new("Frame")
+	pcHudRoot.Name = "PcHudRoot"
+	pcHudRoot.Position = UDim2.fromScale(0, 0)
+	pcHudRoot.Size = UDim2.fromScale(1, 1)
+	pcHudRoot.BackgroundTransparency = 1
+	pcHudRoot.BorderSizePixel = 0
+	pcHudRoot.Active = false
+	pcHudRoot.ZIndex = 45
+	pcHudRoot.Parent = matchUi
+
+	local pcHudUiScale = Instance.new("UIScale")
+	pcHudUiScale.Name = "PcHudUiScale"
+	pcHudUiScale.Scale = 1
+	pcHudUiScale.Parent = pcHudRoot
+
+	UI.pcHudRoot = pcHudRoot
+	UI.pcHudUiScale = pcHudUiScale
+end
+
 local TRAIN_SPECS = {
 	{"terra-worker", 0, 0, "cmd.trainWorkerTip", "1", "50", "SCV"},
 	{"terra-assault-infantry", 1, 0, "cmd.trainMarineTip", "2", "50", "MRN"},
@@ -3858,12 +4052,12 @@ do
 	matchInfoPill.BackgroundTransparency = 1
 	matchInfoPill.Visible = false
 	matchInfoPill.ZIndex = 42
-	matchInfoPill.Parent = matchUi
+	matchInfoPill.Parent = UI.pcHudRoot
 	UI.matchMapLabel = UITheme.createLabel(matchInfoPill, {name = "MatchMapName", position = UDim2.fromOffset(0, 0), size = UDim2.new(1, 0, 0, 16), text = mapDisplayName("LostTemple"), font = Fonts.Heading, textSize = 12, textColor = Colors.IceBlue})
 	UI.matchModePill = UITheme.createLabel(matchInfoPill, {name = "MatchModeTag", position = UDim2.fromOffset(0, 16), size = UDim2.new(1, 0, 0, 14), text = t("hud.modePill", {mode = "2:2"}), font = Fonts.SemiBold, textSize = 10, textColor = Colors.TextMuted})
 
 	-- Top-Center: Classic StarCraft floating match timer (00:00, crisp outlined text, BackgroundTransparency = 1, NO box!)
-	local matchTimerLabel = UITheme.createLabel(matchUi, {
+	local matchTimerLabel = UITheme.createLabel(UI.pcHudRoot, {
 		name = "MatchTimer",
 		anchorPoint = Vector2.new(0.5, 0),
 		position = UDim2.new(0.5, 0, 0, 8),
@@ -3879,8 +4073,8 @@ do
 	})
 	addTextOutline(matchTimerLabel)
 
-	-- Combat/status notification banner cleanly below top-center timer (Y = 44px on PC)
-	local panBanner = UITheme.createCrimsonConsole(matchUi, {name = "PanBanner", anchorPoint = Vector2.new(0.5, 0), position = UDim2.new(0.5, 0, 0, 44), size = UDim2.fromOffset(320, 26), backgroundTransparency = 0.28, strokeColor = Color3.fromHex("#991B1B"), strokeThickness = 1, useFrameArt = false, zIndex = 43})
+	-- Combat/status notification banner cleanly below top-center timer (Y = 44px virtual on PC inside PcHudRoot; reparented to mobileHud on touch devices)
+	local panBanner = UITheme.createCrimsonConsole(UI.pcHudRoot, {name = "PanBanner", anchorPoint = Vector2.new(0.5, 0), position = UDim2.new(0.5, 0, 0, 44), size = UDim2.fromOffset(320, 26), backgroundTransparency = 0.28, strokeColor = Color3.fromHex("#991B1B"), strokeThickness = 1, useFrameArt = false, zIndex = 43})
 	panBanner.Active = false
 	local panBannerConstraint = Instance.new("UISizeConstraint")
 	panBannerConstraint.Name = "PanBannerConstraint"
@@ -3901,7 +4095,7 @@ do
 	resourcesPanel.BorderSizePixel = 0
 	resourcesPanel.Active = false
 	resourcesPanel.ZIndex = 43
-	resourcesPanel.Parent = matchUi
+	resourcesPanel.Parent = UI.pcHudRoot
 
 	local resLayout = Instance.new("UIListLayout")
 	resLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -3958,8 +4152,8 @@ do
 	local resourceLabel = UITheme.createLabel(resourcesPanel, {name = "ResourceText", size = UDim2.fromOffset(1, 1), text = t("hud.resourceSummary", {mineral = 500, gas = 150, supply = 0, max = 200})})
 	resourceLabel.Visible = false
 
-	-- Centered In-Game Menu Modal (opened by Bay 3 '메뉴' button above Portrait!)
-	local inGameMenuModal = UITheme.createModal(matchUi, {
+	-- Centered In-Game Menu Modal (opened by Bay 3 '메뉴' button or Mobile '메뉴'; inherits PcHudUiScale cleanly without double-scaling)
+	local inGameMenuModal = UITheme.createModal(UI.pcHudRoot, {
 		name = "InGameMenuOverlay",
 		title = t("inGameMenu.title"),
 		size = UDim2.fromOffset(340, 320),
@@ -3969,11 +4163,6 @@ do
 		accentColor = Color3.fromHex("#991B1B"),
 		zIndex = 56,
 	})
-	local inGameMenuScale = Instance.new("UIScale")
-	inGameMenuScale.Name = "InGameMenuScale"
-	inGameMenuScale.Scale = 1
-	inGameMenuScale.Parent = inGameMenuModal.backdrop
-	UI.inGameMenuScale = inGameMenuScale
 	inGameMenuModal.footer.Visible = false
 	inGameMenuModal.body.Size = UDim2.new(1, 0, 1, -48)
 
@@ -4062,7 +4251,7 @@ do
 	selBoxStroke.Thickness = 1.5
 	selBoxStroke.Parent = selectionBox
 
-	-- Modular Pixel-Perfect 4-Bay Dark-Steel Terran Armored Console (Height = 192px, docked seamlessly across bottom)
+	-- Modular Pixel-Perfect 4-Bay Dark-Steel Terran Armored Console (Height = 192px virtual inside PcHudRoot, docked seamlessly across bottom)
 	local bottomConsole = Instance.new("Frame")
 	bottomConsole.Name = "BottomConsole"
 	bottomConsole.AnchorPoint = Vector2.new(0.5, 1)
@@ -4073,7 +4262,7 @@ do
 	bottomConsole.Active = false
 	bottomConsole.ClipsDescendants = false
 	bottomConsole.ZIndex = 41
-	bottomConsole.Parent = matchUi
+	bottomConsole.Parent = UI.pcHudRoot
 
 	-- BAY 1 (Far Left — Width 192px, Height 192px): Armored Minimap Housing + Top Rim Micro-Buttons + 1:1 Square Minimap
 	local minimap = createSteelBay(bottomConsole, "Minimap", Vector2.new(0, 1), UDim2.new(0, 0, 1, 0), UDim2.fromOffset(192, 192), 42)
@@ -5440,13 +5629,8 @@ do
 	padButton("back", "V", UDim2.fromOffset(60, 114))
 	padButton("right", ">", UDim2.fromOffset(114, 60))
 
-	-- Match End Result Modal (crisp victory/defeat/surrender summary + clean Return to Lobby reset)
-	local matchEndModal = UITheme.createModal(matchUi, {name = "MatchEndOverlay", title = t("match.completeTitle"), size = UDim2.fromOffset(500, 300), scaleSize = UDim2.fromScale(0.86, 0.72), minSize = Vector2.new(280, 220), scrollableBody = true, accentColor = Colors.Amber, zIndex = 55})
-	local matchEndScale = Instance.new("UIScale")
-	matchEndScale.Name = "InGameMenuScale"
-	matchEndScale.Scale = 1
-	matchEndScale.Parent = matchEndModal.backdrop
-	UI.matchEndScale = matchEndScale
+	-- Match End Result Modal (inherits PcHudUiScale cleanly without double-scaling; crisp victory/defeat/surrender summary + clean Return to Lobby reset)
+	local matchEndModal = UITheme.createModal(UI.pcHudRoot, {name = "MatchEndOverlay", title = t("match.completeTitle"), size = UDim2.fromOffset(500, 300), scaleSize = UDim2.fromScale(0.86, 0.72), minSize = Vector2.new(280, 220), scrollableBody = true, accentColor = Colors.Amber, zIndex = 55})
 	UI.matchEndHeading = UITheme.createLabel(matchEndModal.body, {position = UDim2.fromOffset(0, 8), size = UDim2.new(1, 0, 0, 36), text = t("match.victory"), font = Fonts.Display, textSize = 26, textColor = Colors.EmeraldBright, xAlign = Enum.TextXAlignment.Center})
 	UI.matchEndDetails = UITheme.createLabel(matchEndModal.body, {position = UDim2.fromOffset(0, 50), size = UDim2.new(1, 0, 0, 68), text = t("match.endDetails", {elapsed = "00:00", reason = "-"}), font = Fonts.SemiBold, textSize = 13, textColor = Colors.TextMuted, xAlign = Enum.TextXAlignment.Center, wrapped = true})
 	local matchEndReturn = button(matchEndModal.footer, "ReturnToLobby", t("match.returnToLobby"), UDim2.new(0.5, 0, 0.5, 0), UDim2.fromOffset(196, 40), function()
@@ -5931,28 +6115,31 @@ do
 			UI.resourcesPanel.Visible = false
 			UI.leftPad.Visible = false
 			UI.mobileHud.Visible = true
+			if UI.panBanner.Parent ~= UI.mobileHud then
+				UI.panBanner.Parent = UI.mobileHud
+			end
 
-			-- True-pixel touch-safe compact mobile scaling (NO UIScale on 3D raycast / MobileTacticalHud layer!)
-			local mFactor = math.clamp(math.min(viewport.X / 844, viewport.Y / 390), 0.72, 1.15)
+			-- True-pixel touch-safe bidirectional mobile/tablet scaling (NO UIScale on 3D raycast / MobileTacticalHud layer!)
+			local mFactor = math.clamp(math.min(viewport.X / 844, viewport.Y / 390), 0.65, 1.65)
 			local topLeftSafe = math.max(92, math.floor(insetTopLeft.X) + 92)
-			local ribbonH = math.clamp(math.floor(32 * mFactor), 26, 38)
+			local ribbonH = math.clamp(math.floor(32 * mFactor), 24, 54)
 			local ribbonW = math.max(220, viewport.X - topLeftSafe - 6)
-			local mobFontSm = math.clamp(math.floor(12 * mFactor), 11, 13)
-			local iconDim = math.clamp(math.floor(20 * mFactor), 18, 22)
+			local mobFontSm = math.clamp(math.floor(12 * mFactor), 10, 20)
+			local iconDim = math.clamp(math.floor(20 * mFactor), 16, 32)
 			local btnH = math.max(20, ribbonH - 6)
 
-			-- 1. MobileTopRibbon (compact height, right of Roblox top-left icons, zero right-edge overflow)
+			-- 1. MobileTopRibbon (compact height on phones, scales smoothly up on tablets, zero right-edge overflow)
 			UI.mobileTopRibbon.Position = UDim2.fromOffset(topLeftSafe, 6)
 			UI.mobileTopRibbon.Size = UDim2.fromOffset(ribbonW, ribbonH)
 
-			local menuW = math.clamp(math.floor(46 * mFactor), 40, 56)
-			local surrW = math.clamp(math.floor(28 * mFactor), 24, 34)
+			local menuW = math.clamp(math.floor(46 * mFactor), 38, 78)
+			local surrW = math.clamp(math.floor(28 * mFactor), 22, 48)
 			local showSurr = ribbonW >= 340
-			local timerW = math.clamp(math.floor(48 * mFactor), 40, 56)
+			local timerW = math.clamp(math.floor(48 * mFactor), 38, 80)
 			if UI.mobMenuBtn then
 				UI.mobMenuBtn.Position = UDim2.new(1, -4, 0.5, 0)
 				UI.mobMenuBtn.Size = UDim2.fromOffset(menuW, btnH)
-				UI.mobMenuBtn.TextSize = math.clamp(math.floor(11 * mFactor), 11, 13)
+				UI.mobMenuBtn.TextSize = math.clamp(math.floor(11 * mFactor), 10, 18)
 			end
 			local rightUsed = menuW + 8
 			if UI.mobSurrenderBtn then
@@ -5976,11 +6163,11 @@ do
 			if UI.mobBasePill then
 				UI.mobBasePill.Visible = showBasePill
 				if showBasePill then
-					local baseW = math.clamp(math.floor(108 * mFactor), 84, 132)
+					local baseW = math.clamp(math.floor(108 * mFactor), 80, 180)
 					UI.mobBasePill.Position = UDim2.new(0, 6, 0.5, 0)
 					UI.mobBasePill.Size = UDim2.fromOffset(baseW, btnH)
 					if UI.mobBaseHpLabel then
-						UI.mobBaseHpLabel.TextSize = math.clamp(math.floor(11 * mFactor), 10, 12)
+						UI.mobBaseHpLabel.TextSize = math.clamp(math.floor(11 * mFactor), 10, 18)
 					end
 					leftUsed = baseW + 12
 				end
@@ -5991,11 +6178,11 @@ do
 				UI.mobResStrip.Position = UDim2.new(0, leftUsed, 0.5, 0)
 				UI.mobResStrip.Size = UDim2.fromOffset(resAvailW, btnH)
 			end
-			local resPad = math.clamp(math.floor(6 * mFactor), 3, 8)
+			local resPad = math.clamp(math.floor(6 * mFactor), 3, 12)
 			if UI.mobResLayout then
 				UI.mobResLayout.Padding = UDim.new(0, resPad)
 			end
-			local itemW = math.min(math.clamp(math.floor(68 * mFactor), 52, 78), math.max(40, math.floor((resAvailW - resPad * 2) / 3)))
+			local itemW = math.min(math.clamp(math.floor(68 * mFactor), 48, 114), math.max(40, math.floor((resAvailW - resPad * 2) / 3)))
 			if UI.mobResItems then
 				for _, entry in UI.mobResItems do
 					entry.frame.Size = UDim2.fromOffset(itemW, btnH)
@@ -6006,9 +6193,9 @@ do
 				end
 			end
 
-			-- 2. MobileLeftThumbZone (bottom-left circular squad/base buttons sized 36..52px)
-			local thumbBtnDim = math.clamp(math.floor(44 * mFactor), 36, 52)
-			local thumbPad = math.clamp(math.floor(8 * mFactor), 6, 10)
+			-- 2. MobileLeftThumbZone (bottom-left circular squad/base buttons sized 34..74px)
+			local thumbBtnDim = math.clamp(math.floor(44 * mFactor), 34, 74)
+			local thumbPad = math.clamp(math.floor(8 * mFactor), 6, 14)
 			if UI.mobLeftButtons then
 				for _, btn in UI.mobLeftButtons do
 					btn.Size = UDim2.fromOffset(thumbBtnDim, thumbBtnDim)
@@ -6023,10 +6210,10 @@ do
 				UI.mobileLeftZone.Size = UDim2.fromOffset(thumbBtnDim + 8, thumbBtnDim * 3 + thumbPad * 2 + 8)
 			end
 
-			-- 3. MobileActionDock (bottom-right circular medallions 38..56px, clamped to never collide with MobileLeftThumbZone)
-			local actionBtnDim = math.clamp(math.floor(46 * mFactor), 38, 56)
-			local tabH = math.clamp(math.floor(20 * mFactor), 18, 24)
-			local rowH = actionBtnDim + 18
+			-- 3. MobileActionDock (bottom-right circular medallions 36..78px, clamped to never collide with MobileLeftThumbZone)
+			local actionBtnDim = math.clamp(math.floor(46 * mFactor), 36, 78)
+			local tabH = math.clamp(math.floor(20 * mFactor), 16, 34)
+			local rowH = actionBtnDim + math.clamp(math.floor(18 * mFactor), 14, 28)
 			local dockH = tabH + rowH + 10
 			local maxDockW = math.max(160, viewport.X - leftThumbWidth - 24)
 			local dockW = math.min(math.floor(388 * mFactor), maxDockW)
@@ -6036,7 +6223,7 @@ do
 				UI.mobTabStrip.Position = UDim2.fromOffset(6, 4)
 				UI.mobTabStrip.Size = UDim2.new(1, -12, 0, tabH)
 			end
-			local tabFontSize = math.clamp(math.floor(11 * mFactor), 10, 12)
+			local tabFontSize = math.clamp(math.floor(11 * mFactor), 9, 18)
 			UI.mobTabCmd.TextSize = tabFontSize
 			UI.mobTabBuild.TextSize = tabFontSize
 			UI.mobTabTrain.TextSize = tabFontSize
@@ -6051,14 +6238,14 @@ do
 					btn.Size = UDim2.fromOffset(actionBtnDim, actionBtnDim)
 				end
 			end
-			local selPillH = math.clamp(math.floor(24 * mFactor), 20, 26)
+			local selPillH = math.clamp(math.floor(24 * mFactor), 18, 38)
 			UI.mobileSelectionPill.Position = UDim2.new(1, -8, 1, -(dockH + 14))
-			UI.mobileSelectionPill.Size = UDim2.fromOffset(math.min(200, dockW), selPillH)
+			UI.mobileSelectionPill.Size = UDim2.fromOffset(math.min(math.floor(200 * mFactor), dockW), selPillH)
 
-			-- 4. MobileMinimapDock (top-right below MobileTopRibbon, 78..126px square, guaranteed clear of MobileActionDock)
+			-- 4. MobileMinimapDock (top-right below MobileTopRibbon, 74..168px square, guaranteed clear of MobileActionDock)
 			local miniTop = 6 + ribbonH + 6
-			local maxMiniVert = math.max(78, viewport.Y - miniTop - dockH - selPillH - 28)
-			local miniDim = math.min(math.clamp(math.floor(96 * mFactor), 78, 126), maxMiniVert)
+			local maxMiniVert = math.max(74, viewport.Y - miniTop - dockH - selPillH - 28)
+			local miniDim = math.min(math.clamp(math.floor(96 * mFactor), 74, 168), maxMiniVert)
 			UI.mobileMinimapDock.Position = UDim2.new(1, -8, 0, miniTop)
 			UI.mobileMinimapDock.Size = UDim2.fromOffset(miniDim, miniDim)
 
@@ -6069,15 +6256,15 @@ do
 
 			-- 5. PanBanner cleanly below MobileTopRibbon with clamped width
 			local panY = math.max(6 + ribbonH + 4, math.floor(42 * mFactor))
-			local panH = math.clamp(math.floor(24 * mFactor), 20, 26)
+			local panH = math.clamp(math.floor(24 * mFactor), 18, 38)
 			local panW = math.clamp(viewport.X - miniDim * 2 - 24, 148, math.floor(280 * mFactor))
 			UI.panBanner.Position = UDim2.new(0.5, 0, 0, panY)
 			UI.panBanner.Size = UDim2.fromOffset(panW, panH)
 			if UI.panBannerConstraint then
-				UI.panBannerConstraint.MinSize = Vector2.new(140, 20)
+				UI.panBannerConstraint.MinSize = Vector2.new(140, 18)
 				UI.panBannerConstraint.MaxSize = Vector2.new(math.max(160, panW), panH)
 			end
-			UI.panFeedback.TextSize = math.clamp(math.floor(11 * mFactor), 10, 12)
+			UI.panFeedback.TextSize = math.clamp(math.floor(11 * mFactor), 10, 18)
 			UI.panFeedback.Text = S.deviceMode == "phone" and t("hud.phoneHint") or t("hud.tabletHint")
 		else
 			UI.mobileHud.Visible = false
@@ -6086,11 +6273,17 @@ do
 			UI.matchInfoPill.Visible = false
 			UI.matchTimerLabel.Visible = true
 			UI.resourcesPanel.Visible = true
+			if UI.pcHudRoot and UI.panBanner.Parent ~= UI.pcHudRoot then
+				UI.panBanner.Parent = UI.pcHudRoot
+			end
 
-			-- Classic StarCraft Top HUD: floating top-center timer (Y=8px), floating top-right 3 resources (Y=8px), PanBanner cleanly below (Y=44px)
+			local pcUiScale = math.clamp(math.min(viewport.X / 1280, viewport.Y / 720), 0.42, 2.2)
+			local pcVirtualW = viewport.X / pcUiScale
+
+			-- Classic StarCraft Top HUD (virtual 1280x720 coordinates inside PcHudRoot scaled by PcHudUiScale): floating top-center timer (Y=8px), floating top-right 3 resources (Y=8px), PanBanner cleanly below (Y=44px)
 			UI.matchTimerLabel.Position = UDim2.new(0.5, 0, 0, 8)
 			UI.panBanner.Position = UDim2.new(0.5, 0, 0, 44)
-			UI.panBanner.Size = UDim2.fromOffset(math.clamp(viewport.X - 640, 180, 340), 26)
+			UI.panBanner.Size = UDim2.fromOffset(math.clamp(math.floor(pcVirtualW) - 640, 180, 340), 26)
 			if UI.panBannerConstraint then
 				UI.panBannerConstraint.MinSize = Vector2.new(160, 22)
 				UI.panBannerConstraint.MaxSize = Vector2.new(360, 26)
@@ -7008,7 +7201,7 @@ local function refreshLocalizedText()
 	UI.navFriendsBtn.Text = t("bnet.navFriends")
 	UI.navLadderBtn.Text = t("bnet.navLadder")
 	UI.navSettingsBtn.Text = t("bnet.navSettings")
-	if UI.chatHeaderTitle then UI.chatHeaderTitle.Text = t("lobby.chatHeader") end
+	if UI.chatHeaderTitle then UI.chatHeaderTitle.Text = S.currentChannel .. " · " .. t("lobby.chatHeader") end
 	UI.chatSendBtn.Text = t("lobby.chatSend")
 	UI.rosterProfileBtn.Text = t("bnet.profileBtn")
 	UI.rosterWhisperBtn.Text = t("bnet.whisperBtn")
@@ -7169,38 +7362,41 @@ local function applyResponsiveLayout()
 	local viewport = workspace.CurrentCamera.ViewportSize
 	local rawTopSafe = getTopSafeOffset()
 
-	-- Battle.net Lobby 5 Screens & All Modals: Edge-to-Edge Proportional Virtual-Canvas Scaling (LobbyUiScale)
-	-- Keeps PC (>= 1120x640) at exact 1.0 native pixels and scales phones cleanly edge-to-edge (1 / scale) with zero overflow!
-	local scale = 1.0
-	if viewport.X < 1120 or viewport.Y < 640 then
-		scale = math.clamp(math.min(viewport.X / 1120, viewport.Y / 640), 0.45, 1.0)
-	end
-	S.lobbyScale = scale
+	-- Full Bidirectional Proportional Virtual-Canvas Scaling (Baseline 16:9 1280x720, smoothly scales UP to 2.2x on 1080p/1440p/4K AND DOWN to 0.42x on Studio small panes/phones!)
+	local BASE_W = 1280
+	local BASE_H = 720
+	local uiScale = math.clamp(math.min(viewport.X / BASE_W, viewport.Y / BASE_H), 0.42, 2.2)
+	S.uiScale = uiScale
+	S.lobbyScale = uiScale
+
+	-- 1. Battle.net Lobby 5 Screens & Lobby Modals (LobbyBackdrop stays 100% full-bleed behind LobbyScaledRoot)
 	if UI.lobbyUiScale then
-		UI.lobbyUiScale.Scale = scale
+		UI.lobbyUiScale.Scale = uiScale
 	end
 	if UI.lobbyScaledRoot then
 		UI.lobbyScaledRoot.Position = UDim2.fromScale(0, 0)
-		UI.lobbyScaledRoot.Size = UDim2.fromScale(1 / scale, 1 / scale)
+		UI.lobbyScaledRoot.Size = UDim2.fromScale(1 / uiScale, 1 / uiScale)
 	end
 
-	-- Apply identical responsive scale (InGameMenuScale) to centered In-Game Menu / Match End / Settings modals (never on 3D raycast layer)
-	local scaledOverlays = {
-		{modal = UI.inGameMenuModal, uiScale = UI.inGameMenuScale},
-		{modal = UI.matchEndModal, uiScale = UI.matchEndScale},
-		{modal = UI.settingsModal, uiScale = UI.settingsModalScale},
-	}
-	for _, entry in scaledOverlays do
-		if entry.uiScale then
-			entry.uiScale.Scale = scale
-		end
-		if entry.modal and entry.modal.backdrop then
-			entry.modal.backdrop.Position = UDim2.fromScale(0, 0)
-			entry.modal.backdrop.Size = UDim2.fromScale(1 / scale, 1 / scale)
-		end
+	-- 2. PC In-Game HUD & In-Game Modals (PcHudRoot + PcHudUiScale; 3D raycast input & SelectionBox stay OUTSIDE with ZERO UIScale!)
+	if UI.pcHudUiScale then
+		UI.pcHudUiScale.Scale = uiScale
+	end
+	if UI.pcHudRoot then
+		UI.pcHudRoot.Position = UDim2.fromScale(0, 0)
+		UI.pcHudRoot.Size = UDim2.fromScale(1 / uiScale, 1 / uiScale)
 	end
 
-	local topSafe = math.ceil(rawTopSafe / scale)
+	-- 3. Shared Settings Modal (accessible in both Lobby & In-Game; uses dedicated InGameMenuScale)
+	if UI.settingsModalScale then
+		UI.settingsModalScale.Scale = uiScale
+	end
+	if UI.settingsModal and UI.settingsModal.backdrop then
+		UI.settingsModal.backdrop.Position = UDim2.fromScale(0, 0)
+		UI.settingsModal.backdrop.Size = UDim2.fromScale(1 / uiScale, 1 / uiScale)
+	end
+
+	local topSafe = math.ceil(rawTopSafe / uiScale)
 	local headerHeight = 60 + topSafe
 
 	UI.topBar.Size = UDim2.new(1, 0, 0, headerHeight)
@@ -7210,7 +7406,7 @@ local function applyResponsiveLayout()
 	screenStage.Size = UDim2.new(1, -20, 1, -(headerHeight + 14))
 
 	-- Keep every modal strictly clamped inside topbar-safe scaled viewport bounds (both X and Y)
-	local modalSafeTop = math.max(math.ceil(44 / scale), topSafe + 8)
+	local modalSafeTop = math.max(math.ceil(44 / uiScale), topSafe + 8)
 	local allModals = {
 		UI.friendsModal,
 		UI.profileModal,
@@ -7228,7 +7424,7 @@ local function applyResponsiveLayout()
 		end
 	end
 
-	local virtualW = viewport.X / scale
+	local virtualW = viewport.X / uiScale
 	local hasTitleLogo = AssetCatalog.getTitleLogo() ~= nil
 	if virtualW < 740 then
 		UI.logoBadge.Size = UDim2.fromOffset(if hasTitleLogo then 220 else 212, if hasTitleLogo then 48 else 46)

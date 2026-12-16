@@ -71,6 +71,123 @@ local roomManager, roomManagerError = nil, nil
 local roomManagerState = if ServerRole.assertLobby(serverRole) then "loading" else "unavailable"
 local studioLocalBattleActive = false
 local chatWindows: {[number]: {number}} = {}
+local DEFAULT_CHANNEL_NAME = Localization.t("bnet.defaultChannel")
+local playerChannels: {[Player]: string} = {}
+local channelHistories: {[string]: {{[string]: any}}} = {}
+local channelLastActive: {[string]: number} = {}
+local channelMsgSeq = 0
+local MAX_CHANNEL_HISTORY = 50
+local MAX_STORED_CHANNELS = 64
+
+local function sanitizeChannelName(raw: any): string
+	if type(raw) ~= "string" then
+		return DEFAULT_CHANNEL_NAME
+	end
+	local cleaned = raw:gsub("[%c]", "")
+	local trimmed = Localization.utf8Truncate((cleaned:match("^%s*(.-)%s*$") or ""), 40)
+	if trimmed == "" or string.sub(trimmed, 1, 5) == "room:" then
+		return DEFAULT_CHANNEL_NAME
+	end
+	return trimmed
+end
+
+local function getChannelMembers(channelName: string): {Player}
+	local members: {Player} = {}
+	for _, candidate in Players:GetPlayers() do
+		if playerChannels[candidate] == channelName then
+			table.insert(members, candidate)
+		end
+	end
+	return members
+end
+
+local function getChannelRosterPayload(channelName: string): {{userId: number, displayName: string}}
+	local roster: {{userId: number, displayName: string}} = {}
+	for _, member in getChannelMembers(channelName) do
+		table.insert(roster, {
+			userId = member.UserId,
+			displayName = member.DisplayName,
+		})
+	end
+	return roster
+end
+
+local function broadcastChannelRoster(channelName: string)
+	if type(channelName) ~= "string" or channelName == "" then
+		return
+	end
+	local members = getChannelMembers(channelName)
+	local roster = {}
+	for _, member in members do
+		table.insert(roster, {
+			userId = member.UserId,
+			displayName = member.DisplayName,
+		})
+	end
+	for _, member in members do
+		ChannelChat:FireClient(member, {
+			type = "ChannelRoster",
+			scope = "channel",
+			channel = channelName,
+			members = roster,
+		})
+	end
+end
+
+local function appendChannelHistory(channelName: string, entry: {[string]: any})
+	channelLastActive[channelName] = os.clock()
+	local hist = channelHistories[channelName]
+	if not hist then
+		local count = 0
+		for _ in channelHistories do
+			count += 1
+		end
+		if count >= MAX_STORED_CHANNELS then
+			local evictName: string? = nil
+			local oldestClock = math.huge
+			for existingName in channelHistories do
+				if existingName ~= DEFAULT_CHANNEL_NAME and #getChannelMembers(existingName) == 0 then
+					local ts = channelLastActive[existingName] or 0
+					if ts < oldestClock then
+						oldestClock = ts
+						evictName = existingName
+					end
+				end
+			end
+			if evictName then
+				channelHistories[evictName] = nil
+				channelLastActive[evictName] = nil
+			end
+		end
+		hist = {}
+		channelHistories[channelName] = hist
+	end
+	table.insert(hist, entry)
+	if #hist > MAX_CHANNEL_HISTORY then
+		table.remove(hist, 1)
+	end
+end
+
+local function fireChannelChat(channelName: string, payload: {[string]: any}, recordHistory: boolean?)
+	local targetChannel = sanitizeChannelName(channelName)
+	channelMsgSeq += 1
+	local entry = table.clone(payload)
+	entry.scope = "channel"
+	entry.channel = targetChannel
+	entry.seq = channelMsgSeq
+	if recordHistory ~= false then
+		appendChannelHistory(targetChannel, entry)
+	end
+	for _, member in getChannelMembers(targetChannel) do
+		ChannelChat:FireClient(member, entry)
+	end
+end
+
+for _, existingPlayer in Players:GetPlayers() do
+	if not playerChannels[existingPlayer] then
+		playerChannels[existingPlayer] = DEFAULT_CHANNEL_NAME
+	end
+end
 
 -- Normal server-safe unique instance ID generator (avoids Plugin-only GetDebugId API)
 local getRuntimeId: (Instance) -> string
@@ -299,13 +416,11 @@ if ServerRole.assertLobby(serverRole) then
 			warn("Starfall room system unavailable: " .. tostring(roomManagerError))
 		elseif roomManager.studioLocalMode == true and RunService:IsStudio() then
 			print("[Starfall] Studio Local Test Mode activated: " .. tostring(roomManager.studioLocalReason))
-			ChannelChat:FireAllClients({
+			fireChannelChat(DEFAULT_CHANNEL_NAME, {
 				type = "System",
-				scope = "channel",
-				channel = Localization.t("bnet.defaultChannel"),
 				text = Localization.t("bnet.studioLocalNotice"),
 				color = "#38BDF8",
-			})
+			}, false)
 		end
 		publishRoom()
 	end)
@@ -352,9 +467,35 @@ local function fireRoomChat(targetRoomId: string, payload: {[string]: any})
 	end
 end
 
--- Battle.net Channel & Waiting Room Chat Server Relay (strictly isolated by channel vs room:<roomId>; live servers filter via TextService)
+-- Battle.net Channel & Waiting Room Chat Server Relay (strictly isolated per channel via playerChannels/channelHistories vs room:<roomId>; live servers filter via TextService)
 ChannelChat.OnServerEvent:Connect(function(player, payload)
-	if typeof(payload) ~= "table" or type(payload.text) ~= "string" then
+	if typeof(payload) ~= "table" then
+		return
+	end
+	if payload.type == "JoinChannel" then
+		local nextChannel = sanitizeChannelName(payload.channel)
+		local prevChannel = playerChannels[player]
+		playerChannels[player] = nextChannel
+		channelLastActive[nextChannel] = os.clock()
+		local history = channelHistories[nextChannel] or {}
+		local historyCopy = {}
+		for _, entry in history do
+			table.insert(historyCopy, table.clone(entry))
+		end
+		ChannelChat:FireClient(player, {
+			type = "ChannelSync",
+			scope = "channel",
+			channel = nextChannel,
+			history = historyCopy,
+			members = getChannelRosterPayload(nextChannel),
+		})
+		broadcastChannelRoster(nextChannel)
+		if prevChannel and prevChannel ~= nextChannel then
+			broadcastChannelRoster(prevChannel)
+		end
+		return
+	end
+	if type(payload.text) ~= "string" then
 		return
 	end
 	local rawText = payload.text:gsub("[%c]", " ")
@@ -377,12 +518,9 @@ ChannelChat.OnServerEvent:Connect(function(player, payload)
 	table.insert(retained, nowClock)
 	chatWindows[player.UserId] = retained
 
-	local channelName = if type(payload.channel) == "string" and payload.channel ~= ""
-		then Localization.utf8Truncate(payload.channel:gsub("[%c]", ""), 64)
-		else Localization.t("bnet.defaultChannel")
-
-	local isRoomChannel = string.sub(channelName, 1, 5) == "room:"
-	local targetRoomId = if isRoomChannel then string.sub(channelName, 6) else ""
+	local rawChannel = if type(payload.channel) == "string" then payload.channel:gsub("[%c]", "") else ""
+	local isRoomChannel = string.sub(rawChannel, 1, 5) == "room:"
+	local targetRoomId = if isRoomChannel then string.sub(rawChannel, 6) else ""
 	if isRoomChannel then
 		local inRoom = false
 		for _, member in getRoomMemberPlayers(targetRoomId) do
@@ -417,15 +555,17 @@ ChannelChat.OnServerEvent:Connect(function(player, payload)
 			timestamp = os.time(),
 		})
 	else
-		ChannelChat:FireAllClients({
+		local activeChannel = playerChannels[player] or DEFAULT_CHANNEL_NAME
+		if not playerChannels[player] then
+			playerChannels[player] = activeChannel
+		end
+		fireChannelChat(activeChannel, {
 			type = "Message",
-			scope = "channel",
 			userId = player.UserId,
 			displayName = player.DisplayName,
-			channel = channelName,
 			text = filteredText,
 			timestamp = os.time(),
-		})
+		}, true)
 	end
 end)
 
@@ -2783,6 +2923,8 @@ RunService.Heartbeat:Connect(function(delta)
 end)
 
 Players.PlayerAdded:Connect(function(player)
+	playerChannels[player] = DEFAULT_CHANNEL_NAME
+	broadcastChannelRoster(DEFAULT_CHANNEL_NAME)
 	if roomManager and ServerRole.assertLobby(serverRole) then roomManager:confirmLocalTeleport(player) end
 	if serverRole == "battle" and not battleWorldStarted then
 		battleWorldStarted = true
@@ -2826,18 +2968,25 @@ Players.PlayerAdded:Connect(function(player)
 	end
 	if roomManager and roomManager.studioLocalMode == true and RunService:IsStudio() then
 		task.defer(function()
-			ChannelChat:FireClient(player, {
-				type = "System",
-				scope = "channel",
-				channel = Localization.t("bnet.defaultChannel"),
-				text = Localization.t("bnet.studioLocalNotice"),
-				color = "#38BDF8",
-			})
+			if player.Parent and playerChannels[player] == DEFAULT_CHANNEL_NAME then
+				ChannelChat:FireClient(player, {
+					type = "System",
+					scope = "channel",
+					channel = DEFAULT_CHANNEL_NAME,
+					text = Localization.t("bnet.studioLocalNotice"),
+					color = "#38BDF8",
+				})
+			end
 		end)
 	end
 	publishRoom()
 end)
 Players.PlayerRemoving:Connect(function(player)
+	local departedChannel = playerChannels[player]
+	playerChannels[player] = nil
+	if departedChannel then
+		broadcastChannelRoster(departedChannel)
+	end
 	local departedTeam, _ = playerTeam(player)
 	if serverRole == "battle" then
 		if room.hostUserId == player.UserId then
@@ -2935,6 +3084,9 @@ game:BindToClose(function()
 	table.clear(productionJobs)
 	table.clear(gatherTrips)
 	table.clear(buildingRallyPoints)
+	table.clear(playerChannels)
+	table.clear(channelHistories)
+	table.clear(channelLastActive)
 	MapRenderer.clear(matchFolder)
 	matchFolder = nil
 	if roomManager then
