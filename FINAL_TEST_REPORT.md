@@ -61,6 +61,26 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
 
+### `LostTemple` 3D 환경 · `Workspace.Terrain` PBR 지형 전면 개편 및 매치 지형 초기화(소스/빌드/정적 검증 기준, Studio·실기기 런타임 재검증 대기)
+
+소유자의 3D 맵 비주얼 피드백("맵이 맵같지 않아..ㅠ.ㅠ")을 반영해 `src\ReplicatedStorage\Shared\MapRenderer.luau`와 `src\ServerScriptService\Main.server.luau`의 3D 전장 지형·건축 유적·자원·조명·정리 체계를 전면 개편했다.
+
+1. **실제 Roblox `Workspace.Terrain` PBR 지형 조각 (`MapRenderer.luau`)**:
+   - 평면 단색 플라스틱 슬랩을 `Terrain:Clear()`/`FillBlock()`/`FillWedge()`/`FillBall()` 기반의 실제 PBR 지형으로 전면 교체하면서도 `LowGround Y = 0`, `HighGround Y = 8`, `Ramps(0→8)` 고도와 투명 정밀 레이캐스트/충돌 면(`Ground`, `HighGroundPlateaus`, `TerrainRamps`)을 100% 정렬해 `MapRegistry`·유닛 경로·건물 배치·클라이언트 클릭 정합성을 유지했다.
+   - 저지대는 `Sand` 주 바닥 위에 `Ground` 교차로·우회로와 회전된 `Sandstone` 사암 암반 패치를 `Y = 0` 평탄하게 조합했고, 고지대(4개 본진·중앙 신전·4개 코너 섬)는 `Rock`/`Basalt` 절벽 치마 + `Sandstone`/`Slate` 평탄 상판 + `FillBall` 자연 암석 노두로 조각했으며, 외곽 경계 바깥에도 자연 협곡 절벽을 둘러 허공 부유감을 제거했다.
+   - 8개 램프는 상단 공기 통로를 확보한 `Terrain:FillWedge` 경사로와 교정된 경사각(`-slopeAngle`) 고대 석재 측벽·진입부 폐허 기둥·사암 셰브론 안내선으로 구성했고, 4개 코너 섬 주변 `Chasm`은 `Y = -14` 현무암 바닥까지 파내 `Y = -5` 외계 청록빛 `Enum.Material.Water`(`WaterColor = RGB(16, 48, 68)`, `WaterTransparency = 0.35`)를 채웠다.
+2. **중앙 신전 유적 · 테란 착륙장 · 협곡 프롭 · 미네랄/가스 업그레이드 (`MapRenderer.luau`)**:
+   - 중앙 신전(`CentralTempleDetails`, `(0, 0)`, `Y = 8`)에 3단 석재 광장 모자이크, 4코너 오벨리스크 + 황금 에너지 화로(`PointLight` `Range = 18`, `Shadows = false`), 동심원 시안 발광 제단 문양을 배치했다.
+   - 4개 커맨드 센터 하단에 `DiamondPlate`/`Metal` + 노란 해저드 트림 + 팀 비콘 테란 착륙장(`DeploymentPads`)을 배치하고, 맵 데이터 기반 고도 샘플링(`CanyonDoodads`)으로 20개 협곡 바위·깨진 신전 기둥·능선 암석 첨탑을 배치했다.
+   - 미네랄 패치 76개는 어두운 현무암 암반 + 4개 다중 높이·각도의 뾰족한 `WedgePart` 시안/아이스블루 수정 군락(`Neon`/`Glass`)으로, 베스핀 가스 간헐천 12개는 4개 화산 현무암 분화구 림 + 에메랄드 발광 코어 + 상승 `ParticleEmitter`(`Rate = 7`/초)로 업그레이드했다.
+   - 전체 `LostTemple`(280×280) 3D 파트 수를 기존 700개에서 **572개**로 경량화해 PC/모바일 60 FPS 예산을 확보했다.
+3. **골든아워 사막 신전 조명 및 매치 종료/전환 지형 초기화 (`MapRenderer.luau`, `Main.server.luau`)**:
+   - `Lighting.ClockTime = 15.2`, `Brightness = 2.4`, `ColorShift_Top = RGB(255, 238, 212)`, `OutdoorAmbient = RGB(95, 108, 128)`, `GlobalShadows = true`, `Atmosphere`(`Density = 0.22`), `BloomEffect`(`Intensity = 0.35`)를 적용했다.
+   - `MapRenderer.clear(parent)`를 추가하고 `Main.server.luau`의 `buildWorld`, `RoomAction "Leave"`(매치 종료 후 및 Studio 로컬 전투 중 로비 복귀 포함), `game:BindToClose`에서 호출해 이전 지형 복셀과 모델이 남지 않도록 보장했다.
+4. **정적 감사 · 회귀 검사 · 빌드 결과**:
+   - 전체 37개 `.luau` 파일 정적 감사: 구분자 오류 0건, 블록 균형 오류 0건(`MapRenderer.luau` 깊이 0), Luau 모호 구문 0건, `src/` `:GetDebugId(` 0건, 함수당 최대 동시 지역 변수 `Main.server.luau` 161 / `Main.client.luau` 131 / `MapRenderer.luau` 25(한도 180/200 미만), `Localization.luau` `ko`/`en` 434개 키 100% 일치.
+   - `.\build-place.ps1` 및 `.\tests\smoke_check.ps1`(신규 `Workspace.Terrain`/유적/착륙장/수정/가스/조명/`MapRenderer.clear` 단언 25건 + 기존 1–10단계·`LostTemple`·31종 Asset ID·UI/모바일/카메라 단언 전체 포함) 모두 종료 코드 0 통과를 확인했다. (Roblox Studio 실플레이·Android/iOS 휴대폰 실기기·멀티플레이 런타임 검증은 미실행 상태이므로 11단계는 계속 미검증 상태다.)
+
 ### UI/채팅/4베이 StarCraft 콘솔 개선 6종 · 모바일 휴대폰 반응형 스케일링 · PC/모바일 전장 카메라 팬(소스/빌드/정적 검증 기준, Studio·실기기 런타임 재검증 대기)
 
 소유자의 Roblox Studio 및 휴대폰 화면 피드백을 반영해 다음 3개 영역을 구현하고 빌드·회귀 검사를 통과했다.

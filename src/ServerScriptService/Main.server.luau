@@ -652,7 +652,8 @@ local function canPlaceBuilding(mapId: string, position: Vector3, size: Vector3)
 end
 
 local function buildWorld(mapId: string)
-	if matchFolder then matchFolder:Destroy() end
+	MapRenderer.clear(matchFolder)
+	matchFolder = nil
 	table.clear(entities)
 	table.clear(gatherTrips)
 	table.clear(constructionJobs)
@@ -758,7 +759,27 @@ RoomAction.OnServerEvent:Connect(function(player, action)
 		sendRoomError(player, "ServerRole", Localization.t("error.lobbyOnly"))
 		return
 	end
-	if room.started or typeof(action) ~= "table" or typeof(action.type) ~= "string" then return end
+	if typeof(action) ~= "table" or typeof(action.type) ~= "string" then return end
+	if room.started then
+		if action.type == "Leave" and RunService:IsStudio() and studioLocalBattleActive then
+			room.started = false
+			studioLocalBattleActive = false
+			matchEnded = true
+			table.clear(gatherTrips)
+			table.clear(constructionJobs)
+			table.clear(productionJobs)
+			table.clear(barracksQueues)
+			table.clear(lastPlayerSnapshots)
+			table.clear(commandSequences)
+			if roomManager then roomManager:leave(player) end
+			releaseCurrentPlayers()
+			MapRenderer.clear(matchFolder)
+			matchFolder = nil
+			table.clear(entities)
+			publishRoom()
+		end
+		return
+	end
 	if action.type == "Create" then
 		if not roomManager then
 			sendRoomError(player, "Create", roomServiceError())
@@ -800,7 +821,7 @@ RoomAction.OnServerEvent:Connect(function(player, action)
 		if roomManager then roomManager:leave(player) end
 		releaseCurrentPlayers()
 		if RunService:IsStudio() and not room.started and matchFolder then
-			matchFolder:Destroy()
+			MapRenderer.clear(matchFolder)
 			matchFolder = nil
 			table.clear(entities)
 		end
@@ -2479,7 +2500,8 @@ game:BindToClose(function()
 	table.clear(constructionJobs)
 	table.clear(productionJobs)
 	table.clear(gatherTrips)
-	if matchFolder then matchFolder:Destroy() end
+	MapRenderer.clear(matchFolder)
+	matchFolder = nil
 	if roomManager then
 		for _, player in Players:GetPlayers() do
 			roomManager:leave(player)

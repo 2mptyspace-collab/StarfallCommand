@@ -577,7 +577,33 @@ $checks = @(
     @{Source = $client; Needle = 'Enum.UserInputType.MouseButton3'; Name = "PC Middle-Mouse drag battlefield camera pan"},
     @{Source = $client; Needle = 'local edgeMargin = 24'; Name = "PC 24px screen edge-scroll battlefield camera pan"},
     @{Source = $client; Needle = 'S.gestureOwner == "pending" and totalDist > 10'; Name = "Mobile 1-finger drag (>10px) battlefield camera pan"},
-    @{Source = $client; Needle = 'Vector2.new(-delta.X * worldPerPx, -delta.Y * worldPerPx)'; Name = "Inverted world-space drag feel for PC/Mobile camera pan"}
+    @{Source = $client; Needle = 'Vector2.new(-delta.X * worldPerPx, -delta.Y * worldPerPx)'; Name = "Inverted world-space drag feel for PC/Mobile camera pan"},
+    # 3D Environment & Workspace.Terrain PBR visual overhaul regression checks
+    @{Source = $mapRenderer; Needle = 'workspace.Terrain'; Name = "MapRenderer Workspace.Terrain PBR sculpting reference"},
+    @{Source = $mapRenderer; Needle = 'terrain:Clear()'; Name = "MapRenderer Terrain:Clear voxel reset"},
+    @{Source = $mapRenderer; Needle = 'terrain:FillBlock('; Name = "MapRenderer Terrain:FillBlock mesa/floor/water sculpting"},
+    @{Source = $mapRenderer; Needle = 'terrain:FillWedge('; Name = "MapRenderer Terrain:FillWedge sloped ramp sculpting"},
+    @{Source = $mapRenderer; Needle = 'terrain:FillBall('; Name = "MapRenderer Terrain:FillBall natural rocky cliff outcrops"},
+    @{Source = $mapRenderer; Needle = 'Enum.Material.Sandstone'; Name = "MapRenderer Sandstone mesa & floor variation"},
+    @{Source = $mapRenderer; Needle = 'Enum.Material.Ground'; Name = "MapRenderer badlands Ground floor variation"},
+    @{Source = $mapRenderer; Needle = 'Enum.Material.Rock'; Name = "MapRenderer natural Rock canyon cliff faces"},
+    @{Source = $mapRenderer; Needle = 'Enum.Material.Water'; Name = "MapRenderer abyssal canyon Water chasm"},
+    @{Source = $mapRenderer; Needle = 'terrain.WaterColor = Color3.fromRGB(16, 48, 68)'; Name = "MapRenderer alien teal-blue canyon WaterColor"},
+    @{Source = $mapRenderer; Needle = 'terrain.WaterTransparency = 0.35'; Name = "MapRenderer canyon WaterTransparency"},
+    @{Source = $mapRenderer; Needle = 'function MapRenderer.clear('; Name = "MapRenderer.clear match-end terrain & model cleanup"},
+    @{Source = $server; Needle = 'MapRenderer.clear(matchFolder)'; Name = "Main.server calls MapRenderer.clear on match reset/leave/shutdown"},
+    @{Source = $mapRenderer; Needle = 'TemplePlazaOuter'; Name = "MapRenderer central temple stepped stone plaza mosaic"},
+    @{Source = $mapRenderer; Needle = 'TempleBrazier_'; Name = "MapRenderer central temple corner obelisk crystal braziers"},
+    @{Source = $mapRenderer; Needle = 'Instance.new("PointLight")'; Name = "MapRenderer subtle PointLight on temple braziers"},
+    @{Source = $mapRenderer; Needle = 'LandingPad_'; Name = "MapRenderer Terran military outpost landing pads"},
+    @{Source = $mapRenderer; Needle = 'HazardTrimN_'; Name = "MapRenderer hazard-trimmed Terran landing pad edges"},
+    @{Source = $mapRenderer; Needle = 'CanyonDoodads'; Name = "MapRenderer lightweight canyon boulders and cracked pillars"},
+    @{Source = $mapRenderer; Needle = 'makeDecorWedge(crystals, "Shard"'; Name = "MapRenderer multi-shard faceted StarCraft mineral crystals"},
+    @{Source = $mapRenderer; Needle = 'CraterRim_'; Name = "MapRenderer volcanic basalt gas geyser crater rim"},
+    @{Source = $mapRenderer; Needle = 'Instance.new("ParticleEmitter")'; Name = "MapRenderer rising Vespene gas plume ParticleEmitter"},
+    @{Source = $mapRenderer; Needle = 'Lighting.ClockTime = 15.2'; Name = "MapRenderer golden-hour desert-temple sun ClockTime 15.2"},
+    @{Source = $mapRenderer; Needle = 'Lighting.Brightness = 2.4'; Name = "MapRenderer desert-temple Brightness 2.4"},
+    @{Source = $mapRenderer; Needle = 'bloom.Intensity = 0.35'; Name = "MapRenderer crystal/gas BloomEffect Intensity 0.35"}
 )
 
 foreach ($check in $checks) {
@@ -812,4 +838,4 @@ if ($client -notmatch '(?s)local backFromTrainBtn = UITheme\.createCommandSlot\(
     throw "TrainBack must use UITheme.createCommandSlot with Cancel full-bleed icon"
 }
 
-Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, isolated channel/room chat, Hangul fonts, ambiguous-syntax audit, no GetDebugId, full-bleed 2D art, PreloadAsync, zero red hover stroke, centered ButtonLabel, uniform 1px crimson console, Patrol/Back icons, 4-bay StarCraft PC HUD, mobile LobbyUiScale & compact MobileTacticalHud, PC/Mobile battlefield camera pan, and 31-asset verification found"
+Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, isolated channel/room chat, Hangul fonts, ambiguous-syntax audit, no GetDebugId, full-bleed 2D art, PreloadAsync, zero red hover stroke, centered ButtonLabel, uniform 1px crimson console, Patrol/Back icons, 4-bay StarCraft PC HUD, mobile LobbyUiScale & compact MobileTacticalHud, PC/Mobile battlefield camera pan, Workspace.Terrain PBR sculpting & LostTemple environment overhaul, and 31-asset verification found"
