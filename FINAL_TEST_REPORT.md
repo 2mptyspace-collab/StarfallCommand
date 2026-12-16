@@ -61,6 +61,23 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
 
+### 오리지널 StarCraft 1 `.scm` 기반 `LostTemple` 정글 월드 재구축(소스/빌드/정적/BFS 검증 기준, Studio·실기기 런타임 재검증 대기)
+
+소유자가 제공한 실제 StarCraft 1 맵 파일(`로스트 템플 (The Lost Temple).scm`)을 MPQ/PKWARE DCL 해제 및 `staredit\scenario.chk` 파싱으로 분석해 `LostTemple.luau`, `MapRenderer.luau`, `UITheme.luau`, `MapRegistry.luau`, `Localization.luau`에 100% 충실히 반영하고 정적 감사·6×6 BFS 연결성·빌드·회귀 검사를 통과했다.
+
+1. **`.scm` 실제 파싱 수치 (`staredit\scenario.chk`, 193,831 bytes)**:
+   - 크기 및 타일셋: `DIM = 128 × 128`, `ERA = 4` (**Jungle World**).
+   - `UNIT` 총 118개: **Start Locations 4곳**(12시 `(63.0, 7.5)`, 2시 `(119.0, 28.5)`, 6시 `(30.0, 120.5)`, 8시 `(9.0, 89.5)`), **Mineral Fields 104개**(14개 기지: 본진 4×8 + 앞마당 4×8 + 중앙 인접 4×6 + 북서/남동 섬 2×8, 각 1500), **Vespene Geysers 10개**(본진 4 + 앞마당 4 + 북서/남동 섬 2, 각 5000).
+   - 지형/램프/수로: 4개 본진 고지대, 4개 본진 램프(`DD2 12/13`), 서쪽 능선 램프(`DD2 1`), 중앙 젤나가 신전(`(66, 63.5)` + 4방향 램프), 4개 정글 수로(북서/남동 섬 격리 해자 + 북동/남서 수로 만), 64×64 `TerrainGrid` 추출.
+2. **월드 변환 · BFS 연결성 · 3D/2D 정글 월드 렌더링**:
+   - `320 × 320` 스터드(`2.5` 스터드/타일, `(0, 0)` 중심) 변환, `TerrainType = "JungleTemple"`, 16개 `HighGroundAreas`, 9개 `Ramps`, 58개 수로 `ImpassableAreas`, 49개 절벽 `Obstacles`.
+   - `MapRegistry` 검증 오류 0건, `UnitPathSystem` 6×6 BFS 시뮬레이션 결과 4개 본진↔4개 앞마당↔4개 내부 멀티↔중앙 신전↔서쪽 능선 **100% 지상 연결**, 북서/남동 2개 섬 멀티 **지상 100% 격리(공중 전용)**, 4개 본진 램프별 차단 테스트 **절벽 누수 0건(SEALED OK)** 달성.
+   - `MapRenderer.luau`: 64×64 `TerrainGrid` 기반 `Grass`/`LeafyGrass`/`Ground`/`Mud`/`Cobblestone`/`Slate` PBR 지형, `Y = -12` 바닥·`Y = -3.5` 정글 청록 수면(`RGB(14, 62, 86)`), `FillWedge` 램프, 중앙 신전 유적·테란 착륙장·4샤드 수정 미네랄 104개·`ParticleEmitter` 가스 10개·경량 정글 프롭 및 밝은 정글 주간 조명(`ClockTime = 14.2`, `Brightness = 2.45`). 총 파트 수 **645개(< 650개)**.
+   - `UITheme.luau`: `TerrainGrid` 가로 병합 스팬으로 오리지널 StarCraft 1 정글 월드 색감(짙은 녹색 저지대, 흙길, 올리브/석재 고지대, 감청색 수로, 시안 미네랄 104개, 에메랄드 가스 10개, 4개 스폰)의 2D 미리보기 및 전술 미니맵 렌더링.
+3. **정적 감사 · 회귀 검사 · 빌드 결과**:
+   - 전체 37개 `.luau` 파일 정적 감사: 구분자 오류 0건, 블록 균형 오류 0건, Luau 모호 구문 0건, `src/` `:GetDebugId(` 0건, 함수 프레임당 최대 동시 지역 변수 `Main.client.luau` 116 / `Main.server.luau` 86 / `MapRenderer.luau` 26(한도 180/200 미만), `Localization.luau` `ko`/`en` 456개 키 100% 일치(참조 614건 누락 0건), 클라이언트 `UI.*` 241건/`Fn.*` 45건 미선언 0건.
+   - `.\build-place.ps1` 및 `.\tests\smoke_check.ps1` 종료 코드 0 통과(Roblox Studio 실플레이·실제 휴대폰/태블릿 기기·멀티플레이 런타임 검증은 미실행 상태이므로 11단계는 계속 미검증 상태다).
+
 ### 채널별 격리 채팅 히스토리 및 전 해상도 양방향 비례 스케일링(소스/빌드/정적 검증 기준, Studio·실기기 런타임 재검증 대기)
 
 소유자 요청에 따라 채널별 독립 채팅 히스토리/로스터 격리와 전 해상도 양방향 비례 UI/HUD 스케일링(`0.42×..2.2×`)을 구현하고 정적 감사·빌드·회귀 검사를 통과했다.

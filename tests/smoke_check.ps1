@@ -541,25 +541,34 @@ $checks = @(
     @{Source = $client; Needle = 'portraitBayBox.Name = "PortraitBayBox"'; Name = "PC Bay 3 recessed square Portrait container"},
     @{Source = $client; Needle = 'commandGridWell.Name = "CommandGridWell"'; Name = "PC Bay 4 strict 3x3 square Command Card grid well"},
     @{Source = $client; Needle = 'makeFloatingResourceItem("ResMinerals"'; Name = "PC floating top-right 3-resource bar (Minerals/Gas/Supply)"},
-    # Lost Temple official 4-player symmetrical default map regression checks
+    # Authentic StarCraft 1 .scm-parsed Lost Temple (Jungle World, 128x128 -> 320x320) official default map regression checks
     @{Source = $lostTemple; Needle = 'MapId = "LostTemple"'; Name = "LostTemple stable MapId"},
+    @{Source = $lostTemple; Needle = 'MapSize = table.freeze({Width = 320, Length = 320})'; Name = "LostTemple authentic 320x320 (2.5 studs/tile) MapSize"},
+    @{Source = $lostTemple; Needle = 'Terrain = "JungleTemple"'; Name = "LostTemple authentic JungleTemple terrain"},
+    @{Source = $lostTemple; Needle = 'TerrainType = "JungleTemple"'; Name = "LostTemple JungleTemple TerrainType"},
+    @{Source = $lostTemple; Needle = 'SourceTileset = "Jungle"'; Name = "LostTemple authentic SC1 Jungle World source tileset"},
+    @{Source = $lostTemple; Needle = 'SourceDimensions = table.freeze({Width = 128, Height = 128})'; Name = "LostTemple authentic 128x128 SC1 source dimensions"},
+    @{Source = $lostTemple; Needle = 'TerrainGrid = terrainGrid'; Name = "LostTemple 64x64 .scm-parsed TerrainGrid metadata"},
     @{Source = $lostTemple; Needle = 'MaxPlayers = 4'; Name = "LostTemple 4-player capacity"},
     @{Source = $lostTemple; Needle = 'GameModes = table.freeze({"1:1", "2:2", "FFA"})'; Name = "LostTemple supported modes (1:1, 2:2, FFA)"},
     @{Source = $lostTemple; Needle = 'NorthMainPlateau'; Name = "LostTemple 12:00 North main base plateau"},
-    @{Source = $lostTemple; Needle = 'EastMainPlateau'; Name = "LostTemple 3:00 East main base plateau"},
+    @{Source = $lostTemple; Needle = 'EastMainPlateau'; Name = "LostTemple 2:00 East main base plateau"},
     @{Source = $lostTemple; Needle = 'SouthMainPlateau'; Name = "LostTemple 6:00 South main base plateau"},
-    @{Source = $lostTemple; Needle = 'WestMainPlateau'; Name = "LostTemple 9:00 West main base plateau"},
-    @{Source = $lostTemple; Needle = 'CentralTemplePlateau'; Name = "LostTemple central temple high-ground plateau"},
-    @{Source = $lostTemple; Needle = 'NEIslandPlateau'; Name = "LostTemple NE corner island plateau"},
-    @{Source = $lostTemple; Needle = 'SEIslandPlateau'; Name = "LostTemple SE corner island plateau"},
-    @{Source = $lostTemple; Needle = 'SWIslandPlateau'; Name = "LostTemple SW corner island plateau"},
-    @{Source = $lostTemple; Needle = 'NWIslandPlateau'; Name = "LostTemple NW corner island plateau"},
-    @{Source = $lostTemple; Needle = 'NorthMainRamp'; Name = "LostTemple main base choke ramp"},
+    @{Source = $lostTemple; Needle = 'WestMainPlateau'; Name = "LostTemple 8:00 West main base plateau"},
+    @{Source = $lostTemple; Needle = 'CentralTemplePlateau'; Name = "LostTemple central Xel'Naga temple sanctum plateau"},
+    @{Source = $lostTemple; Needle = 'NWIslandPlateau'; Name = "LostTemple authentic NW water-isolated island plateau"},
+    @{Source = $lostTemple; Needle = 'SEIslandPlateau'; Name = "LostTemple authentic SE water-isolated island plateau"},
+    @{Source = $lostTemple; Needle = 'NorthMainRamp'; Name = "LostTemple 12:00 main base choke ramp"},
+    @{Source = $lostTemple; Needle = 'EastMainRamp'; Name = "LostTemple 2:00 main base choke ramp"},
+    @{Source = $lostTemple; Needle = 'SouthMainRamp'; Name = "LostTemple 6:00 main base choke ramp"},
+    @{Source = $lostTemple; Needle = 'WestMainRamp'; Name = "LostTemple 8:00 main base choke ramp"},
+    @{Source = $lostTemple; Needle = 'WestRidgeRamp'; Name = "LostTemple authentic West overlook ridge ramp"},
     @{Source = $lostTemple; Needle = 'TempleNorthRamp'; Name = "LostTemple central temple ramp"},
-    @{Source = $lostTemple; Needle = '"Chasm"'; Name = "LostTemple impassable abyssal chasm isolating corner islands"},
+    @{Source = $lostTemple; Needle = '"Chasm"'; Name = "LostTemple impassable water channels isolating NW/SE islands"},
     @{Source = $mapRegistry; Needle = '"LostTemple"'; Name = "MapRegistry registers LostTemple official map"},
     @{Source = $mapRegistry; Needle = 'MapRegistry.DEFAULT_MAP_ID = "LostTemple"'; Name = "MapRegistry default map ID is LostTemple"},
     @{Source = $mapRegistry; Needle = 'function MapRegistry:getElevation'; Name = "MapRegistry data-driven elevation & ramp slope lookup"},
+    @{Source = $mapRegistry; Needle = 'snapshot.TerrainGrid = table.clone(mapModule.TerrainGrid)'; Name = "MapRegistry immutableSnapshot preserves TerrainGrid"},
     @{Source = $roomManager; Needle = 'if map == "" then map = "LostTemple" end'; Name = "RoomManager defaults to LostTemple"},
     @{Source = $server; Needle = 'map = "LostTemple"'; Name = "Main.server initial room defaults to LostTemple"},
     @{Source = $server; Needle = 'MapRegistry:getElevation('; Name = "Main.server elevation-aware spawning/movement/building"},
@@ -569,7 +578,9 @@ $checks = @(
     @{Source = $mapRenderer; Needle = 'plateausFolder.Name = "HighGroundPlateaus"'; Name = "MapRenderer 3D high-ground plateau slabs"},
     @{Source = $mapRenderer; Needle = 'rampFolder.Name = "TerrainRamps"'; Name = "MapRenderer 3D sloped WedgePart ramps"},
     @{Source = $mapRenderer; Needle = 'details.Name = "CentralTempleDetails"'; Name = "MapRenderer 3D central temple obelisks & glowing cyan ring"},
-    @{Source = $mapRenderer; Needle = '"AbyssalWater"'; Name = "MapRenderer 3D abyssal chasm border around corner islands"},
+    @{Source = $mapRenderer; Needle = '"AbyssalWater"'; Name = "MapRenderer 3D chasm water support"},
+    @{Source = $uiTheme; Needle = 'local isJungleTemple = mapModule.TerrainType == "JungleTemple"'; Name = "UITheme JungleTemple 2D minimap palette detection"},
+    @{Source = $uiTheme; Needle = 'span.Name = if ch == "W"'; Name = "UITheme 64x64 TerrainGrid run-length-merged 2D minimap rendering"},
     @{Source = $uiTheme; Needle = 'plate.Name = if area.Kind == "Island" then "IslandPlateau"'; Name = "UITheme 2D minimap/preview high-ground & island plateaus"},
     @{Source = $uiTheme; Needle = 'rampFrame.Name = "TerrainRamp"'; Name = "UITheme 2D minimap/preview ramp rendering"},
     @{Source = $uiTheme; Needle = 'block.Name = if isChasm then "AbyssalChasm"'; Name = "UITheme 2D minimap/preview abyssal chasm rendering"},
@@ -598,31 +609,35 @@ $checks = @(
     @{Source = $client; Needle = 'local edgeMargin = 24'; Name = "PC 24px screen edge-scroll battlefield camera pan"},
     @{Source = $client; Needle = 'S.gestureOwner == "pending" and totalDist > 10'; Name = "Mobile 1-finger drag (>10px) battlefield camera pan"},
     @{Source = $client; Needle = 'Vector2.new(-delta.X * worldPerPx, -delta.Y * worldPerPx)'; Name = "Inverted world-space drag feel for PC/Mobile camera pan"},
-    # 3D Environment & Workspace.Terrain PBR visual overhaul regression checks
+    # 3D Environment & Authentic StarCraft 1 Jungle World Workspace.Terrain PBR visual overhaul regression checks
     @{Source = $mapRenderer; Needle = 'workspace.Terrain'; Name = "MapRenderer Workspace.Terrain PBR sculpting reference"},
     @{Source = $mapRenderer; Needle = 'terrain:Clear()'; Name = "MapRenderer Terrain:Clear voxel reset"},
     @{Source = $mapRenderer; Needle = 'terrain:FillBlock('; Name = "MapRenderer Terrain:FillBlock mesa/floor/water sculpting"},
     @{Source = $mapRenderer; Needle = 'terrain:FillWedge('; Name = "MapRenderer Terrain:FillWedge sloped ramp sculpting"},
     @{Source = $mapRenderer; Needle = 'terrain:FillBall('; Name = "MapRenderer Terrain:FillBall natural rocky cliff outcrops"},
-    @{Source = $mapRenderer; Needle = 'Enum.Material.Sandstone'; Name = "MapRenderer Sandstone mesa & floor variation"},
-    @{Source = $mapRenderer; Needle = 'Enum.Material.Ground'; Name = "MapRenderer badlands Ground floor variation"},
-    @{Source = $mapRenderer; Needle = 'Enum.Material.Rock'; Name = "MapRenderer natural Rock canyon cliff faces"},
-    @{Source = $mapRenderer; Needle = 'Enum.Material.Water'; Name = "MapRenderer abyssal canyon Water chasm"},
-    @{Source = $mapRenderer; Needle = 'terrain.WaterColor = Color3.fromRGB(16, 48, 68)'; Name = "MapRenderer alien teal-blue canyon WaterColor"},
-    @{Source = $mapRenderer; Needle = 'terrain.WaterTransparency = 0.35'; Name = "MapRenderer canyon WaterTransparency"},
+    @{Source = $mapRenderer; Needle = 'local function sculptJungleFloorFromGrid('; Name = "MapRenderer .scm 64x64 Jungle World TerrainGrid PBR floor sculpting"},
+    @{Source = $mapRenderer; Needle = 'Enum.Material.Grass'; Name = "MapRenderer Jungle World Grass low-ground floor"},
+    @{Source = $mapRenderer; Needle = 'Enum.Material.LeafyGrass'; Name = "MapRenderer Jungle World LeafyGrass variation"},
+    @{Source = $mapRenderer; Needle = 'Enum.Material.Cobblestone'; Name = "MapRenderer Jungle Temple Cobblestone ancient stone plaza"},
+    @{Source = $mapRenderer; Needle = 'Enum.Material.Ground'; Name = "MapRenderer earthy jungle Ground dirt clearings"},
+    @{Source = $mapRenderer; Needle = 'Enum.Material.Rock'; Name = "MapRenderer natural Rock cliff faces"},
+    @{Source = $mapRenderer; Needle = 'Enum.Material.Water'; Name = "MapRenderer Jungle World Water channels"},
+    @{Source = $mapRenderer; Needle = 'terrain.WaterColor = Color3.fromRGB(14, 62, 86)'; Name = "MapRenderer deep jungle-teal WaterColor"},
+    @{Source = $mapRenderer; Needle = 'terrain.WaterTransparency = 0.32'; Name = "MapRenderer Jungle World WaterTransparency"},
     @{Source = $mapRenderer; Needle = 'function MapRenderer.clear('; Name = "MapRenderer.clear match-end terrain & model cleanup"},
     @{Source = $server; Needle = 'MapRenderer.clear(matchFolder)'; Name = "Main.server calls MapRenderer.clear on match reset/leave/shutdown"},
-    @{Source = $mapRenderer; Needle = 'TemplePlazaOuter'; Name = "MapRenderer central temple stepped stone plaza mosaic"},
+    @{Source = $mapRenderer; Needle = 'TemplePlazaOuter'; Name = "MapRenderer central temple stone plaza"},
     @{Source = $mapRenderer; Needle = 'TempleBrazier_'; Name = "MapRenderer central temple corner obelisk crystal braziers"},
     @{Source = $mapRenderer; Needle = 'Instance.new("PointLight")'; Name = "MapRenderer subtle PointLight on temple braziers"},
     @{Source = $mapRenderer; Needle = 'LandingPad_'; Name = "MapRenderer Terran military outpost landing pads"},
     @{Source = $mapRenderer; Needle = 'HazardTrimN_'; Name = "MapRenderer hazard-trimmed Terran landing pad edges"},
-    @{Source = $mapRenderer; Needle = 'CanyonDoodads'; Name = "MapRenderer lightweight canyon boulders and cracked pillars"},
+    @{Source = $mapRenderer; Needle = 'CanyonDoodads'; Name = "MapRenderer lightweight jungle cliff foliage & rock doodads"},
+    @{Source = $mapRenderer; Needle = 'JungleFoliage_'; Name = "MapRenderer Jungle World cliff-rim foliage clusters"},
     @{Source = $mapRenderer; Needle = 'makeDecorWedge(crystals, "Shard"'; Name = "MapRenderer multi-shard faceted StarCraft mineral crystals"},
     @{Source = $mapRenderer; Needle = 'CraterRim_'; Name = "MapRenderer volcanic basalt gas geyser crater rim"},
     @{Source = $mapRenderer; Needle = 'Instance.new("ParticleEmitter")'; Name = "MapRenderer rising Vespene gas plume ParticleEmitter"},
-    @{Source = $mapRenderer; Needle = 'Lighting.ClockTime = 15.2'; Name = "MapRenderer golden-hour desert-temple sun ClockTime 15.2"},
-    @{Source = $mapRenderer; Needle = 'Lighting.Brightness = 2.4'; Name = "MapRenderer desert-temple Brightness 2.4"},
+    @{Source = $mapRenderer; Needle = 'Lighting.ClockTime = 14.2'; Name = "MapRenderer bright-daylight Jungle Temple sun ClockTime 14.2"},
+    @{Source = $mapRenderer; Needle = 'Lighting.Brightness = 2.45'; Name = "MapRenderer Jungle Temple Brightness 2.45"},
     @{Source = $mapRenderer; Needle = 'bloom.Intensity = 0.35'; Name = "MapRenderer crystal/gas BloomEffect Intensity 0.35"},
     # Admin Map Lobby cleanup, zero startup DataStore warning & StarCraft 1 Terran RTS gameplay/abilities/balance/AI checks
     @{Source = $server; Needle = 'local mapCatalogState = "idle"'; Name = "Server lazy mapCatalogState (no startup DataStore custom-map lookup)"},
@@ -907,4 +922,26 @@ if ($client -notmatch '(?s)local backFromTrainBtn = UITheme\.createCommandSlot\(
     throw "TrainBack must use UITheme.createCommandSlot with Cancel full-bleed icon"
 }
 
-Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, isolated channel/room chat, Hangul fonts, ambiguous-syntax audit, no GetDebugId, full-bleed 2D art, PreloadAsync, zero red hover stroke, centered ButtonLabel, uniform 1px crimson console, Patrol/Back icons, 4-bay StarCraft PC HUD, mobile LobbyUiScale & compact MobileTacticalHud, PC/Mobile battlefield camera pan, Workspace.Terrain PBR sculpting & LostTemple environment overhaul, and 31-asset verification found"
+# Exact .scm-parsed LostTemple node & grid count regression checks
+$ltMinBlock = [regex]::Match($lostTemple, '(?s)local mineralNodes = \{(.*?)\n\}')
+if (-not $ltMinBlock.Success -or ([regex]::Matches($ltMinBlock.Groups[1].Value, 'frozenNode\(')).Count -ne 104) {
+    throw "LostTemple.luau must contain exact 104 .scm-parsed MineralNodes"
+}
+$ltGasBlock = [regex]::Match($lostTemple, '(?s)local gasNodes = \{(.*?)\n\}')
+if (-not $ltGasBlock.Success -or ([regex]::Matches($ltGasBlock.Groups[1].Value, 'frozenNode\(')).Count -ne 10) {
+    throw "LostTemple.luau must contain exact 10 .scm-parsed GasNodes"
+}
+$ltStartBlock = [regex]::Match($lostTemple, '(?s)StartLocations = table\.freeze\(\{(.*?)\n\t\}\),')
+if (-not $ltStartBlock.Success -or ([regex]::Matches($ltStartBlock.Groups[1].Value, 'Team = ')).Count -ne 4) {
+    throw "LostTemple.luau must contain exact 4 .scm-parsed StartLocations"
+}
+$ltRampBlock = [regex]::Match($lostTemple, '(?s)Ramps = table\.freeze\(\{(.*?)\n\t\}\),')
+if (-not $ltRampBlock.Success -or ([regex]::Matches($ltRampBlock.Groups[1].Value, 'frozenRamp\(')).Count -ne 9) {
+    throw "LostTemple.luau must contain exact 9 Ramps (4 main + 1 west ridge + 4 central temple)"
+}
+$ltGridBlock = [regex]::Match($lostTemple, '(?s)local terrainGrid = table\.freeze\(\{(.*?)\n\}\)')
+if (-not $ltGridBlock.Success -or ([regex]::Matches($ltGridBlock.Groups[1].Value, '"[WGDTXHIRCK]{64}"')).Count -ne 64) {
+    throw "LostTemple.luau must contain exact 64x64 .scm-parsed TerrainGrid rows"
+}
+
+Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, optional-service startup, isolated channel/room chat, Hangul fonts, ambiguous-syntax audit, no GetDebugId, full-bleed 2D art, PreloadAsync, zero red hover stroke, centered ButtonLabel, uniform 1px crimson console, Patrol/Back icons, 4-bay StarCraft PC HUD, mobile LobbyUiScale & compact MobileTacticalHud, PC/Mobile battlefield camera pan, authentic SC1 .scm Jungle World LostTemple (104 minerals, 10 geysers, 4 spawns, 9 ramps, 64x64 TerrainGrid) & PBR rendering, and 31-asset verification found"

@@ -1,13 +1,12 @@
--- Starfall Command Official 4-Player Symmetrical RTS Map: Lost Temple (로스트 템플)
--- Classic StarCraft-inspired 4-player tactical battlefield (280 x 280):
---   * 4 symmetrical high-ground Main Base Plateaus (12:00 N, 3:00 E, 6:00 S, 9:00 W)
---     each with 1 narrow choke ramp, curved 7-patch mineral crescent, and 1 gas geyser.
---   * 4 low-ground Natural Expansions (앞마당 멀티) right outside each main choke ramp
---     with 6 mineral patches and 1 gas geyser.
---   * Central Temple High-Ground Plateau at (0, 0) with 4 symmetrical N/E/S/W ramps
---     activating the high-ground combat hit-chance bonus, encircled by wide flanking lanes.
---   * 4 raised Corner Island Expansions (NE, SE, SW, NW) isolated by impassable abyssal
---     chasms (air-only access for Dropship/Valkyrie/Battlecruiser) with rich minerals & gas.
+-- Starfall Command Official 4-Player Classic Map: Lost Temple (로스트 템플)
+-- Faithfully reconstructed from authentic StarCraft 1 "(4)The Lost Temple.scm" (128x128, ERA=4 Jungle World):
+--   * World scale: 320 x 320 studs (exact 2.5 studs per StarCraft tile, centered at 0, 0).
+--   * 4 authentic high-ground Main Base Plateaus (12:00 North, 2:00 East, 6:00 South, 8:00 West)
+--     each with its exact .scm Start Location, 8-patch mineral crescent, 1 Vespene geyser, and choke ramp.
+--   * 4 low-ground Natural Expansions (8 minerals + 1 geyser each) + 4 inner mineral-only expansions (6 minerals each).
+--   * 2 water-isolated Corner Island Expansions (NW & SE Islands, 8 minerals + 1 geyser each, air-only access).
+--   * Central Temple Stone Plaza & 4-ramp High-Ground Xel'Naga Sanctum + 4 authentic Jungle overlook ridges.
+--   * Exact 64x64 TerrainGrid (5 studs/cell) parsed from MTXM+ISOM for 3D PBR Workspace.Terrain & 2D minimap parity.
 
 local HIGH_Y = 8
 
@@ -57,175 +56,366 @@ local function frozenNode(x: number, y: number, z: number, amount: number)
 	})
 end
 
--- Helper to rotate a 2D point clockwise by 90*quarterTurns degrees (Y-up, +X East, +Z South)
-local function rotateCW(x: number, z: number, quarterTurns: number): (number, number)
-	local q = quarterTurns % 4
-	if q == 1 then
-		return -z, x
-	elseif q == 2 then
-		return -x, -z
-	elseif q == 3 then
-		return z, -x
-	end
-	return x, z
-end
-
-local mineralNodes = {}
-local gasNodes = {}
-
--- 1. Four symmetrical Main Base curved mineral crescents (7 patches each = 28) + 1 Gas each (4)
-local northMainMinerals = {
-	{-22, -118},
-	{-15, -122},
-	{-8, -125},
-	{0, -126},
-	{8, -125},
-	{15, -122},
-	{22, -118},
+-- Exact 104 StarCraft 1 Lost Temple Mineral Fields (4 mains x8, 4 naturals x8, 4 inner expansions x6, 2 corner islands x8)
+local mineralNodes = {
+	frozenNode(-10, 9, -156.25, 1500),
+	frozenNode(-5, 9, -156.25, 1500),
+	frozenNode(0, 9, -156.25, 1500),
+	frozenNode(5, 9, -156.25, 1500),
+	frozenNode(75, 1, -156.25, 1500),
+	frozenNode(82.5, 1, -156.25, 1500),
+	frozenNode(-150, 9, -153.75, 1500),
+	frozenNode(-12.5, 9, -153.75, 1500),
+	frozenNode(-2.5, 9, -153.75, 1500),
+	frozenNode(7.5, 9, -153.75, 1500),
+	frozenNode(65, 1, -153.75, 1500),
+	frozenNode(70, 1, -153.75, 1500),
+	frozenNode(77.5, 1, -153.75, 1500),
+	frozenNode(87.5, 1, -153.75, 1500),
+	frozenNode(-152.5, 9, -151.25, 1500),
+	frozenNode(-17.5, 9, -151.25, 1500),
+	frozenNode(62.5, 1, -151.25, 1500),
+	frozenNode(92.5, 1, -151.25, 1500),
+	frozenNode(-155, 9, -146.25, 1500),
+	frozenNode(-152.5, 9, -143.75, 1500),
+	frozenNode(-152.5, 9, -138.75, 1500),
+	frozenNode(-150, 9, -133.75, 1500),
+	frozenNode(-150, 9, -131.25, 1500),
+	frozenNode(-147.5, 9, -128.75, 1500),
+	frozenNode(152.5, 9, -98.75, 1500),
+	frozenNode(-52.5, 1, -96.25, 1500),
+	frozenNode(155, 9, -96.25, 1500),
+	frozenNode(-52.5, 1, -93.75, 1500),
+	frozenNode(-52.5, 1, -91.25, 1500),
+	frozenNode(155, 9, -91.25, 1500),
+	frozenNode(-50, 1, -88.75, 1500),
+	frozenNode(152.5, 9, -88.75, 1500),
+	frozenNode(-47.5, 1, -86.25, 1500),
+	frozenNode(155, 9, -86.25, 1500),
+	frozenNode(-42.5, 1, -83.75, 1500),
+	frozenNode(155, 9, -81.25, 1500),
+	frozenNode(152.5, 9, -78.75, 1500),
+	frozenNode(150, 9, -76.25, 1500),
+	frozenNode(57.5, 1, -56.25, 1500),
+	frozenNode(60, 1, -53.75, 1500),
+	frozenNode(62.5, 1, -51.25, 1500),
+	frozenNode(62.5, 1, -48.75, 1500),
+	frozenNode(65, 1, -46.25, 1500),
+	frozenNode(65, 1, -43.75, 1500),
+	frozenNode(-77.5, 1, -41.25, 1500),
+	frozenNode(-72.5, 1, -41.25, 1500),
+	frozenNode(-65, 1, -41.25, 1500),
+	frozenNode(-150, 1, -38.75, 1500),
+	frozenNode(-85, 1, -38.75, 1500),
+	frozenNode(-80, 1, -38.75, 1500),
+	frozenNode(-62.5, 1, -38.75, 1500),
+	frozenNode(-152.5, 1, -33.75, 1500),
+	frozenNode(-155, 1, -31.25, 1500),
+	frozenNode(-152.5, 1, -28.75, 1500),
+	frozenNode(-155, 1, -26.25, 1500),
+	frozenNode(-155, 1, -23.75, 1500),
+	frozenNode(-152.5, 1, -21.25, 1500),
+	frozenNode(-152.5, 1, -18.75, 1500),
+	frozenNode(150, 1, -11.25, 1500),
+	frozenNode(152.5, 1, -8.75, 1500),
+	frozenNode(152.5, 1, -6.25, 1500),
+	frozenNode(155, 1, -1.25, 1500),
+	frozenNode(152.5, 1, 1.25, 1500),
+	frozenNode(152.5, 1, 6.25, 1500),
+	frozenNode(150, 1, 8.75, 1500),
+	frozenNode(147.5, 1, 11.25, 1500),
+	frozenNode(-152.5, 9, 53.75, 1500),
+	frozenNode(-155, 9, 56.25, 1500),
+	frozenNode(-155, 9, 61.25, 1500),
+	frozenNode(-152.5, 9, 63.75, 1500),
+	frozenNode(-155, 9, 66.25, 1500),
+	frozenNode(-155, 9, 68.75, 1500),
+	frozenNode(-152.5, 9, 73.75, 1500),
+	frozenNode(-27.5, 1, 73.75, 1500),
+	frozenNode(-150, 9, 76.25, 1500),
+	frozenNode(-25, 1, 76.25, 1500),
+	frozenNode(-20, 1, 76.25, 1500),
+	frozenNode(-20, 1, 78.75, 1500),
+	frozenNode(-15, 1, 78.75, 1500),
+	frozenNode(-10, 1, 78.75, 1500),
+	frozenNode(152.5, 9, 123.75, 1500),
+	frozenNode(155, 9, 126.25, 1500),
+	frozenNode(155, 9, 131.25, 1500),
+	frozenNode(155, 9, 133.75, 1500),
+	frozenNode(152.5, 9, 138.75, 1500),
+	frozenNode(155, 9, 141.25, 1500),
+	frozenNode(152.5, 9, 143.75, 1500),
+	frozenNode(150, 9, 146.25, 1500),
+	frozenNode(-100, 9, 148.75, 1500),
+	frozenNode(-100, 9, 151.25, 1500),
+	frozenNode(0, 1, 151.25, 1500),
+	frozenNode(30, 1, 151.25, 1500),
+	frozenNode(-95, 9, 153.75, 1500),
+	frozenNode(-87.5, 9, 153.75, 1500),
+	frozenNode(-82.5, 9, 153.75, 1500),
+	frozenNode(-75, 9, 153.75, 1500),
+	frozenNode(5, 1, 153.75, 1500),
+	frozenNode(12.5, 1, 153.75, 1500),
+	frozenNode(27.5, 1, 153.75, 1500),
+	frozenNode(-92.5, 9, 156.25, 1500),
+	frozenNode(-80, 9, 156.25, 1500),
+	frozenNode(10, 1, 156.25, 1500),
+	frozenNode(15, 1, 156.25, 1500),
+	frozenNode(22.5, 1, 156.25, 1500),
 }
-for quarter = 0, 3 do
-	for _, pt in northMainMinerals do
-		local rx, rz = rotateCW(pt[1], pt[2], quarter)
-		table.insert(mineralNodes, frozenNode(rx, HIGH_Y + 1, rz, 1500))
-	end
-	local gx, gz = rotateCW(-24, -106, quarter)
-	table.insert(gasNodes, frozenNode(gx, HIGH_Y + 1.5, gz, 2000))
-end
 
--- 2. Four symmetrical Natural Expansions right outside each Main Ramp (6 patches each = 24) + 1 Gas each (4)
-local northNaturalMinerals = {
-	{42, -74},
-	{47, -70},
-	{50, -64},
-	{50, -58},
-	{46, -53},
-	{40, -50},
+-- Exact 10 StarCraft 1 Lost Temple Vespene Geysers (4 mains, 4 naturals, 2 corner islands)
+local gasNodes = {
+	frozenNode(-135, 9.5, -155, 5000),
+	frozenNode(-20, 9.5, -142.5, 5000),
+	frozenNode(95, 1.5, -140, 5000),
+	frozenNode(135, 9.5, -102.5, 5000),
+	frozenNode(-135, 1.5, -42.5, 5000),
+	frozenNode(135, 1.5, 12.5, 5000),
+	frozenNode(-137.5, 9.5, 50, 5000),
+	frozenNode(-102.5, 9.5, 140, 5000),
+	frozenNode(32.5, 1.5, 142.5, 5000),
+	frozenNode(140, 9.5, 147.5, 5000),
 }
-for quarter = 0, 3 do
-	for _, pt in northNaturalMinerals do
-		local rx, rz = rotateCW(pt[1], pt[2], quarter)
-		table.insert(mineralNodes, frozenNode(rx, 1, rz, 1500))
-	end
-	local gx, gz = rotateCW(28, -74, quarter)
-	table.insert(gasNodes, frozenNode(gx, 1.5, gz, 2000))
-end
 
--- 3. Four symmetrical Corner Island rich expansions (6 patches each = 24) + 1 Gas each (4)
-local neIslandMinerals = {
-	{116, -130},
-	{122, -128},
-	{127, -125},
-	{130, -120},
-	{130, -114},
-	{127, -108},
-}
-for quarter = 0, 3 do
-	for _, pt in neIslandMinerals do
-		local rx, rz = rotateCW(pt[1], pt[2], quarter)
-		table.insert(mineralNodes, frozenNode(rx, HIGH_Y + 1, rz, 1800))
-	end
-	local gx, gz = rotateCW(106, -128, quarter)
-	table.insert(gasNodes, frozenNode(gx, HIGH_Y + 1.5, gz, 2500))
-end
+-- Exact 64x64 Terrain Grid (5 studs/cell) parsed from .scm MTXM+ISOM:
+-- W=Water, G=JungleGrass, D=JungleDirt, T=TemplePlaza, X=CentralTempleHigh, H=HighPlateau, I=IslandPlateau, R=Ramp, C=Cliff, K=TempleWall
+local terrainGrid = table.freeze({
+	"IIIIIIIIIIIWWWWWWWWWWWHHHHHHHHHHHHHHHHHHHHCGGGTTGGGGGGGCHHHHHHHH",
+	"IIIIIIIIIIIWWWWWWWWWWWHHHHHHHHHHHHHHHHHHHHCGGGTTDDDGGGGCHHHHHHHH",
+	"IIIIIIIIIIIWWWWGWWWWWWHHHHHHHHHHHHHHHHHHHHCGGGGDDDDDGGGCHHHHHHHH",
+	"IIIIIIIIIIIWWWWWWWWWWCHHHHHHHHHHHHHHHHHHHHCGGGDDDDDGGGGCCCCCCCCC",
+	"IIIIIIIIIIIWWWWWWWWGWCHHHHHHHHHHHHHHHHHHHHCGGGDDDDDGGGGGWWWGGGGG",
+	"IIIIIIIIIIIWWWWWWWWWWCHHHHHHHHHHHHHHHHHHHHCGGGGGDGGGGGGGWWWWWWWG",
+	"IIIIIIIIIIIWWWWWWWWWWCHHHHHHHHHHHHHHHHHHHHCGGGGGGGGGGGGGGWWWWWWW",
+	"IIIIIIIIIIIWWWWWWWWWGCHHHHHHHHHHHHHHHHHHHHCGGGGGGGGGWWWWWWWWWWWW",
+	"IIIIIIIIIIIWWWWWWWWGGCHHHHHHHHHHHHHHHHHRRRRGGGGGGGGGWWWWWWWGGGGG",
+	"IIIIIIIIIIIWWWWWWWWGGCCCCCCHHHHHHHHHHHHRRRRGGGGGGGGWWWWWWGGGGGGG",
+	"IIIIIIIIIIIWWWWWWWWGGGGGGGCHHHHHHHHHHHHRRRRGGGGGGGWWWWWCCCCCCCCC",
+	"WWWWWWWWWWWWWWWWWWGGGGGGGGCHHHHHHHHHHHHRRRRGGGGGGGCHHHHHHHHHHHHH",
+	"WWWWWWWWWWWWWWWWWGGGGGGGGGCHHHHHHHHHHHHCGGGGGGGGGGCHHHHHHHHHHHHH",
+	"WWWWWWWWWWWWWWWWWWWGGGGGGGCCCCCCCCCCCCCCGGGGGGGGGGCHHHHHHHHHHHHH",
+	"WWWWWWWWWWWWWWWWWWWGGGGGDDDDDGGGDGGGGGGGGGDGGGGGGGCHHHHHHHHHHHHH",
+	"WWWWWWWGGGGGWWWWWWWGGGGGDDDDDDDDDDDGDDDGDDDDDGGGGGCHHHHHHHHHHHHH",
+	"WWWCCCCGGGGGWWWWWWWWWWGGGGDDDDDDDDDDDDDDDDDDDGGCCCCHHHHHHHHHHHHH",
+	"HHHHHHCKGGGGGGGWWWWWWWWWWGGDDDDDDGGDDDDDDDDGGGGCHHHHHHHHHHHHHHHH",
+	"HHHHHHCGGGGGGGWWWWWWWWWWWGGGDDDDTTGGDDDDDDGGGGGCHHHHHHHHHHHHHHHH",
+	"HHHHHHCGGGGGGWWWWWWWWWWWWWGTGGDGTTTGGGDDDGGGGGGCHHHHHHHHHHHHHHHH",
+	"HHHHHHCGGGGGWWWWWWWWWWWWWTTTTTGGTTTTGGGGGGGGGGGCHHHHHHHHHHHHHHHH",
+	"CCRRRRCGGGGGWWWWWWWWWWWGGTTTTTGGTTTTGGGGGGGGGGGCHHHHHHHHHHHHHHHH",
+	"GGRRRRGGGGGGGGGGGGGGWWGGTGTTTTTTTTTTTTTTGGGGGGGCHHHHHHHHHHHHHHHH",
+	"GGGGGGGGGGGGGGGGGGGGGGTTTTTTTTTTTGTTTTTTTTGGGGGCHHHHHHHHHHHHHHHH",
+	"GGDDDDDGGGGGGGGGGGGGTTTTTTTTTTTRRRRTTTTTTTTTGGGCHHHHHHHHHHHHHHHH",
+	"GDDDDDDDGGGGGGGGGGTTTTTTTGGGGTTRRRRTTGGGGTTTTTGCCCCHHHHHHHHHHHHH",
+	"GDDDDDDGGGGGGGTTTTTTTTTGGGTCCCCRRRRCCCCGTGGGTTTTGGCCCCRRRRCCCCCC",
+	"GGDDDDDGGGGGTTTTTTTTTGGGTTTCXXXXXXXXXXCTTTGGGTTTTGGGGGRRRRGGGGGG",
+	"GGGGDGGGGGGTTTTTTTTTTGGGTTTCXXXXXXXXXXCTTTTGGGTTTTGGGGRRRRGGGGGG",
+	"GGGGGGCCCCCCCCCTTTTTTTTTTKKCXXXXXXXXXXCKKTTTTTTTTTTGGGRRRRGGGGGG",
+	"GGGRRRRHHHHHHHCTTTTTTTTTTRRRXXXXXXXXXXRRRTTTTTTTTTGGGGGGGGGGDDDG",
+	"GGGRRRRHHHHHHHCGTTTTTKKTTRRRXXXXXXXXXXRRRTTKKTTTGGCCCCCCCCCDDDDD",
+	"GGGRRRRHHHHHHHCGTTTTTKKTTRRRXXXXXXXXXXRRRTTKKTTTGGCHHHHHHHCDDDDG",
+	"GGGRRRRHHHHHHHCGTTTTTTTTTTTCXXXXXXXXXXCTTTTTTTTTGGCHHHHHHHCDDDDG",
+	"CCCCCCCHHHHHHHCCTTTTTGGTTKKCXXXXXXXXXXCKKTTGGTTTTGCHHHHHHHGGDGGG",
+	"HHHHHHHHHHHHHHHCTTTTTGGGTTTCXXXXXXXXXXCTTTGGGTTTTTCHHHHHHHCGGGGG",
+	"HHHHHHHHHHHHHHHCGGTTTTTGGGTCCCCRRRRCCCCTTGGGTTTTTTCHHHHHHHCGGGGG",
+	"HHHHHHHHHHHHHHHCGGGGTTTTTGGGGTTRRRRTTGGGGGTTTTGGGWWHHHHHHHCKGGGG",
+	"HHHHHHHHHHHHHHHCGGGGTTTTTTTTTTTRRRRTTTTTTTTTGGWWWWWCCCCCCCCGGKGG",
+	"HHHHHHHHHHHHHHHCGGGGGTTTTTTTTTTTTTTTTTTTTTTTTGWWWWWWGGGGGKGGGGGG",
+	"HHHHHHHHHHHHHHHCGGGGGGTTTTTTTTTTTTTTTTTTTTTTWWWWWWWWGGGGGGGGGGGK",
+	"HHHHHHHHHHHHHHHCGGGGGGGTTTTTTTDDTTTTTTTTTTTGWWWWWWWGGGGGGGGGGGGG",
+	"HHHHHHHHHHHHHHHCGGGGGGGGTTTTGDDDDDTTGGGGTTWWWWWWWWWWWGGGGGGGGGGG",
+	"HHHHHHHHHHHHHHHCGGGGGGDDDDDDDGDDDGTTGGWWWGWWWWWWWWWWWWWGGGGGGGGG",
+	"HHHHHHHHHHHHHHHCGGGGGGDDDDDDDDDDDDGWWGWWWWWWWWWWWGGGWWWWWGGGGGGG",
+	"HHHHHHHHHHHHHHHCGGGGGGDDDDDDDDDDDDDWWWWWWWWWWGWWWWGGWWWWWWWWWWWG",
+	"HHHHHHHHHHHHHHHCGGGGDDDDDDDDDDDDDDDGGGGGGGGGGGWWWWGGWWWWWWWWWWWW",
+	"HHHHHHHHHHHHHHHCGGGGDDDDDDDGGGGGDDDDDGGGGGGGKGWWWGGWWWGWWWWWWWWW",
+	"HHHHHHHHHHHHHHHCGGGGGGDGGGGGGGGDDDDDDGGCCCCCCCWWWWGWWWWWWWWWWWWW",
+	"CCCCCCCCCCCCCCCCGCCCCCCCCCCGGGGGDDDGDGGCHHHHHHHWWWWWWWWWWWWWWWWW",
+	"GGGGGGGGGGGGGGGGGCHHHHHHHHCGGGGGDDDDDDGCHHHHHHHWWWWWWWWWWWWWWWWW",
+	"GGCCCCCCCCCCCCCCCCHHHHHHHHCCCGGGGGDDDGGCHHHHHHHCWWWWWWWWWWWWWWWW",
+	"WGCHHHHHHHHHHHHHHHHHHHHHHHHHCGGGGGDDDGGCHHHHHHHCWWWWWWWIIIIIIIII",
+	"WGCHHHHHHHHHHHHHHHHHHHHHHHHHCGGGGGDDDDGCHHHHHHHCWWWWWWWIIIIIIIII",
+	"WWWHHHHHHHHHHHHHHHHHHHHHHHHHRRRRGGGGDGGCHHHHHHHCGWWWWWWIIIIIIIII",
+	"WWWHHHHHHHHHHHHHHHHHHHHHHHHHRRRRGGGGGGGCHHHHHHHCWWWWWWWIIIIIIIII",
+	"WWWHHHHHHHHHHHHHHHHHHHHHHHHHRRRRGGGGGGGCHHHHHHHCWWWWWWWIIIIIIIII",
+	"WWWHHHHHHHHHHHHHHHHHHHHHHHHHRRRRGGDGGGGCHHHHHHHCWWWWWWWIIIIIIIII",
+	"WWWHHHHHHHHHHHHHHHHHHHHHHHHHCGGGDDDDDGGCHHHHHHHCWWWWWWWIIIIIIIII",
+	"WWWHHHHHHHHHHHHHHHHHHHHHHHHHCGGDDDDDDGGCCCCCCCCCWWWWWWWIIIIIIIII",
+	"WWWHHHHHHHHHHHHHHHHHHHHHHHHHCGGDDDDDDDGGGGGGGGGGGWWWWWWIIIIIIIII",
+	"WWWHHHHHHHHHHHHHHHHHHHHHHHHHCGGGDDDDDGGGGGGGGGGGGGWWWWWIIIIIIIII",
+	"WGCHHHHHHHHHHHHHHHHHHHHHHHHHCGGGGGGGGGGGGGGGGGGGGWWWWWWIIIIIIIII",
+	"GGCHHHHHHHHHHHHHHHHHHHHHHHHHCGGGGGGGGGGGGGGGGGGGGWWWWWWIIIIIIIII",
+})
 
 return table.freeze({
 	MapId = "LostTemple",
-	Version = "1.0.0",
+	Version = "2.0.0",
 	MapName = "Lost Temple",
-	Description = "Classic 4-player symmetrical temple battlefield with 4 high-ground main plateaus, natural expansions, a 4-ramp central temple high ground, and 4 air-only corner island expansions.",
-	MapSize = table.freeze({Width = 280, Length = 280}),
-	Terrain = "Temple",
+	Description = "Authentic StarCraft 1 Lost Temple (128x128 Jungle World): 4 high-ground main bases (12/2/6/8 o'clock), 4 naturals, 4 inner mineral expansions, 2 water-isolated corner islands (NW/SE), central Xel'Naga temple plaza, 104 minerals, and 10 Vespene geysers.",
+	MapSize = table.freeze({Width = 320, Length = 320}),
+	Terrain = "JungleTemple",
+	TerrainType = "JungleTemple",
+	TerrainGrid = terrainGrid,
+	SourceTileset = "Jungle",
+	SourceDimensions = table.freeze({Width = 128, Height = 128}),
 	Height = table.freeze({Ground = 0, Base = HIGH_Y, Ridge = 10, Chasm = -6}),
 	WalkableAreas = table.freeze({
-		table.freeze({XMin = -140, XMax = 140, ZMin = -140, ZMax = 140, Height = 0}),
+		table.freeze({XMin = -160, XMax = 160, ZMin = -160, ZMax = 160, Height = 0}),
 	}),
 	HighGroundAreas = table.freeze({
-		-- 4 Main Base Plateaus (12:00 North, 3:00 East, 6:00 South, 9:00 West)
-		frozenRect(-36, 36, -134, -86, HIGH_Y, "MainBase", "NorthMainPlateau"),
-		frozenRect(86, 134, -36, 36, HIGH_Y, "MainBase", "EastMainPlateau"),
-		frozenRect(-36, 36, 86, 134, HIGH_Y, "MainBase", "SouthMainPlateau"),
-		frozenRect(-134, -86, -36, 36, HIGH_Y, "MainBase", "WestMainPlateau"),
-		-- Central Temple High-Ground Plateau
-		frozenRect(-30, 30, -30, 30, HIGH_Y, "CentralTemple", "CentralTemplePlateau"),
-		-- 4 Corner Island Expansions (NE, SE, SW, NW)
-		frozenRect(98, 136, -136, -98, HIGH_Y, "Island", "NEIslandPlateau"),
-		frozenRect(98, 136, 98, 136, HIGH_Y, "Island", "SEIslandPlateau"),
-		frozenRect(-136, -98, 98, 136, HIGH_Y, "Island", "SWIslandPlateau"),
-		frozenRect(-136, -98, -136, -98, HIGH_Y, "Island", "NWIslandPlateau"),
+		frozenRect(-50, 35, -160, -115, HIGH_Y, "MainBase", "NorthMainPlateau"),
+		frozenRect(-25, 35, -115, -95, HIGH_Y, "MainBase", "NorthMainSouthDeck"),
+		frozenRect(35, 50, -160, -120, HIGH_Y, "MainBase", "NorthMainEastDeck"),
+		frozenRect(95, 160, -105, -30, HIGH_Y, "MainBase", "EastMainPlateau"),
+		frozenRect(80, 95, -75, -35, HIGH_Y, "MainBase", "EastMainWestShelf"),
+		frozenRect(-160, -85, 15, 85, HIGH_Y, "MainBase", "WestMainPlateau"),
+		frozenRect(-125, -90, -10, 15, HIGH_Y, "MainBase", "WestMainNorthNeck"),
+		frozenRect(-145, -20, 100, 160, HIGH_Y, "MainBase", "SouthMainPlateau"),
+		frozenRect(-70, -30, 90, 100, HIGH_Y, "MainBase", "SouthMainNorthTip"),
+		frozenRect(-20, 30, -25, 20, HIGH_Y, "CentralTemple", "CentralTemplePlateau"),
+		frozenRect(-160, -105, -160, -105, HIGH_Y, "Island", "NWIslandPlateau"),
+		frozenRect(115, 160, 100, 160, HIGH_Y, "Island", "SEIslandPlateau"),
+		frozenRect(-160, -130, -75, -57, HIGH_Y, "Ridge", "WestRidgePlateau"),
+		frozenRect(95, 130, 0, 30, HIGH_Y, "Ridge", "EastRidgePlateau"),
+		frozenRect(40, 75, 85, 135, HIGH_Y, "Ridge", "SERidgePlateau"),
+		frozenRect(120, 160, -160, -145, HIGH_Y, "Ridge", "NERidgePlateau"),
 	}),
 	Ramps = table.freeze({
-		-- 4 Main Base Choke Ramps (16 studs wide -> grid columns -6, 0, +6 open)
-		frozenRamp("NorthMainRamp", -8, 8, -88, -74, "Z", -1),
-		frozenRamp("EastMainRamp", 74, 88, -8, 8, "X", 1),
-		frozenRamp("SouthMainRamp", -8, 8, 74, 88, "Z", 1),
-		frozenRamp("WestMainRamp", -88, -74, -8, 8, "X", -1),
-		-- 4 Central Temple Ramps (N, E, S, W)
-		frozenRamp("TempleNorthRamp", -8, 8, -42, -28, "Z", 1),
-		frozenRamp("TempleEastRamp", 28, 42, -8, 8, "X", -1),
-		frozenRamp("TempleSouthRamp", -8, 8, 28, 42, "Z", -1),
-		frozenRamp("TempleWestRamp", -42, -28, -8, 8, "X", 1),
+		frozenRamp("NorthMainRamp", 35, 55, -120, -100, "X", -1),
+		frozenRamp("EastMainRamp", 112, 132, -30, -10, "Z", -1),
+		frozenRamp("WestMainRamp", -145, -125, -8, 12, "X", 1),
+		frozenRamp("SouthMainRamp", -20, 0, 108, 128, "X", -1),
+		frozenRamp("WestRidgeRamp", -148, -132, -57, -46, "Z", -1),
+		frozenRamp("TempleNorthRamp", -4, 14, -40, -25, "Z", 1),
+		frozenRamp("TempleEastRamp", 30, 45, -11, 7, "X", -1),
+		frozenRamp("TempleSouthRamp", -4, 14, 20, 35, "Z", -1),
+		frozenRamp("TempleWestRamp", -35, -20, -11, 7, "X", 1),
 	}),
-	-- Impassable deep abyssal chasms separating the 4 corner islands from mainland ground pathing
 	ImpassableAreas = table.freeze({
-		-- NE Chasm L-Moat
-		frozenRect(80, 96, -140, -80, -6, "Chasm", "NEChasmWest"),
-		frozenRect(96, 140, -96, -80, -6, "Chasm", "NEChasmSouth"),
-		-- SE Chasm L-Moat
-		frozenRect(80, 96, 80, 140, -6, "Chasm", "SEChasmWest"),
-		frozenRect(96, 140, 80, 96, -6, "Chasm", "SEChasmNorth"),
-		-- SW Chasm L-Moat
-		frozenRect(-96, -80, 80, 140, -6, "Chasm", "SWChasmEast"),
-		frozenRect(-140, -96, 80, 96, -6, "Chasm", "SWChasmNorth"),
-		-- NW Chasm L-Moat
-		frozenRect(-96, -80, -140, -80, -6, "Chasm", "NWChasmEast"),
-		frozenRect(-140, -96, -96, -80, -6, "Chasm", "NWChasmSouth"),
+		frozenRect(-105, -50, -160, -150, -6, "Chasm", "JungleWater_1"),
+		frozenRect(-105, -85, -150, -85, -6, "Chasm", "JungleWater_2"),
+		frozenRect(-80, -50, -150, -145, -6, "Chasm", "JungleWater_3"),
+		frozenRect(-85, -55, -145, -140, -6, "Chasm", "JungleWater_4"),
+		frozenRect(-85, -65, -140, -105, -6, "Chasm", "JungleWater_5"),
+		frozenRect(-60, -55, -140, -125, -6, "Chasm", "JungleWater_6"),
+		frozenRect(120, 135, -140, -130, -6, "Chasm", "JungleWater_7"),
+		frozenRect(-65, -60, -135, -120, -6, "Chasm", "JungleWater_8"),
+		frozenRect(135, 155, -135, -120, -6, "Chasm", "JungleWater_9"),
+		frozenRect(125, 135, -130, -115, -6, "Chasm", "JungleWater_10"),
+		frozenRect(155, 160, -130, -120, -6, "Chasm", "JungleWater_11"),
+		frozenRect(100, 125, -125, -110, -6, "Chasm", "JungleWater_12"),
+		frozenRect(95, 100, -115, -105, -6, "Chasm", "JungleWater_13"),
+		frozenRect(90, 95, -110, -105, -6, "Chasm", "JungleWater_14"),
+		frozenRect(100, 115, -110, -105, -6, "Chasm", "JungleWater_15"),
+		frozenRect(-160, -105, -105, -85, -6, "Chasm", "JungleWater_16"),
+		frozenRect(-85, -70, -105, -100, -6, "Chasm", "JungleWater_17"),
+		frozenRect(-85, -75, -100, -50, -6, "Chasm", "JungleWater_18"),
+		frozenRect(-75, -65, -95, -50, -6, "Chasm", "JungleWater_19"),
+		frozenRect(-160, -125, -85, -80, -6, "Chasm", "JungleWater_20"),
+		frozenRect(-100, -85, -85, -75, -6, "Chasm", "JungleWater_21"),
+		frozenRect(-160, -145, -80, -75, -6, "Chasm", "JungleWater_22"),
+		frozenRect(-65, -50, -80, -50, -6, "Chasm", "JungleWater_23"),
+		frozenRect(-50, -35, -75, -55, -6, "Chasm", "JungleWater_24"),
+		frozenRect(-90, -85, -70, -50, -6, "Chasm", "JungleWater_25"),
+		frozenRect(-95, -90, -65, -50, -6, "Chasm", "JungleWater_26"),
+		frozenRect(-35, -30, -65, -60, -6, "Chasm", "JungleWater_27"),
+		frozenRect(-100, -95, -60, -50, -6, "Chasm", "JungleWater_28"),
+		frozenRect(-50, -45, -55, -50, -6, "Chasm", "JungleWater_29"),
+		frozenRect(-60, -50, -50, -45, -6, "Chasm", "JungleWater_30"),
+		frozenRect(85, 95, 25, 60, -6, "Chasm", "JungleWater_31"),
+		frozenRect(70, 85, 30, 85, -6, "Chasm", "JungleWater_32"),
+		frozenRect(95, 100, 35, 45, -6, "Chasm", "JungleWater_33"),
+		frozenRect(60, 70, 40, 65, -6, "Chasm", "JungleWater_34"),
+		frozenRect(50, 60, 50, 70, -6, "Chasm", "JungleWater_35"),
+		frozenRect(95, 105, 50, 60, -6, "Chasm", "JungleWater_36"),
+		frozenRect(30, 45, 55, 70, -6, "Chasm", "JungleWater_37"),
+		frozenRect(105, 115, 55, 75, -6, "Chasm", "JungleWater_38"),
+		frozenRect(15, 25, 60, 70, -6, "Chasm", "JungleWater_39"),
+		frozenRect(45, 50, 60, 70, -6, "Chasm", "JungleWater_40"),
+		frozenRect(100, 105, 60, 160, -6, "Chasm", "JungleWater_41"),
+		frozenRect(115, 125, 60, 100, -6, "Chasm", "JungleWater_42"),
+		frozenRect(25, 30, 65, 70, -6, "Chasm", "JungleWater_43"),
+		frozenRect(60, 65, 65, 70, -6, "Chasm", "JungleWater_44"),
+		frozenRect(85, 90, 65, 75, -6, "Chasm", "JungleWater_45"),
+		frozenRect(125, 155, 65, 100, -6, "Chasm", "JungleWater_46"),
+		frozenRect(155, 160, 70, 100, -6, "Chasm", "JungleWater_47"),
+		frozenRect(95, 100, 75, 160, -6, "Chasm", "JungleWater_48"),
+		frozenRect(105, 110, 75, 160, -6, "Chasm", "JungleWater_49"),
+		frozenRect(85, 90, 80, 145, -6, "Chasm", "JungleWater_50"),
+		frozenRect(110, 115, 80, 160, -6, "Chasm", "JungleWater_51"),
+		frozenRect(75, 85, 85, 95, -6, "Chasm", "JungleWater_52"),
+		frozenRect(90, 95, 85, 160, -6, "Chasm", "JungleWater_53"),
+		frozenRect(80, 85, 95, 110, -6, "Chasm", "JungleWater_54"),
+		frozenRect(-160, -155, 100, 155, -6, "Chasm", "JungleWater_55"),
+		frozenRect(-155, -145, 110, 150, -6, "Chasm", "JungleWater_56"),
+		frozenRect(80, 85, 115, 140, -6, "Chasm", "JungleWater_57"),
+		frozenRect(85, 90, 150, 160, -6, "Chasm", "JungleWater_58"),
 	}),
-	-- Cliff walls enclosing each Main Base Plateau & Central Temple Plateau (ramps remain open)
 	Obstacles = table.freeze({
-		-- 12:00 North Main Base cliffs
-		frozenObstacle("NorthBaseWestCliff", -37, 4, -108, 6, HIGH_Y, 52),
-		frozenObstacle("NorthBaseEastCliff", 37, 4, -108, 6, HIGH_Y, 52),
-		frozenObstacle("NorthBaseSouthWestCliff", -21, 4, -85, 26, HIGH_Y, 6),
-		frozenObstacle("NorthBaseSouthEastCliff", 21, 4, -85, 26, HIGH_Y, 6),
-		-- 6:00 South Main Base cliffs
-		frozenObstacle("SouthBaseWestCliff", -37, 4, 108, 6, HIGH_Y, 52),
-		frozenObstacle("SouthBaseEastCliff", 37, 4, 108, 6, HIGH_Y, 52),
-		frozenObstacle("SouthBaseNorthWestCliff", -21, 4, 85, 26, HIGH_Y, 6),
-		frozenObstacle("SouthBaseNorthEastCliff", 21, 4, 85, 26, HIGH_Y, 6),
-		-- 3:00 East Main Base cliffs
-		frozenObstacle("EastBaseNorthCliff", 108, 4, -37, 52, HIGH_Y, 6),
-		frozenObstacle("EastBaseSouthCliff", 108, 4, 37, 52, HIGH_Y, 6),
-		frozenObstacle("EastBaseWestNorthCliff", 85, 4, -21, 6, HIGH_Y, 26),
-		frozenObstacle("EastBaseWestSouthCliff", 85, 4, 21, 6, HIGH_Y, 26),
-		-- 9:00 West Main Base cliffs
-		frozenObstacle("WestBaseNorthCliff", -108, 4, -37, 52, HIGH_Y, 6),
-		frozenObstacle("WestBaseSouthCliff", -108, 4, 37, 52, HIGH_Y, 6),
-		frozenObstacle("WestBaseEastNorthCliff", -85, 4, -21, 6, HIGH_Y, 26),
-		frozenObstacle("WestBaseEastSouthCliff", -85, 4, 21, 6, HIGH_Y, 26),
-		-- Central Temple 4 corner cliff bastions (4 symmetrical N/E/S/W ramps open at [-8, 8])
-		frozenObstacle("TempleNWNorthCliff", -20, 4, -29, 24, HIGH_Y, 6),
-		frozenObstacle("TempleNWWestCliff", -29, 4, -17, 6, HIGH_Y, 18),
-		frozenObstacle("TempleNENorthCliff", 20, 4, -29, 24, HIGH_Y, 6),
-		frozenObstacle("TempleNEEastCliff", 29, 4, -17, 6, HIGH_Y, 18),
-		frozenObstacle("TempleSESouthCliff", 20, 4, 29, 24, HIGH_Y, 6),
-		frozenObstacle("TempleSEEastCliff", 29, 4, 17, 6, HIGH_Y, 18),
-		frozenObstacle("TempleSWSouthCliff", -20, 4, 29, 24, HIGH_Y, 6),
-		frozenObstacle("TempleSWWestCliff", -29, 4, 17, 6, HIGH_Y, 18),
+		frozenObstacle("CliffWall_1", 52.5, 4, -140, 8, 8, 40),
+		frozenObstacle("CliffWall_2", 117.5, 4, -149.25, 8, 8, 21.5),
+		frozenObstacle("CliffWall_3", -52.5, 4, -127.5, 8, 8, 38),
+		frozenObstacle("CliffWall_4", 139.25, 4, -142.5, 41.5, 8, 8),
+		frozenObstacle("CliffWall_5", -37.5, 4, -112.5, 28, 8, 8),
+		frozenObstacle("CliffWall_6", -27.5, 4, -100, 8, 8, 23),
+		frozenObstacle("CliffWall_7", 136.75, 4, -108.25, 46.5, 8, 6.5),
+		frozenObstacle("CliffWall_8", 92.5, 4, -90, 8, 8, 33),
+		frozenObstacle("CliffWall_9", 37.5, 4, -94.25, 8, 8, 11.5),
+		frozenObstacle("CliffWall_10", 5, 4, -92.5, 63, 8, 8),
+		frozenObstacle("CliffWall_11", -135, 4, -77.5, 23, 8, 8),
+		frozenObstacle("CliffWall_12", 82.5, 4, -77.5, 18, 8, 8),
+		frozenObstacle("CliffWall_13", -127.5, 4, -62.5, 8, 8, 28),
+		frozenObstacle("CliffWall_14", 77.5, 4, -52.5, 8, 8, 48),
+		frozenObstacle("CliffWall_15", -154.25, 4, -52.5, 11.5, 8, 8),
+		frozenObstacle("CliffWall_16", 87.5, 4, -32.5, 18, 8, 8),
+		frozenObstacle("CliffWall_17", -15.75, 4, -27.5, 21.5, 8, 8),
+		frozenObstacle("CliffWall_18", 25.75, 4, -27.5, 21.5, 8, 8),
+		frozenObstacle("CliffWall_19", 100, 4, -27.5, 23, 8, 8),
+		frozenObstacle("CliffWall_20", 145, 4, -27.5, 30, 8, 5),
+		frozenObstacle("CliffWall_21", -22.5, 4, -17.5, 5, 8, 15),
+		frozenObstacle("CliffWall_22", 32.5, 4, -17.5, 5, 8, 15),
+		frozenObstacle("CliffWall_23", -107.5, 4, -12.5, 48, 8, 8),
+		frozenObstacle("CliffWall_24", -87.5, 4, 2.5, 8, 8, 28),
+		frozenObstacle("CliffWall_25", 112.5, 4, -2.5, 48, 8, 8),
+		frozenObstacle("CliffWall_26", 92.5, 4, 12.5, 8, 8, 28),
+		frozenObstacle("CliffWall_27", 132.5, 4, 4.25, 8, 8, 11.5),
+		frozenObstacle("CliffWall_28", -22.5, 4, 15, 5, 8, 20),
+		frozenObstacle("CliffWall_29", 32.5, 4, 15, 5, 8, 20),
+		frozenObstacle("CliffWall_30", -142.5, 4, 12.5, 35, 8, 5),
+		frozenObstacle("CliffWall_31", -82.5, 4, 50, 8, 8, 83),
+		frozenObstacle("CliffWall_32", 132.5, 4, 25.75, 8, 8, 21.5),
+		frozenObstacle("CliffWall_33", -13.25, 4, 22.5, 16.5, 8, 8),
+		frozenObstacle("CliffWall_34", 23.25, 4, 22.5, 16.5, 8, 8),
+		frozenObstacle("CliffWall_35", 112.5, 4, 32.5, 38, 8, 8),
+		frozenObstacle("CliffWall_36", 52.5, 4, 82.5, 38, 8, 8),
+		frozenObstacle("CliffWall_37", -121.75, 4, 87.5, 76.5, 8, 8),
+		frozenObstacle("CliffWall_38", -50, 4, 87.5, 53, 8, 8),
+		frozenObstacle("CliffWall_39", 37.5, 4, 111.75, 8, 8, 56.5),
+		frozenObstacle("CliffWall_40", -72.5, 4, 95, 8, 8, 13),
+		frozenObstacle("CliffWall_41", -27.5, 4, 95, 8, 8, 13),
+		frozenObstacle("CliffWall_42", -112.5, 4, 97.5, 78, 8, 8),
+		frozenObstacle("CliffWall_43", -20, 4, 97.5, 13, 8, 8),
+		frozenObstacle("CliffWall_44", 77.5, 4, 117.5, 8, 8, 48),
+		frozenObstacle("CliffWall_45", -147.5, 4, 105, 8, 8, 13),
+		frozenObstacle("CliffWall_46", -17.5, 4, 105, 5, 8, 10),
+		frozenObstacle("CliffWall_47", -17.5, 4, 144.25, 8, 8, 31.5),
+		frozenObstacle("CliffWall_48", 57.5, 4, 137.5, 38, 8, 8),
+		frozenObstacle("CliffWall_49", -147.5, 4, 154.25, 8, 8, 11.5),
 	}),
 	MineralNodes = table.freeze(mineralNodes),
 	GasNodes = table.freeze(gasNodes),
 	StartLocations = table.freeze({
-		-- 12:00 North (Team 1, Slot 1)
-		table.freeze({Team = 1, Slot = 1, Position = frozenPoint(-4, HIGH_Y, -104)}),
-		-- 3:00 East (Team 1, Slot 2)
-		table.freeze({Team = 1, Slot = 2, Position = frozenPoint(100, HIGH_Y, 0)}),
-		-- 6:00 South (Team 2, Slot 1)
-		table.freeze({Team = 2, Slot = 1, Position = frozenPoint(-4, HIGH_Y, 104)}),
-		-- 9:00 West (Team 2, Slot 2)
-		table.freeze({Team = 2, Slot = 2, Position = frozenPoint(-110, HIGH_Y, 0)}),
+		-- 12:00 North (SC1 owner 2, tile 63.0, 7.5) -> CommandCenter at (-2.5, -141.25)
+		table.freeze({Team = 1, Slot = 1, Position = frozenPoint(-9.5, HIGH_Y, -141.25)}),
+		-- 2:00 East (SC1 owner 3, tile 119.0, 28.5) -> CommandCenter at (137.5, -88.75)
+		table.freeze({Team = 1, Slot = 2, Position = frozenPoint(130.5, HIGH_Y, -88.75)}),
+		-- 6:00 South (SC1 owner 1, tile 30.0, 120.5) -> CommandCenter at (-85, 141.25)
+		table.freeze({Team = 2, Slot = 1, Position = frozenPoint(-92, HIGH_Y, 141.25)}),
+		-- 8:00 West (SC1 owner 0, tile 9.0, 89.5) -> CommandCenter at (-137.5, 63.75)
+		table.freeze({Team = 2, Slot = 2, Position = frozenPoint(-144.5, HIGH_Y, 63.75)}),
 	}),
 	NeutralAreas = table.freeze({
-		table.freeze({Name = "CentralTemple", Position = frozenPoint(0, HIGH_Y, 0), Width = 52, Length = 52, Height = HIGH_Y}),
+		table.freeze({Name = "CentralTemple", Position = frozenPoint(5, HIGH_Y, -2.5), Width = 50, Length = 45, Height = HIGH_Y}),
 	}),
 	MaxPlayers = 4,
 	GameModes = table.freeze({"1:1", "2:2", "FFA"}),
@@ -233,20 +423,23 @@ return table.freeze({
 		Width = 128,
 		Height = 128,
 		Projection = "centered-bounds",
-		TerrainColor = "#8E7A5C",
-		BlockedColor = "#3A352E",
-		HighGroundColor = "#7B7263",
-		RampColor = "#A89B84",
-		ChasmColor = "#0D2645",
+		TerrainColor = "#2E5424",
+		DirtColor = "#5C4E32",
+		TempleColor = "#606B5A",
+		BlockedColor = "#1D2419",
+		HighGroundColor = "#586E3C",
+		IslandColor = "#6B6148",
+		RampColor = "#A39570",
+		ChasmColor = "#0C2D54",
 		SpawnColorTeam1 = "#5AB0FF",
 		SpawnColorTeam2 = "#FF7A66",
 	}),
 	minPlayers = 2,
 	maxPlayers = 4,
 	modes = table.freeze({"1:1", "2:2", "FFA"}),
-	size = 280,
+	size = 320,
 	id = "LostTemple",
 	name = "Lost Temple",
 	preview = "rbxassetid://0",
-	terrain = "temple",
+	terrain = "jungle_temple",
 })

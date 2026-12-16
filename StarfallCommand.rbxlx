@@ -2010,7 +2010,7 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["create.recommendedPlayers"] = "권장 플레이어: 1~{max}",
 		["create.mapDescDefault"] = "테라 연합 전술 전장 · 데이터 기반 공식 맵",
 		["map.lostTemple.name"] = "로스트 템플",
-		["map.lostTemple.desc"] = "4인 대칭 클래식 전장 · 12/3/6/9시 고지대 본진, 앞마당 멀티, 4방향 램프 중앙 신전 고지대, 공중 전용 4코너 섬 멀티",
+		["map.lostTemple.desc"] = "오리지널 4인 정글 월드 전장 · 12/2/6/8시 고지대 본진, 앞마당·내부 멀티, 4방향 중앙 젤나가 신전, 수로로 격리된 북서/남동 섬 멀티",
 		["create.confirmHotkey"] = "확인 [O]",
 		["create.cancelHotkey"] = "취소 [C]",
 		["create.teamOption"] = "{mode} ({count}인)",
@@ -2515,7 +2515,7 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["create.recommendedPlayers"] = "Recommended Players: 1-{max}",
 		["create.mapDescDefault"] = "Terra Federation Tactical Battlefield · Official Data Map",
 		["map.lostTemple.name"] = "Lost Temple",
-		["map.lostTemple.desc"] = "4-Player Symmetrical Classic · 12/3/6/9 o'clock high-ground main bases, natural expansions, 4-ramp central temple high ground, and 4 air-only corner island expansions.",
+		["map.lostTemple.desc"] = "Authentic 4-Player Jungle World Classic · 12/2/6/8 o'clock high-ground main bases, naturals & inner expansions, central Xel'Naga temple, and 2 water-isolated NW/SE island expansions.",
 		["create.confirmHotkey"] = "OK [O]",
 		["create.cancelHotkey"] = "Cancel [C]",
 		["create.teamOption"] = "{mode} ({count}P)",
@@ -2628,8 +2628,8 @@ local MAP_NAMES: {[string]: {ko: string, en: string}} = {
 
 local MAP_DESCRIPTIONS: {[string]: {ko: string, en: string}} = {
 	LostTemple = {
-		ko = "4인 대칭 클래식 전장 · 12/3/6/9시 고지대 본진, 앞마당 멀티, 4방향 램프 중앙 신전 고지대, 공중 전용 4코너 섬 멀티",
-		en = "4-Player Symmetrical Classic · 12/3/6/9 o'clock high-ground main bases, natural expansions, 4-ramp central temple high ground, and 4 air-only corner island expansions.",
+		ko = "오리지널 4인 정글 월드 전장 · 12/2/6/8시 고지대 본진, 앞마당·내부 멀티, 4방향 중앙 젤나가 신전, 수로로 격리된 북서/남동 섬 멀티",
+		en = "Authentic 4-Player Jungle World Classic · 12/2/6/8 o'clock high-ground main bases, naturals & inner expansions, central Xel'Naga temple, and 2 water-isolated NW/SE island expansions.",
 	},
 	LostCanyon = {
 		ko = "높은 능선과 좁은 협곡 길목, 중앙 가스 쟁탈전이 펼쳐지는 전장입니다.",
@@ -3229,6 +3229,9 @@ function MapRegistry:immutableSnapshot(mapId)
 	if typeof(mapModule.Ramps) == "table" then
 		snapshot.Ramps = table.clone(mapModule.Ramps)
 	end
+	if typeof(mapModule.TerrainGrid) == "table" then
+		snapshot.TerrainGrid = table.clone(mapModule.TerrainGrid)
+	end
 	snapshot.MapVersion = tonumber(mapModule.MapVersion) or 1
 	return snapshot, nil
 end
@@ -3584,9 +3587,16 @@ local function applyTacticalLighting(terrainType: string?)
 		Lighting.GeographicLatitude = 32
 		Lighting.ShadowSoftness = 0.22
 
+		local isJungleTemple = terrainType == "JungleTemple"
 		local isTemple = terrainType == "Temple"
-		if isTemple then
-			-- Warm classic desert-temple golden-hour sun with cool shadow contrast
+		if isJungleTemple then
+			-- Crisp bright-daylight StarCraft 1 Jungle World lighting with warm sun & rich emerald/stone contrast
+			Lighting.ClockTime = 14.2
+			Lighting.Brightness = 2.45
+			Lighting.ColorShift_Top = Color3.fromRGB(250, 246, 224)
+			Lighting.Ambient = Color3.fromRGB(62, 74, 58)
+			Lighting.OutdoorAmbient = Color3.fromRGB(88, 110, 118)
+		elseif isTemple then
 			Lighting.ClockTime = 15.2
 			Lighting.Brightness = 2.4
 			Lighting.ColorShift_Top = Color3.fromRGB(255, 238, 212)
@@ -3615,12 +3625,18 @@ local function applyTacticalLighting(terrainType: string?)
 			atmo.Name = "StarfallAtmosphere"
 			atmo.Parent = Lighting
 		end
-		atmo.Density = 0.22
-		atmo.Offset = if isTemple then 0.18 else 0.15
-		atmo.Color = if isTemple then Color3.fromRGB(234, 208, 174) else Color3.fromRGB(168, 194, 218)
-		atmo.Decay = if isTemple then Color3.fromRGB(122, 96, 70) else Color3.fromRGB(54, 72, 96)
-		atmo.Glare = if isTemple then 0.18 else 0.14
-		atmo.Haze = if isTemple then 0.92 else 0.8
+		atmo.Density = if isJungleTemple then 0.20 else 0.22
+		atmo.Offset = if isJungleTemple then 0.16 elseif isTemple then 0.18 else 0.15
+		atmo.Color = if isJungleTemple
+			then Color3.fromRGB(192, 224, 206)
+			elseif isTemple then Color3.fromRGB(234, 208, 174)
+			else Color3.fromRGB(168, 194, 218)
+		atmo.Decay = if isJungleTemple
+			then Color3.fromRGB(76, 108, 86)
+			elseif isTemple then Color3.fromRGB(122, 96, 70)
+			else Color3.fromRGB(54, 72, 96)
+		atmo.Glare = if isJungleTemple then 0.15 elseif isTemple then 0.18 else 0.14
+		atmo.Haze = if isJungleTemple then 0.78 elseif isTemple then 0.92 else 0.8
 
 		local bloomInst = Lighting:FindFirstChild("StarfallBloom")
 		local bloom: BloomEffect
@@ -3645,20 +3661,40 @@ local function applyTacticalLighting(terrainType: string?)
 			cc.Parent = Lighting
 		end
 		cc.Contrast = 0.08
-		cc.Saturation = if isTemple then 0.08 else 0.06
-		cc.TintColor = if isTemple then Color3.fromRGB(255, 246, 232) else Color3.fromRGB(246, 250, 255)
+		cc.Saturation = if isJungleTemple then 0.10 elseif isTemple then 0.08 else 0.06
+		cc.TintColor = if isJungleTemple
+			then Color3.fromRGB(248, 255, 244)
+			elseif isTemple then Color3.fromRGB(255, 246, 232)
+			else Color3.fromRGB(246, 250, 255)
 	end)
 end
 
 local function configureTerrainPalette(terrain: Terrain, terrainType: string)
 	pcall(function()
-		terrain.WaterColor = Color3.fromRGB(16, 48, 68)
-		terrain.WaterTransparency = 0.35
-		terrain.WaterWaveSize = 0.14
-		terrain.WaterWaveSpeed = 8
-		terrain.WaterReflectance = 0.45
+		if terrainType == "JungleTemple" then
+			-- Vivid deep StarCraft 1 Jungle World water & lush emerald/stone palette
+			terrain.WaterColor = Color3.fromRGB(14, 62, 86)
+			terrain.WaterTransparency = 0.32
+			terrain.WaterWaveSize = 0.14
+			terrain.WaterWaveSpeed = 8
+			terrain.WaterReflectance = 0.45
 
-		if terrainType == "Temple" then
+			terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(72, 116, 54))
+			terrain:SetMaterialColor(Enum.Material.LeafyGrass, Color3.fromRGB(58, 102, 46))
+			terrain:SetMaterialColor(Enum.Material.Ground, Color3.fromRGB(122, 98, 68))
+			terrain:SetMaterialColor(Enum.Material.Mud, Color3.fromRGB(92, 76, 54))
+			terrain:SetMaterialColor(Enum.Material.Rock, Color3.fromRGB(92, 96, 84))
+			terrain:SetMaterialColor(Enum.Material.Basalt, Color3.fromRGB(54, 58, 52))
+			terrain:SetMaterialColor(Enum.Material.Slate, Color3.fromRGB(118, 124, 112))
+			terrain:SetMaterialColor(Enum.Material.Cobblestone, Color3.fromRGB(128, 132, 116))
+			terrain:SetMaterialColor(Enum.Material.Concrete, Color3.fromRGB(148, 144, 126))
+		elseif terrainType == "Temple" then
+			terrain.WaterColor = Color3.fromRGB(16, 48, 68)
+			terrain.WaterTransparency = 0.35
+			terrain.WaterWaveSize = 0.14
+			terrain.WaterWaveSpeed = 8
+			terrain.WaterReflectance = 0.45
+
 			terrain:SetMaterialColor(Enum.Material.Sand, Color3.fromRGB(194, 166, 122))
 			terrain:SetMaterialColor(Enum.Material.Sandstone, Color3.fromRGB(168, 134, 94))
 			terrain:SetMaterialColor(Enum.Material.Ground, Color3.fromRGB(130, 108, 80))
@@ -3667,6 +3703,12 @@ local function configureTerrainPalette(terrain: Terrain, terrainType: string)
 			terrain:SetMaterialColor(Enum.Material.Slate, Color3.fromRGB(136, 128, 114))
 			terrain:SetMaterialColor(Enum.Material.Concrete, Color3.fromRGB(160, 148, 130))
 		elseif terrainType == "Canyon" then
+			terrain.WaterColor = Color3.fromRGB(16, 48, 68)
+			terrain.WaterTransparency = 0.35
+			terrain.WaterWaveSize = 0.14
+			terrain.WaterWaveSpeed = 8
+			terrain.WaterReflectance = 0.45
+
 			terrain:SetMaterialColor(Enum.Material.Sand, Color3.fromRGB(146, 120, 96))
 			terrain:SetMaterialColor(Enum.Material.Sandstone, Color3.fromRGB(124, 94, 76))
 			terrain:SetMaterialColor(Enum.Material.Ground, Color3.fromRGB(92, 82, 74))
@@ -3674,6 +3716,12 @@ local function configureTerrainPalette(terrain: Terrain, terrainType: string)
 			terrain:SetMaterialColor(Enum.Material.Basalt, Color3.fromRGB(54, 52, 58))
 			terrain:SetMaterialColor(Enum.Material.Slate, Color3.fromRGB(106, 108, 112))
 		else
+			terrain.WaterColor = Color3.fromRGB(16, 48, 68)
+			terrain.WaterTransparency = 0.35
+			terrain.WaterWaveSize = 0.14
+			terrain.WaterWaveSpeed = 8
+			terrain.WaterReflectance = 0.45
+
 			terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(96, 116, 82))
 			terrain:SetMaterialColor(Enum.Material.Ground, Color3.fromRGB(108, 100, 82))
 			terrain:SetMaterialColor(Enum.Material.Sandstone, Color3.fromRGB(138, 126, 102))
@@ -3684,10 +3732,63 @@ local function configureTerrainPalette(terrain: Terrain, terrainType: string)
 	end)
 end
 
+local function sculptJungleFloorFromGrid(terrain: Terrain, mapModule: any)
+	local grid = mapModule.TerrainGrid
+	if typeof(grid) ~= "table" or #grid == 0 then
+		return false
+	end
+	local size = mapModule.MapSize
+	local rows = #grid
+	local cols = #tostring(grid[1] or "")
+	if cols <= 0 then
+		return false
+	end
+	local cellW = size.Width / cols
+	local cellL = size.Length / rows
+	local halfW = size.Width * 0.5
+	local halfL = size.Length * 0.5
+
+	-- Horizontal run-length merged FillBlock painting for authentic .scm Jungle Grass / LeafyGrass / Dirt / Temple Plaza
+	for r = 1, rows do
+		local rowStr = tostring(grid[r] or "")
+		local zCenter = -halfL + (r - 0.5) * cellL
+		local c = 1
+		while c <= cols do
+			local ch = string.sub(rowStr, c, c)
+			local runEnd = c
+			while runEnd < cols and string.sub(rowStr, runEnd + 1, runEnd + 1) == ch do
+				runEnd += 1
+			end
+			local spanW = (runEnd - c + 1) * cellW
+			local xCenter = -halfW + ((c - 1) + (runEnd - c + 1) * 0.5) * cellW
+			if ch == "D" then
+				local mat = if (r + c) % 4 == 0 then Enum.Material.Mud else Enum.Material.Ground
+				terrain:FillBlock(CFrame.new(xCenter, -2, zCenter), Vector3.new(spanW + 0.5, 4, cellL + 0.5), mat)
+			elseif ch == "T" or ch == "K" then
+				local mat = if ch == "K" then Enum.Material.Slate else Enum.Material.Cobblestone
+				terrain:FillBlock(CFrame.new(xCenter, -2, zCenter), Vector3.new(spanW + 0.5, 4, cellL + 0.5), mat)
+			elseif ch == "G" and (r % 3 == 0) then
+				terrain:FillBlock(CFrame.new(xCenter, -2, zCenter), Vector3.new(spanW, 4, cellL), Enum.Material.LeafyGrass)
+			end
+			c = runEnd + 1
+		end
+	end
+	return true
+end
+
 local function sculptDesertFloorPatches(terrain: Terrain, mapModule: any, terrainType: string)
 	local size = mapModule.MapSize
 	local halfW = size.Width * 0.5
 	local halfL = size.Length * 0.5
+
+	if terrainType == "JungleTemple" then
+		if sculptJungleFloorFromGrid(terrain, mapModule) then
+			return
+		end
+		terrain:FillBlock(CFrame.new(0, -2, 0), Vector3.new(24, 4, size.Length * 0.58), Enum.Material.Ground)
+		terrain:FillBlock(CFrame.new(0, -2, 0), Vector3.new(size.Width * 0.58, 4, 24), Enum.Material.Ground)
+		return
+	end
 
 	if terrainType == "Temple" then
 		-- Packed badlands earth crossroads connecting the 4 main ramps & flanking ring around Central Temple
@@ -3741,9 +3842,12 @@ local function sculptPerimeterCanyonWalls(terrain: Terrain, mapModule: any, terr
 	local halfW = size.Width * 0.5
 	local halfL = size.Length * 0.5
 	local wallMat = Enum.Material.Rock
-	local capMat = if terrainType == "Temple" then Enum.Material.Sandstone else Enum.Material.Slate
+	local capMat = if terrainType == "JungleTemple"
+		then Enum.Material.LeafyGrass
+		elseif terrainType == "Temple" then Enum.Material.Sandstone
+		else Enum.Material.Slate
 
-	-- Raised natural canyon rim surrounding the playable battlefield so it feels like a real alien canyon
+	-- Raised natural cliff rim surrounding the playable battlefield so it never floats in empty space
 	local borderThick = 22
 	local borderCenterOff = 13
 	local rims = {
@@ -3759,8 +3863,8 @@ local function sculptPerimeterCanyonWalls(terrain: Terrain, mapModule: any, terr
 		terrain:FillBlock(capCf, capSz, capMat)
 	end
 
-	-- Organic rocky canyon rim outcrops along outer edges
-	local step = 34
+	-- Organic rocky rim outcrops along outer edges
+	local step = 36
 	for offset = -halfW + 18, halfW - 18, step do
 		local r1 = 5.5 + (math.abs(offset) % 3)
 		terrain:FillBall(Vector3.new(offset, 6, -halfL - 6), r1, wallMat)
@@ -3770,13 +3874,14 @@ local function sculptPerimeterCanyonWalls(terrain: Terrain, mapModule: any, terr
 	end
 end
 
-local function sculptAbyssalChasms(terrain: Terrain, mapModule: any)
+local function sculptAbyssalChasms(terrain: Terrain, mapModule: any, terrainType: string)
 	if typeof(mapModule.ImpassableAreas) ~= "table" then
 		return
 	end
 	local size = mapModule.MapSize
 	local halfW = size.Width * 0.5
 	local halfL = size.Length * 0.5
+	local isJungleTemple = terrainType == "JungleTemple"
 
 	for _, area in mapModule.ImpassableAreas do
 		local xMin = tonumber(area.XMin) or 0
@@ -3784,7 +3889,7 @@ local function sculptAbyssalChasms(terrain: Terrain, mapModule: any)
 		local zMin = tonumber(area.ZMin) or 0
 		local zMax = tonumber(area.ZMax) or 0
 		if area.Kind == "Chasm" then
-			-- Extend chasm slightly where it touches the outer map boundary so canyon water drains cleanly
+			-- Extend water channel slightly where it touches the outer map boundary so water drains cleanly
 			local carveXMin = if xMin <= -halfW + 2 then xMin - 24 else xMin
 			local carveXMax = if xMax >= halfW - 2 then xMax + 24 else xMax
 			local carveZMin = if zMin <= -halfL + 2 then zMin - 24 else zMin
@@ -3795,12 +3900,17 @@ local function sculptAbyssalChasms(terrain: Terrain, mapModule: any)
 			local cx = (carveXMin + carveXMax) * 0.5
 			local cz = (carveZMin + carveZMax) * 0.5
 
-			-- Carve deep canyon chasm down to Y = -14
-			terrain:FillBlock(CFrame.new(cx, 2, cz), Vector3.new(cw, 32, cl), Enum.Material.Air)
-			-- Dark basalt abyssal canyon floor at Y = -18..-13
-			terrain:FillBlock(CFrame.new(cx, -15.5, cz), Vector3.new(cw + 8, 5, cl + 8), Enum.Material.Basalt)
-			-- Deep glowing alien teal canyon water filled up to exact Y = -5
-			terrain:FillBlock(CFrame.new(cx, -9, cz), Vector3.new(cw, 8, cl), Enum.Material.Water)
+			if isJungleTemple then
+				-- Authentic Jungle World water channels: carve cleanly to Y = -12 seabed, vivid deep jungle-teal Water up to Y = -3.5
+				terrain:FillBlock(CFrame.new(cx, 2, cz), Vector3.new(cw, 28, cl), Enum.Material.Air)
+				terrain:FillBlock(CFrame.new(cx, -14, cz), Vector3.new(cw + 6, 4, cl + 6), Enum.Material.Basalt)
+				terrain:FillBlock(CFrame.new(cx, -7.75, cz), Vector3.new(cw, 8.5, cl), Enum.Material.Water)
+			else
+				-- Carve deep canyon chasm down to Y = -14
+				terrain:FillBlock(CFrame.new(cx, 2, cz), Vector3.new(cw, 32, cl), Enum.Material.Air)
+				terrain:FillBlock(CFrame.new(cx, -15.5, cz), Vector3.new(cw + 8, 5, cl + 8), Enum.Material.Basalt)
+				terrain:FillBlock(CFrame.new(cx, -9, cz), Vector3.new(cw, 8, cl), Enum.Material.Water)
+			end
 		else
 			local w = math.max(4, xMax - xMin)
 			local l = math.max(4, zMax - zMin)
@@ -3817,11 +3927,12 @@ local function sculptAbyssalChasms(terrain: Terrain, mapModule: any)
 	end
 end
 
-local function sculptHighGroundPlateaus(terrain: Terrain, mapModule: any)
+local function sculptHighGroundPlateaus(terrain: Terrain, mapModule: any, terrainType: string)
 	if typeof(mapModule.HighGroundAreas) ~= "table" then
 		return
 	end
 	local ramps = mapModule.Ramps
+	local isJungleTemple = terrainType == "JungleTemple"
 
 	for _, area in mapModule.HighGroundAreas do
 		local xMin = tonumber(area.XMin) or 0
@@ -3835,45 +3946,65 @@ local function sculptHighGroundPlateaus(terrain: Terrain, mapModule: any)
 		local cz = (zMin + zMax) * 0.5
 		local isIsland = area.Kind == "Island"
 		local isCentral = area.Kind == "CentralTemple"
+		local isRidge = area.Kind == "Ridge"
 
-		-- Lower rugged rock/basalt cliff skirt
+		-- Steep rugged rock/basalt cliff skirt
 		if isIsland then
-			-- Steep basalt island cliff walls rising straight out of Y = -14 canyon water!
-			terrain:FillBlock(CFrame.new(cx, -4, cz), Vector3.new(w + 2, 20, l + 2), Enum.Material.Basalt)
+			-- Steep basalt island cliff walls rising straight out of deep water!
+			terrain:FillBlock(CFrame.new(cx, -3, cz), Vector3.new(w + 2, 18, l + 2), Enum.Material.Basalt)
 			terrain:FillBlock(CFrame.new(cx, h * 0.4, cz), Vector3.new(w + 1.5, h * 0.8, l + 1.5), Enum.Material.Rock)
 		else
 			terrain:FillBlock(CFrame.new(cx, (h - 2) * 0.5 - 1, cz), Vector3.new(w + 1.5, h, l + 1.5), Enum.Material.Rock)
 		end
 
 		-- Walkable plateau top finishing cleanly at exact Y = h (Y = 8)
-		local topMat = if isCentral then Enum.Material.Slate else Enum.Material.Sandstone
+		local topMat: Enum.Material
+		if isJungleTemple then
+			if isCentral then
+				topMat = Enum.Material.Cobblestone
+			elseif isIsland then
+				topMat = Enum.Material.Slate
+			elseif isRidge then
+				topMat = Enum.Material.LeafyGrass
+			else
+				topMat = Enum.Material.Grass
+			end
+		else
+			topMat = if isCentral then Enum.Material.Slate else Enum.Material.Sandstone
+		end
 		terrain:FillBlock(CFrame.new(cx, h - 2, cz), Vector3.new(w, 4, l), topMat)
 
 		-- Subtle organic surface variation flush at exact Y = h
-		if isCentral then
-			terrain:FillBlock(CFrame.new(cx, h - 2, cz) * CFrame.Angles(0, math.rad(45), 0), Vector3.new(w * 0.52, 4, l * 0.52), Enum.Material.Sandstone)
+		if isJungleTemple then
+			if isCentral then
+				terrain:FillBlock(CFrame.new(cx, h - 2, cz) * CFrame.Angles(0, math.rad(45), 0), Vector3.new(w * 0.56, 4, l * 0.56), Enum.Material.Slate)
+			elseif isIsland then
+				terrain:FillBlock(CFrame.new(cx, h - 2, cz) * CFrame.Angles(0, math.rad(25), 0), Vector3.new(w * 0.48, 4, l * 0.48), Enum.Material.Ground)
+			else
+				terrain:FillBlock(CFrame.new(cx, h - 2, cz) * CFrame.Angles(0, math.rad(22), 0), Vector3.new(w * 0.48, 4, l * 0.48), Enum.Material.Ground)
+			end
 		else
-			terrain:FillBlock(CFrame.new(cx, h - 2, cz) * CFrame.Angles(0, math.rad(22), 0), Vector3.new(w * 0.42, 4, l * 0.42), Enum.Material.Sand)
+			if isCentral then
+				terrain:FillBlock(CFrame.new(cx, h - 2, cz) * CFrame.Angles(0, math.rad(45), 0), Vector3.new(w * 0.52, 4, l * 0.52), Enum.Material.Sandstone)
+			else
+				terrain:FillBlock(CFrame.new(cx, h - 2, cz) * CFrame.Angles(0, math.rad(22), 0), Vector3.new(w * 0.42, 4, l * 0.42), Enum.Material.Sand)
+			end
 		end
 
 		-- Angled rocky cliff outcrops along outer cliff perimeter (strictly outside ramps & below top Y = h)
 		local outcropMat = if isIsland then Enum.Material.Basalt else Enum.Material.Rock
-		local outcropY = if isIsland then 0.5 else 2.2
+		local outcropY = if isIsland then 0.5 else 2.0
 		local perimeterPts = {
-			{xMin - 1, zMin - 1, 4.4},
-			{xMax + 1, zMin - 1, 4.4},
-			{xMax + 1, zMax + 1, 4.4},
-			{xMin - 1, zMax + 1, 4.4},
-			{cx, zMin - 1.5, 4.2},
-			{cx, zMax + 1.5, 4.2},
-			{xMin - 1.5, cz, 4.2},
-			{xMax + 1.5, cz, 4.2},
+			{xMin - 1, zMin - 1, 4.0},
+			{xMax + 1, zMin - 1, 4.0},
+			{xMax + 1, zMax + 1, 4.0},
+			{xMin - 1, zMax + 1, 4.0},
 		}
 		for _, pt in perimeterPts do
 			if not isNearAnyRamp(ramps, pt[1], pt[2], 7) then
 				terrain:FillBall(Vector3.new(pt[1], outcropY, pt[2]), pt[3], outcropMat)
 				if isIsland then
-					terrain:FillBall(Vector3.new(pt[1], -5.5, pt[2]), pt[3] + 1.0, Enum.Material.Basalt)
+					terrain:FillBall(Vector3.new(pt[1], -5.0, pt[2]), pt[3] + 0.8, Enum.Material.Basalt)
 				end
 			end
 		end
@@ -3887,7 +4018,10 @@ local function sculptObstacleCliffs(terrain: Terrain, mapModule: any, terrainTyp
 	local ramps = mapModule.Ramps
 	local bodyMat = Enum.Material.Rock
 	local baseMat = Enum.Material.Basalt
-	local crestMat = if terrainType == "Temple" then Enum.Material.Sandstone else Enum.Material.Slate
+	local crestMat = if terrainType == "JungleTemple"
+		then Enum.Material.LeafyGrass
+		elseif terrainType == "Temple" then Enum.Material.Sandstone
+		else Enum.Material.Slate
 
 	for _, obstacle in mapModule.Obstacles do
 		local pos = obstacle.Position
@@ -3899,7 +4033,7 @@ local function sculptObstacleCliffs(terrain: Terrain, mapModule: any, terrainTyp
 		local sy = math.max(4, tonumber(dim.Y) or 8)
 		local sz = math.max(4, tonumber(dim.Z) or 6)
 
-		-- Sculpt rocky cliff ridge with basalt skirt and sandstone cap
+		-- Sculpt rocky cliff ridge with basalt skirt and biome cap
 		terrain:FillBlock(CFrame.new(px, py - sy * 0.15, pz), Vector3.new(sx, sy * 0.7, sz), baseMat)
 		terrain:FillBlock(CFrame.new(px, py + sy * 0.15, pz), Vector3.new(math.max(3, sx - 0.8), sy * 0.7, math.max(3, sz - 0.8)), bodyMat)
 		terrain:FillBlock(CFrame.new(px, py + sy * 0.5 - 1.0, pz), Vector3.new(math.max(2, sx - 1.4), 2.0, math.max(2, sz - 1.4)), crestMat)
@@ -3908,21 +4042,22 @@ local function sculptObstacleCliffs(terrain: Terrain, mapModule: any, terrainTyp
 		local longX = sx >= sz
 		local halfSpan = (if longX then sx else sz) * 0.5 - 3
 		if halfSpan > 2 then
-			for stepOff = -halfSpan, halfSpan, 11 do
+			for stepOff = -halfSpan, halfSpan, 14 do
 				local bx = if longX then px + stepOff else px
 				local bz = if longX then pz else pz + stepOff
 				if not isNearAnyRamp(ramps, bx, bz, 6) then
-					terrain:FillBall(Vector3.new(bx, py - 0.8, bz), 3.6, bodyMat)
+					terrain:FillBall(Vector3.new(bx, py - 0.8, bz), 3.4, bodyMat)
 				end
 			end
 		end
 	end
 end
 
-local function sculptTerrainRamps(terrain: Terrain, mapModule: any)
+local function sculptTerrainRamps(terrain: Terrain, mapModule: any, terrainType: string)
 	if typeof(mapModule.Ramps) ~= "table" then
 		return
 	end
+	local isJungleTemple = terrainType == "JungleTemple"
 	for _, ramp in mapModule.Ramps do
 		local g = computeRampGeometry(ramp)
 		local slopeAngle = math.atan2(g.h, g.slopeLength)
@@ -3934,7 +4069,11 @@ local function sculptTerrainRamps(terrain: Terrain, mapModule: any)
 		terrain:FillBlock(clearCf, Vector3.new(g.acrossWidth - 0.5, 10, hypLen + 2), Enum.Material.Air)
 
 		-- Smooth walkable PBR terrain wedge connecting Y = 0 to Y = 8
-		local rampMat = if string.find(tostring(ramp.Name or ""), "Temple") then Enum.Material.Concrete else Enum.Material.Sandstone
+		local isTempleRamp = string.find(tostring(ramp.Name or ""), "Temple") ~= nil
+		local rampMat = if isTempleRamp
+			then Enum.Material.Concrete
+			elseif isJungleTemple then Enum.Material.Rock
+			else Enum.Material.Sandstone
 		terrain:FillWedge(g.wedgeCf, Vector3.new(g.acrossWidth + 0.8, g.h, g.slopeLength), rampMat)
 	end
 end
@@ -3945,10 +4084,11 @@ local function sculptRobloxTerrain(mapModule: any)
 		return
 	end
 	pcall(function()
-		local terrainType = tostring(mapModule.Terrain or "Plain")
+		local terrainType = tostring(mapModule.TerrainType or mapModule.Terrain or "Plain")
 		local size = mapModule.MapSize
-		local baseGroundMat = if terrainType == "Temple"
-			then Enum.Material.Sand
+		local baseGroundMat = if terrainType == "JungleTemple"
+			then Enum.Material.Grass
+			elseif terrainType == "Temple" then Enum.Material.Sand
 			elseif terrainType == "Canyon" then Enum.Material.Sandstone
 			else Enum.Material.Grass
 
@@ -3958,23 +4098,23 @@ local function sculptRobloxTerrain(mapModule: any)
 		-- 1. Low-ground battlefield floor slab finishing cleanly at Y = 0
 		terrain:FillBlock(CFrame.new(0, -3, 0), Vector3.new(size.Width + 56, 6, size.Length + 56), baseGroundMat)
 
-		-- 2. Organic desert/biome surface texture patches (flush at Y = 0)
+		-- 2. Organic Jungle World / biome surface texture patches (flush at Y = 0)
 		sculptDesertFloorPatches(terrain, mapModule, terrainType)
 
-		-- 3. Outer canyon perimeter cliffs outside playable bounds
+		-- 3. Outer perimeter cliffs outside playable bounds
 		sculptPerimeterCanyonWalls(terrain, mapModule, terrainType)
 
-		-- 4. Carve abyssal canyon water chasms down to Y = -14 & fill Water at Y = -5
-		sculptAbyssalChasms(terrain, mapModule)
+		-- 4. Carve water channels / chasms cleanly & fill real PBR Water
+		sculptAbyssalChasms(terrain, mapModule, terrainType)
 
 		-- 5. Sculpt high-ground plateaus & island cliff walls (flat top at Y = 8)
-		sculptHighGroundPlateaus(terrain, mapModule)
+		sculptHighGroundPlateaus(terrain, mapModule, terrainType)
 
 		-- 6. Sculpt rocky obstacle cliff bastions
 		sculptObstacleCliffs(terrain, mapModule, terrainType)
 
 		-- 7. Sculpt smooth walkable sloped ramps (0 -> 8)
-		sculptTerrainRamps(terrain, mapModule)
+		sculptTerrainRamps(terrain, mapModule, terrainType)
 	end)
 end
 
@@ -4010,19 +4150,18 @@ local function decorateGasVent(gas: Part)
 	ventFolder.Name = "GeyserDetails"
 	ventFolder.Parent = gas
 
-	-- Dark volcanic rock crater ring (4 angled basalt rim wedges framing the vent)
+	-- Dark volcanic rock crater ring (3 angled basalt rim wedges framing the vent for lightweight 60 FPS part budget)
 	local rimColor = Color3.fromRGB(52, 54, 50)
 	local rimOffsets = {
 		{0, -2.55, 0},
-		{2.55, 0, 90},
-		{0, 2.55, 180},
-		{-2.55, 0, 270},
+		{2.22, 1.28, 120},
+		{-2.22, 1.28, 240},
 	}
 	for i, r in rimOffsets do
 		local cf = CFrame.new(gas.Position + Vector3.new(r[1], 1.25, r[2]))
 			* CFrame.Angles(0, math.rad(r[3]), 0)
 			* CFrame.Angles(math.rad(-14), 0, 0)
-		makeDecorWedge(ventFolder, "CraterRim_" .. tostring(i), Vector3.new(3.9, 1.9, 1.95), cf, rimColor, Enum.Material.Basalt, 0, false)
+		makeDecorWedge(ventFolder, "CraterRim_" .. tostring(i), Vector3.new(4.3, 1.9, 2.0), cf, rimColor, Enum.Material.Basalt, 0, false)
 	end
 
 	-- Glowing emerald Vespene vent core + lightweight rising gas plume (Rate = 7/sec)
@@ -4080,33 +4219,31 @@ local function sampleMapElevation(mapModule: any, x: number, z: number): number
 	return ground
 end
 
-local function renderCentralTempleDetails(parent: Instance, cx: number, cz: number, topY: number)
+local function renderCentralTempleDetails(parent: Instance, cx: number, cz: number, topY: number, isJungleTemple: boolean)
 	local details = Instance.new("Folder")
 	details.Name = "CentralTempleDetails"
 	details.Parent = parent
 
-	-- Stepped ancient temple stone plaza mosaic inlaid flush onto Y = 8 (CanCollide = false, cleanly ascending Y layers)
-	makeDecorPart(details, "TemplePlazaOuter", Vector3.new(38, 0.10, 38), CFrame.new(cx, topY + 0.02, cz), Color3.fromRGB(116, 110, 98), Enum.Material.Slate, Enum.PartType.Block, 0, false)
-	makeDecorPart(details, "TemplePlazaDiamond", Vector3.new(25, 0.10, 25), CFrame.new(cx, topY + 0.04, cz) * CFrame.Angles(0, math.rad(45), 0), Color3.fromRGB(152, 136, 110), Enum.Material.Sandstone, Enum.PartType.Block, 0, false)
-	makeDecorPart(details, "TempleMosaicTrim", Vector3.new(18, 0.10, 18), CFrame.new(cx, topY + 0.055, cz), Color3.fromRGB(92, 86, 76), Enum.Material.Basalt, Enum.PartType.Block, 0, false)
-
-	-- 4 carved ancient stone temple columns/obelisks at plaza corners with glowing crystal braziers
-	local obeliskColor = Color3.fromRGB(110, 102, 88)
-	local trimColor = Color3.fromRGB(148, 138, 118)
+	-- Ancient weathered mossy jungle temple stone plaza inlaid flush onto Y = 8 (CanCollide = false)
+	local plazaColor = if isJungleTemple then Color3.fromRGB(98, 108, 92) else Color3.fromRGB(116, 110, 98)
+	local obeliskColor = if isJungleTemple then Color3.fromRGB(92, 102, 86) else Color3.fromRGB(110, 102, 88)
 	local brazierColor = Color3.fromRGB(255, 196, 86)
 	local sigilColor = Color3.fromRGB(56, 215, 248)
+
+	makeDecorPart(details, "TemplePlazaOuter", Vector3.new(32, 0.10, 30), CFrame.new(cx, topY + 0.03, cz), plazaColor, Enum.Material.Cobblestone, Enum.PartType.Block, 0, false)
+
+	-- 4 carved weathered mossy stone temple pillars/obelisks at plaza corners with glowing crystal braziers
 	local cornerOffsets = {
-		{-20, -20},
-		{20, -20},
-		{20, 20},
-		{-20, 20},
+		{-15, -13},
+		{15, -13},
+		{15, 13},
+		{-15, 13},
 	}
 	for idx, offset in cornerOffsets do
 		local ox = cx + offset[1]
 		local oz = cz + offset[2]
-		makeDecorPart(details, "TemplePlinth_" .. tostring(idx), Vector3.new(4.6, 1.3, 4.6), CFrame.new(ox, topY + 0.65, oz), trimColor, Enum.Material.Slate, Enum.PartType.Block, 0, true)
-		makeDecorPart(details, "TempleObelisk_" .. tostring(idx), Vector3.new(2.7, 9.0, 2.7), CFrame.new(ox, topY + 5.7, oz), obeliskColor, Enum.Material.Sandstone, Enum.PartType.Block, 0, true)
-		local crystal = makeDecorPart(details, "TempleBrazier_" .. tostring(idx), Vector3.new(1.75, 2.4, 1.75), CFrame.new(ox, topY + 11.4, oz) * CFrame.Angles(math.rad(14), math.rad(45), 0), brazierColor, Enum.Material.Neon, Enum.PartType.Block, 0.08, false)
+		makeDecorPart(details, "TempleObelisk_" .. tostring(idx), Vector3.new(2.8, 9.2, 2.8), CFrame.new(ox, topY + 4.6, oz), obeliskColor, Enum.Material.Slate, Enum.PartType.Block, 0, true)
+		local crystal = makeDecorPart(details, "TempleBrazier_" .. tostring(idx), Vector3.new(1.75, 2.4, 1.75), CFrame.new(ox, topY + 10.2, oz) * CFrame.Angles(math.rad(14), math.rad(45), 0), brazierColor, Enum.Material.Neon, Enum.PartType.Block, 0.08, false)
 		local light = Instance.new("PointLight")
 		light.Color = Color3.fromRGB(255, 208, 128)
 		light.Brightness = 1.35
@@ -4115,20 +4252,19 @@ local function renderCentralTempleDetails(parent: Instance, cx: number, cz: numb
 		light.Parent = crystal
 	end
 
-	-- Ornate concentric glowing cyan ancient sigil ring recessed cleanly flush above mosaic at Y = 8.07..8.09
-	makeDecorPart(details, "TempleAltarRing", Vector3.new(0.10, 16.4, 16.4), CFrame.new(cx, topY + 0.07, cz) * CFrame.Angles(0, 0, math.rad(90)), sigilColor, Enum.Material.Neon, Enum.PartType.Cylinder, 0.34, false)
-	makeDecorPart(details, "TempleAltarCore", Vector3.new(0.10, 13.0, 13.0), CFrame.new(cx, topY + 0.08, cz) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(118, 112, 102), Enum.Material.Slate, Enum.PartType.Cylinder, 0, false)
-	makeDecorPart(details, "TempleInnerGlyph", Vector3.new(0.10, 5.2, 5.2), CFrame.new(cx, topY + 0.09, cz) * CFrame.Angles(0, 0, math.rad(90)), sigilColor, Enum.Material.Neon, Enum.PartType.Cylinder, 0.24, false)
+	-- Subtle glowing cyan Xel'Naga temple core & outer sigil ring recessed cleanly flush at Y = 8.06..8.08
+	makeDecorPart(details, "TempleAltarRing", Vector3.new(0.10, 14.4, 14.4), CFrame.new(cx, topY + 0.06, cz) * CFrame.Angles(0, 0, math.rad(90)), sigilColor, Enum.Material.Neon, Enum.PartType.Cylinder, 0.36, false)
+	makeDecorPart(details, "TempleInnerGlyph", Vector3.new(0.10, 5.2, 5.2), CFrame.new(cx, topY + 0.08, cz) * CFrame.Angles(0, 0, math.rad(90)), sigilColor, Enum.Material.Neon, Enum.PartType.Cylinder, 0.22, false)
 end
 
-local function renderTerrainRamps(parent: Instance, ramps: {any})
+local function renderTerrainRamps(parent: Instance, ramps: {any}, isJungleTemple: boolean)
 	local rampFolder = Instance.new("Folder")
 	rampFolder.Name = "TerrainRamps"
 	rampFolder.Parent = parent
 
-	local wallColor = Color3.fromRGB(114, 104, 88)
-	local pillarColor = Color3.fromRGB(142, 130, 110)
-	local chevronColor = Color3.fromRGB(218, 178, 108)
+	local wallColor = if isJungleTemple then Color3.fromRGB(86, 94, 78) else Color3.fromRGB(114, 104, 88)
+	local pillarColor = if isJungleTemple then Color3.fromRGB(108, 118, 98) else Color3.fromRGB(142, 130, 110)
+	local pillarMat = if isJungleTemple then Enum.Material.Cobblestone else Enum.Material.Sandstone
 
 	for idx, ramp in ramps do
 		local g = computeRampGeometry(ramp)
@@ -4139,7 +4275,7 @@ local function renderTerrainRamps(parent: Instance, ramps: {any})
 		wedge.Size = Vector3.new(g.acrossWidth, g.h, g.slopeLength)
 		wedge.CFrame = g.wedgeCf
 		wedge.Color = wallColor
-		wedge.Material = Enum.Material.Sandstone
+		wedge.Material = pillarMat
 		wedge.Transparency = 1
 		wedge.Anchored = true
 		wedge.CanCollide = true
@@ -4148,25 +4284,13 @@ local function renderTerrainRamps(parent: Instance, ramps: {any})
 		wedge.BottomSurface = Enum.SurfaceType.Smooth
 		wedge.Parent = rampFolder
 
-		-- Weathered ancient stone ramp side-walls, entrance ruin pillars & subtle tactical chevron inlays
-		local hypLen = math.sqrt(g.slopeLength * g.slopeLength + g.h * g.h)
-		local slopeAngle = math.atan2(g.h, g.slopeLength)
-		local slopedBaseCf = g.wedgeCf * CFrame.Angles(-slopeAngle, 0, 0)
-		local curbOffset = g.acrossWidth * 0.5 - 0.55
-
-		makeDecorPart(rampFolder, "RampWallL_" .. tostring(idx), Vector3.new(1.2, 1.35, hypLen + 0.6), slopedBaseCf * CFrame.new(-curbOffset, 0.55, 0), wallColor, Enum.Material.Basalt, Enum.PartType.Block, 0, true)
-		makeDecorPart(rampFolder, "RampWallR_" .. tostring(idx), Vector3.new(1.2, 1.35, hypLen + 0.6), slopedBaseCf * CFrame.new(curbOffset, 0.55, 0), wallColor, Enum.Material.Basalt, Enum.PartType.Block, 0, true)
-
-		-- Short carved ancient stone gate pillars framing the ramp choke entrance
-		local lowEdgeCenter = g.center - g.highDir * (g.slopeLength * 0.5 - 0.6)
+		-- Carved ancient mossy stone gate pillars framing each ramp entrance (2 parts per ramp for 60 FPS budget)
+		local lowEdgeCenter = g.center - g.highDir * (g.slopeLength * 0.5 - 0.8)
 		local sideDir = g.wedgeCf.RightVector
-		local pillarOff = g.acrossWidth * 0.5 + 0.4
+		local pillarOff = g.acrossWidth * 0.5 + 0.6
 		local lowPillarBase = Vector3.new(lowEdgeCenter.X, g.lowH + 2.2, lowEdgeCenter.Z)
-		makeDecorPart(rampFolder, "RampPillarL_" .. tostring(idx), Vector3.new(2.1, 4.4, 2.1), CFrame.new(lowPillarBase - sideDir * pillarOff), pillarColor, Enum.Material.Sandstone, Enum.PartType.Block, 0, true)
-		makeDecorPart(rampFolder, "RampPillarR_" .. tostring(idx), Vector3.new(2.1, 4.4, 2.1), CFrame.new(lowPillarBase + sideDir * pillarOff), pillarColor, Enum.Material.Sandstone, Enum.PartType.Block, 0, true)
-
-		-- Subtle recessed sandstone/amber tactical chevron inlay bar along ramp center
-		makeDecorPart(rampFolder, "RampChevron_" .. tostring(idx), Vector3.new(g.acrossWidth - 4.4, 0.12, 1.15), slopedBaseCf * CFrame.new(0, 0.12, 0), chevronColor, Enum.Material.Sandstone, Enum.PartType.Block, 0.12, false)
+		makeDecorPart(rampFolder, "RampPillarL_" .. tostring(idx), Vector3.new(2.2, 4.4, 2.2), CFrame.new(lowPillarBase - sideDir * pillarOff), pillarColor, pillarMat, Enum.PartType.Block, 0, true)
+		makeDecorPart(rampFolder, "RampPillarR_" .. tostring(idx), Vector3.new(2.2, 4.4, 2.2), CFrame.new(lowPillarBase + sideDir * pillarOff), pillarColor, pillarMat, Enum.PartType.Block, 0, true)
 	end
 end
 
@@ -4187,91 +4311,57 @@ local function renderTerranLandingPads(parent: Instance, mapModule: any)
 			local hazardColor = Color3.fromRGB(234, 179, 8)
 			local teamColor = if spawn.Team == 1 then Color3.fromRGB(56, 189, 248) else Color3.fromRGB(249, 115, 22)
 
-			-- Weathered dark-steel & hazard-trimmed Terran Landing Pad right beneath the Command Center
+			-- Weathered dark-steel DiamondPlate & hazard-trimmed Terran Landing Pad right beneath the Command Center
 			makeDecorPart(padsFolder, "LandingPad_" .. tostring(index), Vector3.new(18, 0.10, 18), CFrame.new(padX, padY + 0.04, padZ), Color3.fromRGB(40, 46, 54), Enum.Material.DiamondPlate, Enum.PartType.Block, 0, false)
-			makeDecorPart(padsFolder, "LandingDeck_" .. tostring(index), Vector3.new(12.6, 0.10, 12.6), CFrame.new(padX, padY + 0.06, padZ), Color3.fromRGB(56, 64, 74), Enum.Material.Metal, Enum.PartType.Block, 0, false)
 			makeDecorPart(padsFolder, "HazardTrimN_" .. tostring(index), Vector3.new(18.2, 0.10, 0.72), CFrame.new(padX, padY + 0.08, padZ - 8.9), hazardColor, Enum.Material.Metal, Enum.PartType.Block, 0, false)
 			makeDecorPart(padsFolder, "TeamBeaconS_" .. tostring(index), Vector3.new(18.2, 0.10, 0.62), CFrame.new(padX, padY + 0.08, padZ + 8.9), teamColor, Enum.Material.Neon, Enum.PartType.Block, 0.15, false)
 		end
 	end
 end
 
-local function renderCanyonDoodads(parent: Instance, mapModule: any, isTemple: boolean)
+local function renderCanyonDoodads(parent: Instance, mapModule: any, isTemple: boolean, isJungleTemple: boolean)
 	local doodadFolder = Instance.new("Folder")
 	doodadFolder.Name = "CanyonDoodads"
 	doodadFolder.Parent = parent
 
-	local size = mapModule.MapSize
-	local halfW = size.Width * 0.5
-	local halfL = size.Length * 0.5
-	local rockColor = if isTemple then Color3.fromRGB(122, 102, 80) else Color3.fromRGB(88, 92, 96)
-	local ruinColor = if isTemple then Color3.fromRGB(144, 134, 114) else Color3.fromRGB(104, 110, 116)
+	local rockColor = if isJungleTemple
+		then Color3.fromRGB(84, 92, 76)
+		elseif isTemple then Color3.fromRGB(122, 102, 80)
+		else Color3.fromRGB(88, 92, 96)
+	local foliageColor = Color3.fromRGB(46, 94, 42)
+	local ruinColor = if isJungleTemple
+		then Color3.fromRGB(108, 116, 98)
+		elseif isTemple then Color3.fromRGB(144, 134, 114)
+		else Color3.fromRGB(104, 110, 116)
 
-	-- 1. Low-part-count perimeter canyon boulders outside playable map borders (elevation-aware for every map)
-	local borderBoulders = {
-		{-halfW - 4, -halfL * 0.4, 6.4, 4.8, 5.2, 12, 24, -8},
-		{halfW + 4, halfL * 0.4, 6.4, 4.8, 5.2, -10, 32, 10},
-		{-halfW * 0.4, -halfL - 4, 5.4, 4.4, 6.2, 8, -28, 6},
-		{halfW * 0.4, halfL + 4, 5.4, 4.4, 6.2, -8, 18, -10},
-		{-halfW - 5, halfL * 0.38, 5.8, 5.0, 5.0, 14, -18, 12},
-		{halfW + 5, -halfL * 0.38, 5.8, 5.0, 5.0, -14, 22, -12},
-		{halfW * 0.42, -halfL - 5, 6.0, 4.6, 5.4, 10, 42, -8},
-		{-halfW * 0.42, halfL + 5, 6.0, 4.6, 5.4, -10, -40, 8},
-	}
-	for idx, b in borderBoulders do
-		local px, pz = b[1], b[2]
-		if not isNearAnyImportantPoint(mapModule, px, pz) then
-			local baseY = sampleMapElevation(mapModule, px, pz) + b[4] * 0.38
-			local cf = CFrame.new(px, baseY, pz) * CFrame.Angles(math.rad(b[6]), math.rad(b[7]), math.rad(b[8]))
-			makeDecorWedge(doodadFolder, "CanyonBoulder_" .. tostring(idx), Vector3.new(b[3], b[4], b[5]), cf, rockColor, Enum.Material.Rock, 0, true)
-		end
-	end
-
-	-- 2. Cracked ancient ruin pillars framing any CentralTemple plateau corners (data-driven)
-	if typeof(mapModule.HighGroundAreas) == "table" then
-		for _, area in mapModule.HighGroundAreas do
-			if area.Kind == "CentralTemple" then
-				local xMin = tonumber(area.XMin) or -30
-				local xMax = tonumber(area.XMax) or 30
-				local zMin = tonumber(area.ZMin) or -30
-				local zMax = tonumber(area.ZMax) or 30
-				local corners = {
-					{xMin - 4, zMin - 4, 14, 22, -10},
-					{xMax + 4, zMin - 4, -12, 38, 12},
-					{xMax + 4, zMax + 4, 12, -26, 14},
-					{xMin - 4, zMax + 4, -14, -34, -12},
-				}
-				for idx, c in corners do
-					if not isNearAnyImportantPoint(mapModule, c[1], c[2]) then
-						local py = sampleMapElevation(mapModule, c[1], c[2]) + 3.0
-						local cf = CFrame.new(c[1], py, c[2]) * CFrame.Angles(math.rad(c[3]), math.rad(c[4]), math.rad(c[5]))
-						makeDecorPart(doodadFolder, "CrackedPillar_" .. tostring(idx), Vector3.new(2.2, 6.2, 2.2), cf, ruinColor, Enum.Material.Sandstone, Enum.PartType.Block, 0, true)
-					end
-				end
-			end
-		end
-	end
-
-	-- 3. Up to 8 weathered rock spires seated directly atop map Obstacles (works for any map, zero floating rocks)
+	-- Strictly seated atop impassable cliff Obstacles (zero floating props, never blocks paths or resources!)
+	-- Capped tightly to 8 parts on JungleTemple so total map parts stay < 650 (60 FPS locked on PC & mobile)
 	if typeof(mapModule.Obstacles) == "table" then
-		local spireCount = 0
-		for idx, obstacle in mapModule.Obstacles do
-			if spireCount >= 8 then
+		local decorCount = 0
+		local maxDecor = if isJungleTemple then 8 else 12
+		local stride = math.max(1, math.floor(#mapModule.Obstacles / maxDecor))
+		for idx = 1, #mapModule.Obstacles, stride do
+			if decorCount >= maxDecor then
 				break
 			end
-			if idx % 3 == 1 then
-				local pos = obstacle.Position
-				local dim = obstacle.Size
-				local px = tonumber(pos.X) or 0
-				local py = tonumber(pos.Y) or 4
-				local pz = tonumber(pos.Z) or 0
-				local sy = math.max(4, tonumber(dim.Y) or 8)
-				if not isNearAnyRamp(mapModule.Ramps, px, pz, 7) then
-					spireCount += 1
-					local topY = py + sy * 0.5 + 1.1
-					local yaw = (spireCount * 47) % 360
+			local obstacle = mapModule.Obstacles[idx]
+			local pos = obstacle.Position
+			local dim = obstacle.Size
+			local px = tonumber(pos.X) or 0
+			local py = tonumber(pos.Y) or 4
+			local pz = tonumber(pos.Z) or 0
+			local sy = math.max(4, tonumber(dim.Y) or 8)
+			if not isNearAnyImportantPoint(mapModule, px, pz) then
+				decorCount += 1
+				local topY = py + sy * 0.5 + 1.2
+				local yaw = (decorCount * 53) % 360
+				if isJungleTemple and decorCount % 2 == 0 then
+					-- Stylized low-part jungle foliage cluster on impassable cliff rim
+					local cf = CFrame.new(px, topY + 0.6, pz) * CFrame.Angles(0, math.rad(yaw), 0)
+					makeDecorPart(doodadFolder, "JungleFoliage_" .. tostring(decorCount), Vector3.new(5.4, 3.6, 5.4), cf, foliageColor, Enum.Material.Grass, Enum.PartType.Ball, 0, true)
+				else
 					local cf = CFrame.new(px, topY, pz) * CFrame.Angles(math.rad(8), math.rad(yaw), math.rad(-6))
-					makeDecorWedge(doodadFolder, "ObstacleSpire_" .. tostring(spireCount), Vector3.new(4.2, 3.2, 4.4), cf, rockColor, Enum.Material.Rock, 0, true)
+					makeDecorWedge(doodadFolder, "CliffBoulder_" .. tostring(decorCount), Vector3.new(4.4, 3.2, 4.6), cf, if decorCount % 3 == 0 then ruinColor else rockColor, Enum.Material.Rock, 0, true)
 				end
 			end
 		end
@@ -4297,16 +4387,17 @@ function MapRenderer.renderWorld(parent: Instance, mapModule: any)
 		error("MapRenderer requires a parent and validated map data")
 	end
 
-	local terrainType = tostring(mapModule.Terrain or "Plain")
-	local isTemple = terrainType == "Temple"
+	local terrainType = tostring(mapModule.TerrainType or mapModule.Terrain or "Plain")
+	local isJungleTemple = terrainType == "JungleTemple"
+	local isTemple = terrainType == "Temple" or isJungleTemple
 	local size = mapModule.MapSize
 
-	-- 1. Warm desert-temple lighting & PBR Roblox Workspace.Terrain sculpting
+	-- 1. Crisp Jungle World / tactical lighting & PBR Roblox Workspace.Terrain sculpting
 	applyTacticalLighting(terrainType)
 	sculptRobloxTerrain(mapModule)
 
 	-- 2. Invisible precision collision & raycast surface at exact Y = 0 (aligns 100% with MapRegistry & client raycasts)
-	makePart(parent, "Ground", Vector3.new(size.Width, 2, size.Length), Vector3.new(0, -1, 0), Color3.fromRGB(142, 122, 92), Enum.Material.Sand, true, 1)
+	makePart(parent, "Ground", Vector3.new(size.Width, 2, size.Length), Vector3.new(0, -1, 0), Color3.fromRGB(72, 116, 54), if isJungleTemple then Enum.Material.Grass else Enum.Material.Sand, true, 1)
 
 	-- 3. Precision high-ground plateau raycast decks (invisible over sculpted Terrain) + Central Temple ruins
 	if typeof(mapModule.HighGroundAreas) == "table" and #mapModule.HighGroundAreas > 0 then
@@ -4329,28 +4420,28 @@ function MapRenderer.renderWorld(parent: Instance, mapModule: any)
 				tostring(area.Name or ("HighGround_" .. tostring(idx))),
 				Vector3.new(w, 1.0, l),
 				Vector3.new(cx, h - 0.5, cz),
-				Color3.fromRGB(136, 126, 110),
-				Enum.Material.Sandstone,
+				Color3.fromRGB(118, 124, 112),
+				if isJungleTemple then Enum.Material.Slate else Enum.Material.Sandstone,
 				true,
 				1
 			)
 			if area.Kind == "CentralTemple" then
-				renderCentralTempleDetails(plateausFolder, cx, cz, h)
+				renderCentralTempleDetails(plateausFolder, cx, cz, h, isJungleTemple)
 			end
 		end
 	end
 
-	-- 4. Natural sloped ramps (invisible precision WedgePart + ancient stone ramp curbs/pillars/chevrons over Terrain wedge)
+	-- 4. Natural sloped ramps (invisible precision WedgePart + ancient mossy stone ramp gate pillars over Terrain wedge)
 	if typeof(mapModule.Ramps) == "table" and #mapModule.Ramps > 0 then
-		renderTerrainRamps(parent, mapModule.Ramps)
+		renderTerrainRamps(parent, mapModule.Ramps, isJungleTemple)
 	end
 
-	-- 5. Subtle abyssal canyon chasm luminous water sheen under real Terrain water (air-only island dividers)
-	if typeof(mapModule.ImpassableAreas) == "table" and #mapModule.ImpassableAreas > 0 then
+	-- 5. Subtle water sheen for non-TerrainGrid chasm maps (JungleTemple uses real sculpted Terrain Enum.Material.Water cleanly)
+	if not isJungleTemple and typeof(mapModule.ImpassableAreas) == "table" and #mapModule.ImpassableAreas > 0 then
 		local chasmFolder = Instance.new("Folder")
 		chasmFolder.Name = "AbyssalChasms"
 		chasmFolder.Parent = parent
-		for idx, area in mapModule.ImpassableAreas do
+		for _, area in mapModule.ImpassableAreas do
 			if area.Kind == "Chasm" then
 				local w = math.max(2, (tonumber(area.XMax) or 0) - (tonumber(area.XMin) or 0))
 				local l = math.max(2, (tonumber(area.ZMax) or 0) - (tonumber(area.ZMin) or 0))
@@ -4393,8 +4484,8 @@ function MapRenderer.renderWorld(parent: Instance, mapModule: any)
 	-- 8. Terran Military Outpost Landing Pads under StartLocations
 	renderTerranLandingPads(parent, mapModule)
 
-	-- 9. Lightweight canyon boulders & cracked ancient ruin pillars along borders/cliffs
-	renderCanyonDoodads(parent, mapModule, isTemple)
+	-- 9. Lightweight jungle cliff foliage & mossy rock clusters along impassable cliff rims
+	renderCanyonDoodads(parent, mapModule, isTemple, isJungleTemple)
 end
 
 function MapRenderer.toRuntimeMetadata(mapModule)
@@ -4405,6 +4496,8 @@ function MapRenderer.toRuntimeMetadata(mapModule)
 		Description = mapModule.Description,
 		MapSize = table.clone(mapModule.MapSize),
 		Terrain = mapModule.Terrain,
+		TerrainType = mapModule.TerrainType,
+		TerrainGrid = if typeof(mapModule.TerrainGrid) == "table" then table.clone(mapModule.TerrainGrid) else nil,
 		Height = table.clone(mapModule.Height),
 		MaxPlayers = mapModule.MaxPlayers,
 		GameModes = table.clone(mapModule.GameModes),
@@ -4542,16 +4635,15 @@ return table.freeze(MapRenderer)
         <Item class="ModuleScript" referent="18">
           <Properties>
             <string name="Name">LostTemple</string>
-            <string name="Source"><![CDATA[-- Starfall Command Official 4-Player Symmetrical RTS Map: Lost Temple (로스트 템플)
--- Classic StarCraft-inspired 4-player tactical battlefield (280 x 280):
---   * 4 symmetrical high-ground Main Base Plateaus (12:00 N, 3:00 E, 6:00 S, 9:00 W)
---     each with 1 narrow choke ramp, curved 7-patch mineral crescent, and 1 gas geyser.
---   * 4 low-ground Natural Expansions (앞마당 멀티) right outside each main choke ramp
---     with 6 mineral patches and 1 gas geyser.
---   * Central Temple High-Ground Plateau at (0, 0) with 4 symmetrical N/E/S/W ramps
---     activating the high-ground combat hit-chance bonus, encircled by wide flanking lanes.
---   * 4 raised Corner Island Expansions (NE, SE, SW, NW) isolated by impassable abyssal
---     chasms (air-only access for Dropship/Valkyrie/Battlecruiser) with rich minerals & gas.
+            <string name="Source"><![CDATA[-- Starfall Command Official 4-Player Classic Map: Lost Temple (로스트 템플)
+-- Faithfully reconstructed from authentic StarCraft 1 "(4)The Lost Temple.scm" (128x128, ERA=4 Jungle World):
+--   * World scale: 320 x 320 studs (exact 2.5 studs per StarCraft tile, centered at 0, 0).
+--   * 4 authentic high-ground Main Base Plateaus (12:00 North, 2:00 East, 6:00 South, 8:00 West)
+--     each with its exact .scm Start Location, 8-patch mineral crescent, 1 Vespene geyser, and choke ramp.
+--   * 4 low-ground Natural Expansions (8 minerals + 1 geyser each) + 4 inner mineral-only expansions (6 minerals each).
+--   * 2 water-isolated Corner Island Expansions (NW & SE Islands, 8 minerals + 1 geyser each, air-only access).
+--   * Central Temple Stone Plaza & 4-ramp High-Ground Xel'Naga Sanctum + 4 authentic Jungle overlook ridges.
+--   * Exact 64x64 TerrainGrid (5 studs/cell) parsed from MTXM+ISOM for 3D PBR Workspace.Terrain & 2D minimap parity.
 
 local HIGH_Y = 8
 
@@ -4601,175 +4693,366 @@ local function frozenNode(x: number, y: number, z: number, amount: number)
 	})
 end
 
--- Helper to rotate a 2D point clockwise by 90*quarterTurns degrees (Y-up, +X East, +Z South)
-local function rotateCW(x: number, z: number, quarterTurns: number): (number, number)
-	local q = quarterTurns % 4
-	if q == 1 then
-		return -z, x
-	elseif q == 2 then
-		return -x, -z
-	elseif q == 3 then
-		return z, -x
-	end
-	return x, z
-end
-
-local mineralNodes = {}
-local gasNodes = {}
-
--- 1. Four symmetrical Main Base curved mineral crescents (7 patches each = 28) + 1 Gas each (4)
-local northMainMinerals = {
-	{-22, -118},
-	{-15, -122},
-	{-8, -125},
-	{0, -126},
-	{8, -125},
-	{15, -122},
-	{22, -118},
+-- Exact 104 StarCraft 1 Lost Temple Mineral Fields (4 mains x8, 4 naturals x8, 4 inner expansions x6, 2 corner islands x8)
+local mineralNodes = {
+	frozenNode(-10, 9, -156.25, 1500),
+	frozenNode(-5, 9, -156.25, 1500),
+	frozenNode(0, 9, -156.25, 1500),
+	frozenNode(5, 9, -156.25, 1500),
+	frozenNode(75, 1, -156.25, 1500),
+	frozenNode(82.5, 1, -156.25, 1500),
+	frozenNode(-150, 9, -153.75, 1500),
+	frozenNode(-12.5, 9, -153.75, 1500),
+	frozenNode(-2.5, 9, -153.75, 1500),
+	frozenNode(7.5, 9, -153.75, 1500),
+	frozenNode(65, 1, -153.75, 1500),
+	frozenNode(70, 1, -153.75, 1500),
+	frozenNode(77.5, 1, -153.75, 1500),
+	frozenNode(87.5, 1, -153.75, 1500),
+	frozenNode(-152.5, 9, -151.25, 1500),
+	frozenNode(-17.5, 9, -151.25, 1500),
+	frozenNode(62.5, 1, -151.25, 1500),
+	frozenNode(92.5, 1, -151.25, 1500),
+	frozenNode(-155, 9, -146.25, 1500),
+	frozenNode(-152.5, 9, -143.75, 1500),
+	frozenNode(-152.5, 9, -138.75, 1500),
+	frozenNode(-150, 9, -133.75, 1500),
+	frozenNode(-150, 9, -131.25, 1500),
+	frozenNode(-147.5, 9, -128.75, 1500),
+	frozenNode(152.5, 9, -98.75, 1500),
+	frozenNode(-52.5, 1, -96.25, 1500),
+	frozenNode(155, 9, -96.25, 1500),
+	frozenNode(-52.5, 1, -93.75, 1500),
+	frozenNode(-52.5, 1, -91.25, 1500),
+	frozenNode(155, 9, -91.25, 1500),
+	frozenNode(-50, 1, -88.75, 1500),
+	frozenNode(152.5, 9, -88.75, 1500),
+	frozenNode(-47.5, 1, -86.25, 1500),
+	frozenNode(155, 9, -86.25, 1500),
+	frozenNode(-42.5, 1, -83.75, 1500),
+	frozenNode(155, 9, -81.25, 1500),
+	frozenNode(152.5, 9, -78.75, 1500),
+	frozenNode(150, 9, -76.25, 1500),
+	frozenNode(57.5, 1, -56.25, 1500),
+	frozenNode(60, 1, -53.75, 1500),
+	frozenNode(62.5, 1, -51.25, 1500),
+	frozenNode(62.5, 1, -48.75, 1500),
+	frozenNode(65, 1, -46.25, 1500),
+	frozenNode(65, 1, -43.75, 1500),
+	frozenNode(-77.5, 1, -41.25, 1500),
+	frozenNode(-72.5, 1, -41.25, 1500),
+	frozenNode(-65, 1, -41.25, 1500),
+	frozenNode(-150, 1, -38.75, 1500),
+	frozenNode(-85, 1, -38.75, 1500),
+	frozenNode(-80, 1, -38.75, 1500),
+	frozenNode(-62.5, 1, -38.75, 1500),
+	frozenNode(-152.5, 1, -33.75, 1500),
+	frozenNode(-155, 1, -31.25, 1500),
+	frozenNode(-152.5, 1, -28.75, 1500),
+	frozenNode(-155, 1, -26.25, 1500),
+	frozenNode(-155, 1, -23.75, 1500),
+	frozenNode(-152.5, 1, -21.25, 1500),
+	frozenNode(-152.5, 1, -18.75, 1500),
+	frozenNode(150, 1, -11.25, 1500),
+	frozenNode(152.5, 1, -8.75, 1500),
+	frozenNode(152.5, 1, -6.25, 1500),
+	frozenNode(155, 1, -1.25, 1500),
+	frozenNode(152.5, 1, 1.25, 1500),
+	frozenNode(152.5, 1, 6.25, 1500),
+	frozenNode(150, 1, 8.75, 1500),
+	frozenNode(147.5, 1, 11.25, 1500),
+	frozenNode(-152.5, 9, 53.75, 1500),
+	frozenNode(-155, 9, 56.25, 1500),
+	frozenNode(-155, 9, 61.25, 1500),
+	frozenNode(-152.5, 9, 63.75, 1500),
+	frozenNode(-155, 9, 66.25, 1500),
+	frozenNode(-155, 9, 68.75, 1500),
+	frozenNode(-152.5, 9, 73.75, 1500),
+	frozenNode(-27.5, 1, 73.75, 1500),
+	frozenNode(-150, 9, 76.25, 1500),
+	frozenNode(-25, 1, 76.25, 1500),
+	frozenNode(-20, 1, 76.25, 1500),
+	frozenNode(-20, 1, 78.75, 1500),
+	frozenNode(-15, 1, 78.75, 1500),
+	frozenNode(-10, 1, 78.75, 1500),
+	frozenNode(152.5, 9, 123.75, 1500),
+	frozenNode(155, 9, 126.25, 1500),
+	frozenNode(155, 9, 131.25, 1500),
+	frozenNode(155, 9, 133.75, 1500),
+	frozenNode(152.5, 9, 138.75, 1500),
+	frozenNode(155, 9, 141.25, 1500),
+	frozenNode(152.5, 9, 143.75, 1500),
+	frozenNode(150, 9, 146.25, 1500),
+	frozenNode(-100, 9, 148.75, 1500),
+	frozenNode(-100, 9, 151.25, 1500),
+	frozenNode(0, 1, 151.25, 1500),
+	frozenNode(30, 1, 151.25, 1500),
+	frozenNode(-95, 9, 153.75, 1500),
+	frozenNode(-87.5, 9, 153.75, 1500),
+	frozenNode(-82.5, 9, 153.75, 1500),
+	frozenNode(-75, 9, 153.75, 1500),
+	frozenNode(5, 1, 153.75, 1500),
+	frozenNode(12.5, 1, 153.75, 1500),
+	frozenNode(27.5, 1, 153.75, 1500),
+	frozenNode(-92.5, 9, 156.25, 1500),
+	frozenNode(-80, 9, 156.25, 1500),
+	frozenNode(10, 1, 156.25, 1500),
+	frozenNode(15, 1, 156.25, 1500),
+	frozenNode(22.5, 1, 156.25, 1500),
 }
-for quarter = 0, 3 do
-	for _, pt in northMainMinerals do
-		local rx, rz = rotateCW(pt[1], pt[2], quarter)
-		table.insert(mineralNodes, frozenNode(rx, HIGH_Y + 1, rz, 1500))
-	end
-	local gx, gz = rotateCW(-24, -106, quarter)
-	table.insert(gasNodes, frozenNode(gx, HIGH_Y + 1.5, gz, 2000))
-end
 
--- 2. Four symmetrical Natural Expansions right outside each Main Ramp (6 patches each = 24) + 1 Gas each (4)
-local northNaturalMinerals = {
-	{42, -74},
-	{47, -70},
-	{50, -64},
-	{50, -58},
-	{46, -53},
-	{40, -50},
+-- Exact 10 StarCraft 1 Lost Temple Vespene Geysers (4 mains, 4 naturals, 2 corner islands)
+local gasNodes = {
+	frozenNode(-135, 9.5, -155, 5000),
+	frozenNode(-20, 9.5, -142.5, 5000),
+	frozenNode(95, 1.5, -140, 5000),
+	frozenNode(135, 9.5, -102.5, 5000),
+	frozenNode(-135, 1.5, -42.5, 5000),
+	frozenNode(135, 1.5, 12.5, 5000),
+	frozenNode(-137.5, 9.5, 50, 5000),
+	frozenNode(-102.5, 9.5, 140, 5000),
+	frozenNode(32.5, 1.5, 142.5, 5000),
+	frozenNode(140, 9.5, 147.5, 5000),
 }
-for quarter = 0, 3 do
-	for _, pt in northNaturalMinerals do
-		local rx, rz = rotateCW(pt[1], pt[2], quarter)
-		table.insert(mineralNodes, frozenNode(rx, 1, rz, 1500))
-	end
-	local gx, gz = rotateCW(28, -74, quarter)
-	table.insert(gasNodes, frozenNode(gx, 1.5, gz, 2000))
-end
 
--- 3. Four symmetrical Corner Island rich expansions (6 patches each = 24) + 1 Gas each (4)
-local neIslandMinerals = {
-	{116, -130},
-	{122, -128},
-	{127, -125},
-	{130, -120},
-	{130, -114},
-	{127, -108},
-}
-for quarter = 0, 3 do
-	for _, pt in neIslandMinerals do
-		local rx, rz = rotateCW(pt[1], pt[2], quarter)
-		table.insert(mineralNodes, frozenNode(rx, HIGH_Y + 1, rz, 1800))
-	end
-	local gx, gz = rotateCW(106, -128, quarter)
-	table.insert(gasNodes, frozenNode(gx, HIGH_Y + 1.5, gz, 2500))
-end
+-- Exact 64x64 Terrain Grid (5 studs/cell) parsed from .scm MTXM+ISOM:
+-- W=Water, G=JungleGrass, D=JungleDirt, T=TemplePlaza, X=CentralTempleHigh, H=HighPlateau, I=IslandPlateau, R=Ramp, C=Cliff, K=TempleWall
+local terrainGrid = table.freeze({
+	"IIIIIIIIIIIWWWWWWWWWWWHHHHHHHHHHHHHHHHHHHHCGGGTTGGGGGGGCHHHHHHHH",
+	"IIIIIIIIIIIWWWWWWWWWWWHHHHHHHHHHHHHHHHHHHHCGGGTTDDDGGGGCHHHHHHHH",
+	"IIIIIIIIIIIWWWWGWWWWWWHHHHHHHHHHHHHHHHHHHHCGGGGDDDDDGGGCHHHHHHHH",
+	"IIIIIIIIIIIWWWWWWWWWWCHHHHHHHHHHHHHHHHHHHHCGGGDDDDDGGGGCCCCCCCCC",
+	"IIIIIIIIIIIWWWWWWWWGWCHHHHHHHHHHHHHHHHHHHHCGGGDDDDDGGGGGWWWGGGGG",
+	"IIIIIIIIIIIWWWWWWWWWWCHHHHHHHHHHHHHHHHHHHHCGGGGGDGGGGGGGWWWWWWWG",
+	"IIIIIIIIIIIWWWWWWWWWWCHHHHHHHHHHHHHHHHHHHHCGGGGGGGGGGGGGGWWWWWWW",
+	"IIIIIIIIIIIWWWWWWWWWGCHHHHHHHHHHHHHHHHHHHHCGGGGGGGGGWWWWWWWWWWWW",
+	"IIIIIIIIIIIWWWWWWWWGGCHHHHHHHHHHHHHHHHHRRRRGGGGGGGGGWWWWWWWGGGGG",
+	"IIIIIIIIIIIWWWWWWWWGGCCCCCCHHHHHHHHHHHHRRRRGGGGGGGGWWWWWWGGGGGGG",
+	"IIIIIIIIIIIWWWWWWWWGGGGGGGCHHHHHHHHHHHHRRRRGGGGGGGWWWWWCCCCCCCCC",
+	"WWWWWWWWWWWWWWWWWWGGGGGGGGCHHHHHHHHHHHHRRRRGGGGGGGCHHHHHHHHHHHHH",
+	"WWWWWWWWWWWWWWWWWGGGGGGGGGCHHHHHHHHHHHHCGGGGGGGGGGCHHHHHHHHHHHHH",
+	"WWWWWWWWWWWWWWWWWWWGGGGGGGCCCCCCCCCCCCCCGGGGGGGGGGCHHHHHHHHHHHHH",
+	"WWWWWWWWWWWWWWWWWWWGGGGGDDDDDGGGDGGGGGGGGGDGGGGGGGCHHHHHHHHHHHHH",
+	"WWWWWWWGGGGGWWWWWWWGGGGGDDDDDDDDDDDGDDDGDDDDDGGGGGCHHHHHHHHHHHHH",
+	"WWWCCCCGGGGGWWWWWWWWWWGGGGDDDDDDDDDDDDDDDDDDDGGCCCCHHHHHHHHHHHHH",
+	"HHHHHHCKGGGGGGGWWWWWWWWWWGGDDDDDDGGDDDDDDDDGGGGCHHHHHHHHHHHHHHHH",
+	"HHHHHHCGGGGGGGWWWWWWWWWWWGGGDDDDTTGGDDDDDDGGGGGCHHHHHHHHHHHHHHHH",
+	"HHHHHHCGGGGGGWWWWWWWWWWWWWGTGGDGTTTGGGDDDGGGGGGCHHHHHHHHHHHHHHHH",
+	"HHHHHHCGGGGGWWWWWWWWWWWWWTTTTTGGTTTTGGGGGGGGGGGCHHHHHHHHHHHHHHHH",
+	"CCRRRRCGGGGGWWWWWWWWWWWGGTTTTTGGTTTTGGGGGGGGGGGCHHHHHHHHHHHHHHHH",
+	"GGRRRRGGGGGGGGGGGGGGWWGGTGTTTTTTTTTTTTTTGGGGGGGCHHHHHHHHHHHHHHHH",
+	"GGGGGGGGGGGGGGGGGGGGGGTTTTTTTTTTTGTTTTTTTTGGGGGCHHHHHHHHHHHHHHHH",
+	"GGDDDDDGGGGGGGGGGGGGTTTTTTTTTTTRRRRTTTTTTTTTGGGCHHHHHHHHHHHHHHHH",
+	"GDDDDDDDGGGGGGGGGGTTTTTTTGGGGTTRRRRTTGGGGTTTTTGCCCCHHHHHHHHHHHHH",
+	"GDDDDDDGGGGGGGTTTTTTTTTGGGTCCCCRRRRCCCCGTGGGTTTTGGCCCCRRRRCCCCCC",
+	"GGDDDDDGGGGGTTTTTTTTTGGGTTTCXXXXXXXXXXCTTTGGGTTTTGGGGGRRRRGGGGGG",
+	"GGGGDGGGGGGTTTTTTTTTTGGGTTTCXXXXXXXXXXCTTTTGGGTTTTGGGGRRRRGGGGGG",
+	"GGGGGGCCCCCCCCCTTTTTTTTTTKKCXXXXXXXXXXCKKTTTTTTTTTTGGGRRRRGGGGGG",
+	"GGGRRRRHHHHHHHCTTTTTTTTTTRRRXXXXXXXXXXRRRTTTTTTTTTGGGGGGGGGGDDDG",
+	"GGGRRRRHHHHHHHCGTTTTTKKTTRRRXXXXXXXXXXRRRTTKKTTTGGCCCCCCCCCDDDDD",
+	"GGGRRRRHHHHHHHCGTTTTTKKTTRRRXXXXXXXXXXRRRTTKKTTTGGCHHHHHHHCDDDDG",
+	"GGGRRRRHHHHHHHCGTTTTTTTTTTTCXXXXXXXXXXCTTTTTTTTTGGCHHHHHHHCDDDDG",
+	"CCCCCCCHHHHHHHCCTTTTTGGTTKKCXXXXXXXXXXCKKTTGGTTTTGCHHHHHHHGGDGGG",
+	"HHHHHHHHHHHHHHHCTTTTTGGGTTTCXXXXXXXXXXCTTTGGGTTTTTCHHHHHHHCGGGGG",
+	"HHHHHHHHHHHHHHHCGGTTTTTGGGTCCCCRRRRCCCCTTGGGTTTTTTCHHHHHHHCGGGGG",
+	"HHHHHHHHHHHHHHHCGGGGTTTTTGGGGTTRRRRTTGGGGGTTTTGGGWWHHHHHHHCKGGGG",
+	"HHHHHHHHHHHHHHHCGGGGTTTTTTTTTTTRRRRTTTTTTTTTGGWWWWWCCCCCCCCGGKGG",
+	"HHHHHHHHHHHHHHHCGGGGGTTTTTTTTTTTTTTTTTTTTTTTTGWWWWWWGGGGGKGGGGGG",
+	"HHHHHHHHHHHHHHHCGGGGGGTTTTTTTTTTTTTTTTTTTTTTWWWWWWWWGGGGGGGGGGGK",
+	"HHHHHHHHHHHHHHHCGGGGGGGTTTTTTTDDTTTTTTTTTTTGWWWWWWWGGGGGGGGGGGGG",
+	"HHHHHHHHHHHHHHHCGGGGGGGGTTTTGDDDDDTTGGGGTTWWWWWWWWWWWGGGGGGGGGGG",
+	"HHHHHHHHHHHHHHHCGGGGGGDDDDDDDGDDDGTTGGWWWGWWWWWWWWWWWWWGGGGGGGGG",
+	"HHHHHHHHHHHHHHHCGGGGGGDDDDDDDDDDDDGWWGWWWWWWWWWWWGGGWWWWWGGGGGGG",
+	"HHHHHHHHHHHHHHHCGGGGGGDDDDDDDDDDDDDWWWWWWWWWWGWWWWGGWWWWWWWWWWWG",
+	"HHHHHHHHHHHHHHHCGGGGDDDDDDDDDDDDDDDGGGGGGGGGGGWWWWGGWWWWWWWWWWWW",
+	"HHHHHHHHHHHHHHHCGGGGDDDDDDDGGGGGDDDDDGGGGGGGKGWWWGGWWWGWWWWWWWWW",
+	"HHHHHHHHHHHHHHHCGGGGGGDGGGGGGGGDDDDDDGGCCCCCCCWWWWGWWWWWWWWWWWWW",
+	"CCCCCCCCCCCCCCCCGCCCCCCCCCCGGGGGDDDGDGGCHHHHHHHWWWWWWWWWWWWWWWWW",
+	"GGGGGGGGGGGGGGGGGCHHHHHHHHCGGGGGDDDDDDGCHHHHHHHWWWWWWWWWWWWWWWWW",
+	"GGCCCCCCCCCCCCCCCCHHHHHHHHCCCGGGGGDDDGGCHHHHHHHCWWWWWWWWWWWWWWWW",
+	"WGCHHHHHHHHHHHHHHHHHHHHHHHHHCGGGGGDDDGGCHHHHHHHCWWWWWWWIIIIIIIII",
+	"WGCHHHHHHHHHHHHHHHHHHHHHHHHHCGGGGGDDDDGCHHHHHHHCWWWWWWWIIIIIIIII",
+	"WWWHHHHHHHHHHHHHHHHHHHHHHHHHRRRRGGGGDGGCHHHHHHHCGWWWWWWIIIIIIIII",
+	"WWWHHHHHHHHHHHHHHHHHHHHHHHHHRRRRGGGGGGGCHHHHHHHCWWWWWWWIIIIIIIII",
+	"WWWHHHHHHHHHHHHHHHHHHHHHHHHHRRRRGGGGGGGCHHHHHHHCWWWWWWWIIIIIIIII",
+	"WWWHHHHHHHHHHHHHHHHHHHHHHHHHRRRRGGDGGGGCHHHHHHHCWWWWWWWIIIIIIIII",
+	"WWWHHHHHHHHHHHHHHHHHHHHHHHHHCGGGDDDDDGGCHHHHHHHCWWWWWWWIIIIIIIII",
+	"WWWHHHHHHHHHHHHHHHHHHHHHHHHHCGGDDDDDDGGCCCCCCCCCWWWWWWWIIIIIIIII",
+	"WWWHHHHHHHHHHHHHHHHHHHHHHHHHCGGDDDDDDDGGGGGGGGGGGWWWWWWIIIIIIIII",
+	"WWWHHHHHHHHHHHHHHHHHHHHHHHHHCGGGDDDDDGGGGGGGGGGGGGWWWWWIIIIIIIII",
+	"WGCHHHHHHHHHHHHHHHHHHHHHHHHHCGGGGGGGGGGGGGGGGGGGGWWWWWWIIIIIIIII",
+	"GGCHHHHHHHHHHHHHHHHHHHHHHHHHCGGGGGGGGGGGGGGGGGGGGWWWWWWIIIIIIIII",
+})
 
 return table.freeze({
 	MapId = "LostTemple",
-	Version = "1.0.0",
+	Version = "2.0.0",
 	MapName = "Lost Temple",
-	Description = "Classic 4-player symmetrical temple battlefield with 4 high-ground main plateaus, natural expansions, a 4-ramp central temple high ground, and 4 air-only corner island expansions.",
-	MapSize = table.freeze({Width = 280, Length = 280}),
-	Terrain = "Temple",
+	Description = "Authentic StarCraft 1 Lost Temple (128x128 Jungle World): 4 high-ground main bases (12/2/6/8 o'clock), 4 naturals, 4 inner mineral expansions, 2 water-isolated corner islands (NW/SE), central Xel'Naga temple plaza, 104 minerals, and 10 Vespene geysers.",
+	MapSize = table.freeze({Width = 320, Length = 320}),
+	Terrain = "JungleTemple",
+	TerrainType = "JungleTemple",
+	TerrainGrid = terrainGrid,
+	SourceTileset = "Jungle",
+	SourceDimensions = table.freeze({Width = 128, Height = 128}),
 	Height = table.freeze({Ground = 0, Base = HIGH_Y, Ridge = 10, Chasm = -6}),
 	WalkableAreas = table.freeze({
-		table.freeze({XMin = -140, XMax = 140, ZMin = -140, ZMax = 140, Height = 0}),
+		table.freeze({XMin = -160, XMax = 160, ZMin = -160, ZMax = 160, Height = 0}),
 	}),
 	HighGroundAreas = table.freeze({
-		-- 4 Main Base Plateaus (12:00 North, 3:00 East, 6:00 South, 9:00 West)
-		frozenRect(-36, 36, -134, -86, HIGH_Y, "MainBase", "NorthMainPlateau"),
-		frozenRect(86, 134, -36, 36, HIGH_Y, "MainBase", "EastMainPlateau"),
-		frozenRect(-36, 36, 86, 134, HIGH_Y, "MainBase", "SouthMainPlateau"),
-		frozenRect(-134, -86, -36, 36, HIGH_Y, "MainBase", "WestMainPlateau"),
-		-- Central Temple High-Ground Plateau
-		frozenRect(-30, 30, -30, 30, HIGH_Y, "CentralTemple", "CentralTemplePlateau"),
-		-- 4 Corner Island Expansions (NE, SE, SW, NW)
-		frozenRect(98, 136, -136, -98, HIGH_Y, "Island", "NEIslandPlateau"),
-		frozenRect(98, 136, 98, 136, HIGH_Y, "Island", "SEIslandPlateau"),
-		frozenRect(-136, -98, 98, 136, HIGH_Y, "Island", "SWIslandPlateau"),
-		frozenRect(-136, -98, -136, -98, HIGH_Y, "Island", "NWIslandPlateau"),
+		frozenRect(-50, 35, -160, -115, HIGH_Y, "MainBase", "NorthMainPlateau"),
+		frozenRect(-25, 35, -115, -95, HIGH_Y, "MainBase", "NorthMainSouthDeck"),
+		frozenRect(35, 50, -160, -120, HIGH_Y, "MainBase", "NorthMainEastDeck"),
+		frozenRect(95, 160, -105, -30, HIGH_Y, "MainBase", "EastMainPlateau"),
+		frozenRect(80, 95, -75, -35, HIGH_Y, "MainBase", "EastMainWestShelf"),
+		frozenRect(-160, -85, 15, 85, HIGH_Y, "MainBase", "WestMainPlateau"),
+		frozenRect(-125, -90, -10, 15, HIGH_Y, "MainBase", "WestMainNorthNeck"),
+		frozenRect(-145, -20, 100, 160, HIGH_Y, "MainBase", "SouthMainPlateau"),
+		frozenRect(-70, -30, 90, 100, HIGH_Y, "MainBase", "SouthMainNorthTip"),
+		frozenRect(-20, 30, -25, 20, HIGH_Y, "CentralTemple", "CentralTemplePlateau"),
+		frozenRect(-160, -105, -160, -105, HIGH_Y, "Island", "NWIslandPlateau"),
+		frozenRect(115, 160, 100, 160, HIGH_Y, "Island", "SEIslandPlateau"),
+		frozenRect(-160, -130, -75, -57, HIGH_Y, "Ridge", "WestRidgePlateau"),
+		frozenRect(95, 130, 0, 30, HIGH_Y, "Ridge", "EastRidgePlateau"),
+		frozenRect(40, 75, 85, 135, HIGH_Y, "Ridge", "SERidgePlateau"),
+		frozenRect(120, 160, -160, -145, HIGH_Y, "Ridge", "NERidgePlateau"),
 	}),
 	Ramps = table.freeze({
-		-- 4 Main Base Choke Ramps (16 studs wide -> grid columns -6, 0, +6 open)
-		frozenRamp("NorthMainRamp", -8, 8, -88, -74, "Z", -1),
-		frozenRamp("EastMainRamp", 74, 88, -8, 8, "X", 1),
-		frozenRamp("SouthMainRamp", -8, 8, 74, 88, "Z", 1),
-		frozenRamp("WestMainRamp", -88, -74, -8, 8, "X", -1),
-		-- 4 Central Temple Ramps (N, E, S, W)
-		frozenRamp("TempleNorthRamp", -8, 8, -42, -28, "Z", 1),
-		frozenRamp("TempleEastRamp", 28, 42, -8, 8, "X", -1),
-		frozenRamp("TempleSouthRamp", -8, 8, 28, 42, "Z", -1),
-		frozenRamp("TempleWestRamp", -42, -28, -8, 8, "X", 1),
+		frozenRamp("NorthMainRamp", 35, 55, -120, -100, "X", -1),
+		frozenRamp("EastMainRamp", 112, 132, -30, -10, "Z", -1),
+		frozenRamp("WestMainRamp", -145, -125, -8, 12, "X", 1),
+		frozenRamp("SouthMainRamp", -20, 0, 108, 128, "X", -1),
+		frozenRamp("WestRidgeRamp", -148, -132, -57, -46, "Z", -1),
+		frozenRamp("TempleNorthRamp", -4, 14, -40, -25, "Z", 1),
+		frozenRamp("TempleEastRamp", 30, 45, -11, 7, "X", -1),
+		frozenRamp("TempleSouthRamp", -4, 14, 20, 35, "Z", -1),
+		frozenRamp("TempleWestRamp", -35, -20, -11, 7, "X", 1),
 	}),
-	-- Impassable deep abyssal chasms separating the 4 corner islands from mainland ground pathing
 	ImpassableAreas = table.freeze({
-		-- NE Chasm L-Moat
-		frozenRect(80, 96, -140, -80, -6, "Chasm", "NEChasmWest"),
-		frozenRect(96, 140, -96, -80, -6, "Chasm", "NEChasmSouth"),
-		-- SE Chasm L-Moat
-		frozenRect(80, 96, 80, 140, -6, "Chasm", "SEChasmWest"),
-		frozenRect(96, 140, 80, 96, -6, "Chasm", "SEChasmNorth"),
-		-- SW Chasm L-Moat
-		frozenRect(-96, -80, 80, 140, -6, "Chasm", "SWChasmEast"),
-		frozenRect(-140, -96, 80, 96, -6, "Chasm", "SWChasmNorth"),
-		-- NW Chasm L-Moat
-		frozenRect(-96, -80, -140, -80, -6, "Chasm", "NWChasmEast"),
-		frozenRect(-140, -96, -96, -80, -6, "Chasm", "NWChasmSouth"),
+		frozenRect(-105, -50, -160, -150, -6, "Chasm", "JungleWater_1"),
+		frozenRect(-105, -85, -150, -85, -6, "Chasm", "JungleWater_2"),
+		frozenRect(-80, -50, -150, -145, -6, "Chasm", "JungleWater_3"),
+		frozenRect(-85, -55, -145, -140, -6, "Chasm", "JungleWater_4"),
+		frozenRect(-85, -65, -140, -105, -6, "Chasm", "JungleWater_5"),
+		frozenRect(-60, -55, -140, -125, -6, "Chasm", "JungleWater_6"),
+		frozenRect(120, 135, -140, -130, -6, "Chasm", "JungleWater_7"),
+		frozenRect(-65, -60, -135, -120, -6, "Chasm", "JungleWater_8"),
+		frozenRect(135, 155, -135, -120, -6, "Chasm", "JungleWater_9"),
+		frozenRect(125, 135, -130, -115, -6, "Chasm", "JungleWater_10"),
+		frozenRect(155, 160, -130, -120, -6, "Chasm", "JungleWater_11"),
+		frozenRect(100, 125, -125, -110, -6, "Chasm", "JungleWater_12"),
+		frozenRect(95, 100, -115, -105, -6, "Chasm", "JungleWater_13"),
+		frozenRect(90, 95, -110, -105, -6, "Chasm", "JungleWater_14"),
+		frozenRect(100, 115, -110, -105, -6, "Chasm", "JungleWater_15"),
+		frozenRect(-160, -105, -105, -85, -6, "Chasm", "JungleWater_16"),
+		frozenRect(-85, -70, -105, -100, -6, "Chasm", "JungleWater_17"),
+		frozenRect(-85, -75, -100, -50, -6, "Chasm", "JungleWater_18"),
+		frozenRect(-75, -65, -95, -50, -6, "Chasm", "JungleWater_19"),
+		frozenRect(-160, -125, -85, -80, -6, "Chasm", "JungleWater_20"),
+		frozenRect(-100, -85, -85, -75, -6, "Chasm", "JungleWater_21"),
+		frozenRect(-160, -145, -80, -75, -6, "Chasm", "JungleWater_22"),
+		frozenRect(-65, -50, -80, -50, -6, "Chasm", "JungleWater_23"),
+		frozenRect(-50, -35, -75, -55, -6, "Chasm", "JungleWater_24"),
+		frozenRect(-90, -85, -70, -50, -6, "Chasm", "JungleWater_25"),
+		frozenRect(-95, -90, -65, -50, -6, "Chasm", "JungleWater_26"),
+		frozenRect(-35, -30, -65, -60, -6, "Chasm", "JungleWater_27"),
+		frozenRect(-100, -95, -60, -50, -6, "Chasm", "JungleWater_28"),
+		frozenRect(-50, -45, -55, -50, -6, "Chasm", "JungleWater_29"),
+		frozenRect(-60, -50, -50, -45, -6, "Chasm", "JungleWater_30"),
+		frozenRect(85, 95, 25, 60, -6, "Chasm", "JungleWater_31"),
+		frozenRect(70, 85, 30, 85, -6, "Chasm", "JungleWater_32"),
+		frozenRect(95, 100, 35, 45, -6, "Chasm", "JungleWater_33"),
+		frozenRect(60, 70, 40, 65, -6, "Chasm", "JungleWater_34"),
+		frozenRect(50, 60, 50, 70, -6, "Chasm", "JungleWater_35"),
+		frozenRect(95, 105, 50, 60, -6, "Chasm", "JungleWater_36"),
+		frozenRect(30, 45, 55, 70, -6, "Chasm", "JungleWater_37"),
+		frozenRect(105, 115, 55, 75, -6, "Chasm", "JungleWater_38"),
+		frozenRect(15, 25, 60, 70, -6, "Chasm", "JungleWater_39"),
+		frozenRect(45, 50, 60, 70, -6, "Chasm", "JungleWater_40"),
+		frozenRect(100, 105, 60, 160, -6, "Chasm", "JungleWater_41"),
+		frozenRect(115, 125, 60, 100, -6, "Chasm", "JungleWater_42"),
+		frozenRect(25, 30, 65, 70, -6, "Chasm", "JungleWater_43"),
+		frozenRect(60, 65, 65, 70, -6, "Chasm", "JungleWater_44"),
+		frozenRect(85, 90, 65, 75, -6, "Chasm", "JungleWater_45"),
+		frozenRect(125, 155, 65, 100, -6, "Chasm", "JungleWater_46"),
+		frozenRect(155, 160, 70, 100, -6, "Chasm", "JungleWater_47"),
+		frozenRect(95, 100, 75, 160, -6, "Chasm", "JungleWater_48"),
+		frozenRect(105, 110, 75, 160, -6, "Chasm", "JungleWater_49"),
+		frozenRect(85, 90, 80, 145, -6, "Chasm", "JungleWater_50"),
+		frozenRect(110, 115, 80, 160, -6, "Chasm", "JungleWater_51"),
+		frozenRect(75, 85, 85, 95, -6, "Chasm", "JungleWater_52"),
+		frozenRect(90, 95, 85, 160, -6, "Chasm", "JungleWater_53"),
+		frozenRect(80, 85, 95, 110, -6, "Chasm", "JungleWater_54"),
+		frozenRect(-160, -155, 100, 155, -6, "Chasm", "JungleWater_55"),
+		frozenRect(-155, -145, 110, 150, -6, "Chasm", "JungleWater_56"),
+		frozenRect(80, 85, 115, 140, -6, "Chasm", "JungleWater_57"),
+		frozenRect(85, 90, 150, 160, -6, "Chasm", "JungleWater_58"),
 	}),
-	-- Cliff walls enclosing each Main Base Plateau & Central Temple Plateau (ramps remain open)
 	Obstacles = table.freeze({
-		-- 12:00 North Main Base cliffs
-		frozenObstacle("NorthBaseWestCliff", -37, 4, -108, 6, HIGH_Y, 52),
-		frozenObstacle("NorthBaseEastCliff", 37, 4, -108, 6, HIGH_Y, 52),
-		frozenObstacle("NorthBaseSouthWestCliff", -21, 4, -85, 26, HIGH_Y, 6),
-		frozenObstacle("NorthBaseSouthEastCliff", 21, 4, -85, 26, HIGH_Y, 6),
-		-- 6:00 South Main Base cliffs
-		frozenObstacle("SouthBaseWestCliff", -37, 4, 108, 6, HIGH_Y, 52),
-		frozenObstacle("SouthBaseEastCliff", 37, 4, 108, 6, HIGH_Y, 52),
-		frozenObstacle("SouthBaseNorthWestCliff", -21, 4, 85, 26, HIGH_Y, 6),
-		frozenObstacle("SouthBaseNorthEastCliff", 21, 4, 85, 26, HIGH_Y, 6),
-		-- 3:00 East Main Base cliffs
-		frozenObstacle("EastBaseNorthCliff", 108, 4, -37, 52, HIGH_Y, 6),
-		frozenObstacle("EastBaseSouthCliff", 108, 4, 37, 52, HIGH_Y, 6),
-		frozenObstacle("EastBaseWestNorthCliff", 85, 4, -21, 6, HIGH_Y, 26),
-		frozenObstacle("EastBaseWestSouthCliff", 85, 4, 21, 6, HIGH_Y, 26),
-		-- 9:00 West Main Base cliffs
-		frozenObstacle("WestBaseNorthCliff", -108, 4, -37, 52, HIGH_Y, 6),
-		frozenObstacle("WestBaseSouthCliff", -108, 4, 37, 52, HIGH_Y, 6),
-		frozenObstacle("WestBaseEastNorthCliff", -85, 4, -21, 6, HIGH_Y, 26),
-		frozenObstacle("WestBaseEastSouthCliff", -85, 4, 21, 6, HIGH_Y, 26),
-		-- Central Temple 4 corner cliff bastions (4 symmetrical N/E/S/W ramps open at [-8, 8])
-		frozenObstacle("TempleNWNorthCliff", -20, 4, -29, 24, HIGH_Y, 6),
-		frozenObstacle("TempleNWWestCliff", -29, 4, -17, 6, HIGH_Y, 18),
-		frozenObstacle("TempleNENorthCliff", 20, 4, -29, 24, HIGH_Y, 6),
-		frozenObstacle("TempleNEEastCliff", 29, 4, -17, 6, HIGH_Y, 18),
-		frozenObstacle("TempleSESouthCliff", 20, 4, 29, 24, HIGH_Y, 6),
-		frozenObstacle("TempleSEEastCliff", 29, 4, 17, 6, HIGH_Y, 18),
-		frozenObstacle("TempleSWSouthCliff", -20, 4, 29, 24, HIGH_Y, 6),
-		frozenObstacle("TempleSWWestCliff", -29, 4, 17, 6, HIGH_Y, 18),
+		frozenObstacle("CliffWall_1", 52.5, 4, -140, 8, 8, 40),
+		frozenObstacle("CliffWall_2", 117.5, 4, -149.25, 8, 8, 21.5),
+		frozenObstacle("CliffWall_3", -52.5, 4, -127.5, 8, 8, 38),
+		frozenObstacle("CliffWall_4", 139.25, 4, -142.5, 41.5, 8, 8),
+		frozenObstacle("CliffWall_5", -37.5, 4, -112.5, 28, 8, 8),
+		frozenObstacle("CliffWall_6", -27.5, 4, -100, 8, 8, 23),
+		frozenObstacle("CliffWall_7", 136.75, 4, -108.25, 46.5, 8, 6.5),
+		frozenObstacle("CliffWall_8", 92.5, 4, -90, 8, 8, 33),
+		frozenObstacle("CliffWall_9", 37.5, 4, -94.25, 8, 8, 11.5),
+		frozenObstacle("CliffWall_10", 5, 4, -92.5, 63, 8, 8),
+		frozenObstacle("CliffWall_11", -135, 4, -77.5, 23, 8, 8),
+		frozenObstacle("CliffWall_12", 82.5, 4, -77.5, 18, 8, 8),
+		frozenObstacle("CliffWall_13", -127.5, 4, -62.5, 8, 8, 28),
+		frozenObstacle("CliffWall_14", 77.5, 4, -52.5, 8, 8, 48),
+		frozenObstacle("CliffWall_15", -154.25, 4, -52.5, 11.5, 8, 8),
+		frozenObstacle("CliffWall_16", 87.5, 4, -32.5, 18, 8, 8),
+		frozenObstacle("CliffWall_17", -15.75, 4, -27.5, 21.5, 8, 8),
+		frozenObstacle("CliffWall_18", 25.75, 4, -27.5, 21.5, 8, 8),
+		frozenObstacle("CliffWall_19", 100, 4, -27.5, 23, 8, 8),
+		frozenObstacle("CliffWall_20", 145, 4, -27.5, 30, 8, 5),
+		frozenObstacle("CliffWall_21", -22.5, 4, -17.5, 5, 8, 15),
+		frozenObstacle("CliffWall_22", 32.5, 4, -17.5, 5, 8, 15),
+		frozenObstacle("CliffWall_23", -107.5, 4, -12.5, 48, 8, 8),
+		frozenObstacle("CliffWall_24", -87.5, 4, 2.5, 8, 8, 28),
+		frozenObstacle("CliffWall_25", 112.5, 4, -2.5, 48, 8, 8),
+		frozenObstacle("CliffWall_26", 92.5, 4, 12.5, 8, 8, 28),
+		frozenObstacle("CliffWall_27", 132.5, 4, 4.25, 8, 8, 11.5),
+		frozenObstacle("CliffWall_28", -22.5, 4, 15, 5, 8, 20),
+		frozenObstacle("CliffWall_29", 32.5, 4, 15, 5, 8, 20),
+		frozenObstacle("CliffWall_30", -142.5, 4, 12.5, 35, 8, 5),
+		frozenObstacle("CliffWall_31", -82.5, 4, 50, 8, 8, 83),
+		frozenObstacle("CliffWall_32", 132.5, 4, 25.75, 8, 8, 21.5),
+		frozenObstacle("CliffWall_33", -13.25, 4, 22.5, 16.5, 8, 8),
+		frozenObstacle("CliffWall_34", 23.25, 4, 22.5, 16.5, 8, 8),
+		frozenObstacle("CliffWall_35", 112.5, 4, 32.5, 38, 8, 8),
+		frozenObstacle("CliffWall_36", 52.5, 4, 82.5, 38, 8, 8),
+		frozenObstacle("CliffWall_37", -121.75, 4, 87.5, 76.5, 8, 8),
+		frozenObstacle("CliffWall_38", -50, 4, 87.5, 53, 8, 8),
+		frozenObstacle("CliffWall_39", 37.5, 4, 111.75, 8, 8, 56.5),
+		frozenObstacle("CliffWall_40", -72.5, 4, 95, 8, 8, 13),
+		frozenObstacle("CliffWall_41", -27.5, 4, 95, 8, 8, 13),
+		frozenObstacle("CliffWall_42", -112.5, 4, 97.5, 78, 8, 8),
+		frozenObstacle("CliffWall_43", -20, 4, 97.5, 13, 8, 8),
+		frozenObstacle("CliffWall_44", 77.5, 4, 117.5, 8, 8, 48),
+		frozenObstacle("CliffWall_45", -147.5, 4, 105, 8, 8, 13),
+		frozenObstacle("CliffWall_46", -17.5, 4, 105, 5, 8, 10),
+		frozenObstacle("CliffWall_47", -17.5, 4, 144.25, 8, 8, 31.5),
+		frozenObstacle("CliffWall_48", 57.5, 4, 137.5, 38, 8, 8),
+		frozenObstacle("CliffWall_49", -147.5, 4, 154.25, 8, 8, 11.5),
 	}),
 	MineralNodes = table.freeze(mineralNodes),
 	GasNodes = table.freeze(gasNodes),
 	StartLocations = table.freeze({
-		-- 12:00 North (Team 1, Slot 1)
-		table.freeze({Team = 1, Slot = 1, Position = frozenPoint(-4, HIGH_Y, -104)}),
-		-- 3:00 East (Team 1, Slot 2)
-		table.freeze({Team = 1, Slot = 2, Position = frozenPoint(100, HIGH_Y, 0)}),
-		-- 6:00 South (Team 2, Slot 1)
-		table.freeze({Team = 2, Slot = 1, Position = frozenPoint(-4, HIGH_Y, 104)}),
-		-- 9:00 West (Team 2, Slot 2)
-		table.freeze({Team = 2, Slot = 2, Position = frozenPoint(-110, HIGH_Y, 0)}),
+		-- 12:00 North (SC1 owner 2, tile 63.0, 7.5) -> CommandCenter at (-2.5, -141.25)
+		table.freeze({Team = 1, Slot = 1, Position = frozenPoint(-9.5, HIGH_Y, -141.25)}),
+		-- 2:00 East (SC1 owner 3, tile 119.0, 28.5) -> CommandCenter at (137.5, -88.75)
+		table.freeze({Team = 1, Slot = 2, Position = frozenPoint(130.5, HIGH_Y, -88.75)}),
+		-- 6:00 South (SC1 owner 1, tile 30.0, 120.5) -> CommandCenter at (-85, 141.25)
+		table.freeze({Team = 2, Slot = 1, Position = frozenPoint(-92, HIGH_Y, 141.25)}),
+		-- 8:00 West (SC1 owner 0, tile 9.0, 89.5) -> CommandCenter at (-137.5, 63.75)
+		table.freeze({Team = 2, Slot = 2, Position = frozenPoint(-144.5, HIGH_Y, 63.75)}),
 	}),
 	NeutralAreas = table.freeze({
-		table.freeze({Name = "CentralTemple", Position = frozenPoint(0, HIGH_Y, 0), Width = 52, Length = 52, Height = HIGH_Y}),
+		table.freeze({Name = "CentralTemple", Position = frozenPoint(5, HIGH_Y, -2.5), Width = 50, Length = 45, Height = HIGH_Y}),
 	}),
 	MaxPlayers = 4,
 	GameModes = table.freeze({"1:1", "2:2", "FFA"}),
@@ -4777,22 +5060,25 @@ return table.freeze({
 		Width = 128,
 		Height = 128,
 		Projection = "centered-bounds",
-		TerrainColor = "#8E7A5C",
-		BlockedColor = "#3A352E",
-		HighGroundColor = "#7B7263",
-		RampColor = "#A89B84",
-		ChasmColor = "#0D2645",
+		TerrainColor = "#2E5424",
+		DirtColor = "#5C4E32",
+		TempleColor = "#606B5A",
+		BlockedColor = "#1D2419",
+		HighGroundColor = "#586E3C",
+		IslandColor = "#6B6148",
+		RampColor = "#A39570",
+		ChasmColor = "#0C2D54",
 		SpawnColorTeam1 = "#5AB0FF",
 		SpawnColorTeam2 = "#FF7A66",
 	}),
 	minPlayers = 2,
 	maxPlayers = 4,
 	modes = table.freeze({"1:1", "2:2", "FFA"}),
-	size = 280,
+	size = 320,
 	id = "LostTemple",
 	name = "Lost Temple",
 	preview = "rbxassetid://0",
-	terrain = "temple",
+	terrain = "jungle_temple",
 })
 ]]></string>
           </Properties>
@@ -11722,7 +12008,7 @@ local S: {[string]: any} = {
 	lastWaitingState = nil,
 	cameraPosition = Vector2.new(0, 0),
 	cameraZoom = 1,
-	mapSize = 280,
+	mapSize = 320,
 	activeMapMetadata = nil,
 	matchClockStart = 0,
 	selectedEntities = {},
@@ -20940,12 +21226,13 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 	local width = math.max(16, tonumber(mapSize.Width) or 220)
 	local length = math.max(16, tonumber(mapSize.Length) or 220)
 
+	local isJungleTemple = mapModule.TerrainType == "JungleTemple" or mapModule.Terrain == "JungleTemple"
 	local terrainHex = mapModule.MinimapData and mapModule.MinimapData.TerrainColor
-	local baseTerrain = Color3.fromHex("#1F2A1F")
+	local baseTerrain = if isJungleTemple then Color3.fromHex("#23421C") else Color3.fromHex("#1F2A1F")
 	if type(terrainHex) == "string" then
 		local ok, parsed = pcall(Color3.fromHex, terrainHex)
 		if ok and typeof(parsed) == "Color3" then
-			baseTerrain = parsed:Lerp(Color3.fromHex("#0E1410"), 0.46)
+			baseTerrain = if isJungleTemple then parsed:Lerp(Color3.fromHex("#122410"), 0.22) else parsed:Lerp(Color3.fromHex("#0E1410"), 0.46)
 		end
 	end
 	viewport.BackgroundColor3 = baseTerrain
@@ -20976,7 +21263,81 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 			math.clamp((z + length * 0.5) / length, 0, 1)
 	end
 
-	if typeof(mapModule.ImpassableAreas) == "table" then
+	-- Authentic StarCraft 1 Jungle World 64x64 run-length-merged TerrainGrid minimap rendering
+	local hasTerrainGrid = typeof(mapModule.TerrainGrid) == "table" and #mapModule.TerrainGrid > 0
+	if hasTerrainGrid then
+		local grid = mapModule.TerrainGrid
+		local rows = #grid
+		local cols = #tostring(grid[1] or "")
+		if cols > 0 then
+			local jungleColors: {[string]: Color3} = {
+				W = Color3.fromHex("#0B2A52"), -- Deep navy-blue Jungle water channel
+				D = Color3.fromHex("#52462D"), -- Warm earthy Jungle dirt clearing / path
+				T = Color3.fromHex("#5D6857"), -- Ancient Temple stone plaza
+				X = Color3.fromHex("#7D8A70"), -- Central Temple high sanctum
+				H = Color3.fromHex("#5C703B"), -- Warm olive high-ground main base / ridge
+				I = Color3.fromHex("#6E634A"), -- Rocky high-ground island expansion
+				R = Color3.fromHex("#AD9D75"), -- Bright tan ramp bridge
+				C = Color3.fromHex("#192116"), -- Dark cliff rim
+				K = Color3.fromHex("#363E31"), -- Ruined temple wall
+			}
+			local rowH = 1 / rows
+			local colW = 1 / cols
+			for r = 1, rows do
+				local rowStr = tostring(grid[r] or "")
+				local c = 1
+				while c <= cols do
+					local ch = string.sub(rowStr, c, c)
+					local runEnd = c
+					while runEnd < cols and string.sub(rowStr, runEnd + 1, runEnd + 1) == ch do
+						runEnd += 1
+					end
+					local spanColor = jungleColors[ch]
+					if spanColor then
+						local span = Instance.new("Frame")
+						span.Name = if ch == "W"
+							then "JungleWaterSpan"
+							elseif ch == "R" then "TerrainRamp"
+							elseif ch == "I" then "IslandPlateau"
+							else "TerrainSpan"
+						span.Position = UDim2.fromScale((c - 1) * colW, (r - 1) * rowH)
+						span.Size = UDim2.fromScale((runEnd - c + 1) * colW + 0.002, rowH + 0.002)
+						span.BackgroundColor3 = spanColor
+						span.BorderSizePixel = 0
+						span.Active = false
+						span.ZIndex = if ch == "R" then 3 else 2
+						span.Parent = viewport
+					end
+					c = runEnd + 1
+				end
+			end
+			-- Subtle cyan Xel'Naga shrine core marker over CentralTemple
+			if typeof(mapModule.HighGroundAreas) == "table" then
+				for _, area in mapModule.HighGroundAreas do
+					if typeof(area) == "table" and area.Kind == "CentralTemple" then
+						local cx = ((tonumber(area.XMin) or 0) + (tonumber(area.XMax) or 0)) * 0.5
+						local cz = ((tonumber(area.ZMin) or 0) + (tonumber(area.ZMax) or 0)) * 0.5
+						local u, v = toUV(cx, cz)
+						local ring = Instance.new("Frame")
+						ring.Name = "TempleCenterGlyph"
+						ring.AnchorPoint = Vector2.new(0.5, 0.5)
+						ring.Position = UDim2.fromScale(u, v)
+						ring.Size = UDim2.fromScale(0.06, 0.06)
+						ring.BackgroundColor3 = UITheme.Colors.Cyan
+						ring.BackgroundTransparency = 0.45
+						ring.BorderSizePixel = 0
+						ring.Active = false
+						ring.ZIndex = 3
+						ring.Parent = viewport
+						addCorner(ring, 99)
+						addStroke(ring, UITheme.Colors.Cyan, 1, 0.2)
+					end
+				end
+			end
+		end
+	end
+
+	if not hasTerrainGrid and typeof(mapModule.ImpassableAreas) == "table" then
 		for _, area in mapModule.ImpassableAreas do
 			if typeof(area) == "table" then
 				local xMin = tonumber(area.XMin) or 0
@@ -21001,8 +21362,8 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		end
 	end
 
-	-- High-ground plateaus (Main Bases, Central Temple, Corner Islands)
-	if typeof(mapModule.HighGroundAreas) == "table" then
+	-- High-ground plateaus (non-TerrainGrid maps)
+	if not hasTerrainGrid and typeof(mapModule.HighGroundAreas) == "table" then
 		for _, area in mapModule.HighGroundAreas do
 			if typeof(area) == "table" then
 				local xMin = tonumber(area.XMin) or 0
@@ -21046,7 +21407,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		end
 	end
 
-	if typeof(mapModule.NeutralAreas) == "table" then
+	if not hasTerrainGrid and typeof(mapModule.NeutralAreas) == "table" then
 		for _, area in mapModule.NeutralAreas do
 			if typeof(area) == "table" and typeof(area.Position) == "table" and area.Name ~= "CentralTemple" then
 				local u, v = toUV(tonumber(area.Position.X) or 0, tonumber(area.Position.Z) or 0)
@@ -21067,7 +21428,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		end
 	end
 
-	if typeof(mapModule.Obstacles) == "table" then
+	if not hasTerrainGrid and typeof(mapModule.Obstacles) == "table" then
 		for _, obs in mapModule.Obstacles do
 			if typeof(obs) == "table" and typeof(obs.Position) == "table" and typeof(obs.Size) == "table" then
 				local u, v = toUV(tonumber(obs.Position.X) or 0, tonumber(obs.Position.Z) or 0)
@@ -21087,8 +21448,8 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		end
 	end
 
-	-- Sloped ramps (bright choke ramp bridges drawn cleanly across cliff edges)
-	if typeof(mapModule.Ramps) == "table" then
+	-- Sloped ramps (non-TerrainGrid maps)
+	if not hasTerrainGrid and typeof(mapModule.Ramps) == "table" then
 		for _, ramp in mapModule.Ramps do
 			if typeof(ramp) == "table" then
 				local xMin = tonumber(ramp.XMin) or 0
@@ -21112,9 +21473,9 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		end
 	end
 
-	-- Glowing cyan mineral clusters (compact dots for dense StarCraft mineral crescents)
+	-- Glowing cyan mineral clusters (crisp 3px dots for 104-patch authentic StarCraft crescents)
 	if typeof(mapModule.MineralNodes) == "table" then
-		local dotDim = if #mapModule.MineralNodes > 20 then 4 else 6
+		local dotDim = if #mapModule.MineralNodes > 80 then 3 elseif #mapModule.MineralNodes > 20 then 4 else 6
 		for _, node in mapModule.MineralNodes do
 			if typeof(node) == "table" and typeof(node.Position) == "table" then
 				local u, v = toUV(tonumber(node.Position.X) or 0, tonumber(node.Position.Z) or 0)
@@ -21123,7 +21484,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				dot.AnchorPoint = Vector2.new(0.5, 0.5)
 				dot.Position = UDim2.fromScale(u, v)
 				dot.Size = UDim2.fromOffset(dotDim, dotDim)
-				dot.BackgroundColor3 = UITheme.Colors.Cyan
+				dot.BackgroundColor3 = Color3.fromHex("#38E8FF")
 				dot.BorderSizePixel = 0
 				dot.Active = false
 				dot.ZIndex = 4
@@ -21132,7 +21493,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		end
 	end
 
-	-- Gas vents (glowing emerald markers)
+	-- Gas vents (bright StarCraft emerald markers)
 	if typeof(mapModule.GasNodes) == "table" then
 		local gasDim = if #mapModule.GasNodes > 6 then 5 else 6
 		for _, node in mapModule.GasNodes do
@@ -21143,7 +21504,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				dot.AnchorPoint = Vector2.new(0.5, 0.5)
 				dot.Position = UDim2.fromScale(u, v)
 				dot.Size = UDim2.fromOffset(gasDim, gasDim)
-				dot.BackgroundColor3 = UITheme.Colors.EmeraldBright
+				dot.BackgroundColor3 = Color3.fromHex("#22E568")
 				dot.BorderSizePixel = 0
 				dot.Active = false
 				dot.ZIndex = 4
@@ -21156,24 +21517,25 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 	if showSpawns and typeof(mapModule.StartLocations) == "table" then
 		for index, spawn in mapModule.StartLocations do
 			if typeof(spawn) == "table" and typeof(spawn.Position) == "table" then
-				local u, v = toUV(tonumber(spawn.Position.X) or 0, tonumber(spawn.Position.Z) or 0)
+				local spawnX = (tonumber(spawn.Position.X) or 0) + (if hasTerrainGrid then 7 else 0)
+				local u, v = toUV(spawnX, tonumber(spawn.Position.Z) or 0)
 				local teamColor = if spawn.Team == 1 then UITheme.Colors.Team1 else UITheme.Colors.Team2
 				local marker = Instance.new("TextLabel")
 				marker.Name = "SpawnMarker" .. tostring(index)
 				marker.AnchorPoint = Vector2.new(0.5, 0.5)
 				marker.Position = UDim2.fromScale(u, v)
-				marker.Size = UDim2.fromOffset(16, 16)
-				marker.BackgroundColor3 = teamColor:Lerp(UITheme.Colors.Void, 0.35)
+				marker.Size = UDim2.fromOffset(15, 15)
+				marker.BackgroundColor3 = if isJungleTemple then Color3.fromHex("#1E241C") else teamColor:Lerp(UITheme.Colors.Void, 0.35)
 				marker.BorderSizePixel = 0
 				marker.Active = false
 				marker.Text = tostring(index)
-				marker.TextColor3 = Color3.new(1, 1, 1)
+				marker.TextColor3 = Color3.fromHex("#FFF7D6")
 				marker.Font = UITheme.Fonts.Mono
 				marker.TextSize = 10
 				marker.ZIndex = 5
 				marker.Parent = viewport
 				addCorner(marker, 2)
-				addStroke(marker, teamColor, 1, 0)
+				addStroke(marker, if isJungleTemple then Color3.fromHex("#FACC15") else teamColor, 1.3, 0)
 			end
 		end
 	end

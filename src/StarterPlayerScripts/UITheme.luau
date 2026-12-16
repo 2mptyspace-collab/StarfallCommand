@@ -1810,12 +1810,13 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 	local width = math.max(16, tonumber(mapSize.Width) or 220)
 	local length = math.max(16, tonumber(mapSize.Length) or 220)
 
+	local isJungleTemple = mapModule.TerrainType == "JungleTemple" or mapModule.Terrain == "JungleTemple"
 	local terrainHex = mapModule.MinimapData and mapModule.MinimapData.TerrainColor
-	local baseTerrain = Color3.fromHex("#1F2A1F")
+	local baseTerrain = if isJungleTemple then Color3.fromHex("#23421C") else Color3.fromHex("#1F2A1F")
 	if type(terrainHex) == "string" then
 		local ok, parsed = pcall(Color3.fromHex, terrainHex)
 		if ok and typeof(parsed) == "Color3" then
-			baseTerrain = parsed:Lerp(Color3.fromHex("#0E1410"), 0.46)
+			baseTerrain = if isJungleTemple then parsed:Lerp(Color3.fromHex("#122410"), 0.22) else parsed:Lerp(Color3.fromHex("#0E1410"), 0.46)
 		end
 	end
 	viewport.BackgroundColor3 = baseTerrain
@@ -1846,7 +1847,81 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 			math.clamp((z + length * 0.5) / length, 0, 1)
 	end
 
-	if typeof(mapModule.ImpassableAreas) == "table" then
+	-- Authentic StarCraft 1 Jungle World 64x64 run-length-merged TerrainGrid minimap rendering
+	local hasTerrainGrid = typeof(mapModule.TerrainGrid) == "table" and #mapModule.TerrainGrid > 0
+	if hasTerrainGrid then
+		local grid = mapModule.TerrainGrid
+		local rows = #grid
+		local cols = #tostring(grid[1] or "")
+		if cols > 0 then
+			local jungleColors: {[string]: Color3} = {
+				W = Color3.fromHex("#0B2A52"), -- Deep navy-blue Jungle water channel
+				D = Color3.fromHex("#52462D"), -- Warm earthy Jungle dirt clearing / path
+				T = Color3.fromHex("#5D6857"), -- Ancient Temple stone plaza
+				X = Color3.fromHex("#7D8A70"), -- Central Temple high sanctum
+				H = Color3.fromHex("#5C703B"), -- Warm olive high-ground main base / ridge
+				I = Color3.fromHex("#6E634A"), -- Rocky high-ground island expansion
+				R = Color3.fromHex("#AD9D75"), -- Bright tan ramp bridge
+				C = Color3.fromHex("#192116"), -- Dark cliff rim
+				K = Color3.fromHex("#363E31"), -- Ruined temple wall
+			}
+			local rowH = 1 / rows
+			local colW = 1 / cols
+			for r = 1, rows do
+				local rowStr = tostring(grid[r] or "")
+				local c = 1
+				while c <= cols do
+					local ch = string.sub(rowStr, c, c)
+					local runEnd = c
+					while runEnd < cols and string.sub(rowStr, runEnd + 1, runEnd + 1) == ch do
+						runEnd += 1
+					end
+					local spanColor = jungleColors[ch]
+					if spanColor then
+						local span = Instance.new("Frame")
+						span.Name = if ch == "W"
+							then "JungleWaterSpan"
+							elseif ch == "R" then "TerrainRamp"
+							elseif ch == "I" then "IslandPlateau"
+							else "TerrainSpan"
+						span.Position = UDim2.fromScale((c - 1) * colW, (r - 1) * rowH)
+						span.Size = UDim2.fromScale((runEnd - c + 1) * colW + 0.002, rowH + 0.002)
+						span.BackgroundColor3 = spanColor
+						span.BorderSizePixel = 0
+						span.Active = false
+						span.ZIndex = if ch == "R" then 3 else 2
+						span.Parent = viewport
+					end
+					c = runEnd + 1
+				end
+			end
+			-- Subtle cyan Xel'Naga shrine core marker over CentralTemple
+			if typeof(mapModule.HighGroundAreas) == "table" then
+				for _, area in mapModule.HighGroundAreas do
+					if typeof(area) == "table" and area.Kind == "CentralTemple" then
+						local cx = ((tonumber(area.XMin) or 0) + (tonumber(area.XMax) or 0)) * 0.5
+						local cz = ((tonumber(area.ZMin) or 0) + (tonumber(area.ZMax) or 0)) * 0.5
+						local u, v = toUV(cx, cz)
+						local ring = Instance.new("Frame")
+						ring.Name = "TempleCenterGlyph"
+						ring.AnchorPoint = Vector2.new(0.5, 0.5)
+						ring.Position = UDim2.fromScale(u, v)
+						ring.Size = UDim2.fromScale(0.06, 0.06)
+						ring.BackgroundColor3 = UITheme.Colors.Cyan
+						ring.BackgroundTransparency = 0.45
+						ring.BorderSizePixel = 0
+						ring.Active = false
+						ring.ZIndex = 3
+						ring.Parent = viewport
+						addCorner(ring, 99)
+						addStroke(ring, UITheme.Colors.Cyan, 1, 0.2)
+					end
+				end
+			end
+		end
+	end
+
+	if not hasTerrainGrid and typeof(mapModule.ImpassableAreas) == "table" then
 		for _, area in mapModule.ImpassableAreas do
 			if typeof(area) == "table" then
 				local xMin = tonumber(area.XMin) or 0
@@ -1871,8 +1946,8 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		end
 	end
 
-	-- High-ground plateaus (Main Bases, Central Temple, Corner Islands)
-	if typeof(mapModule.HighGroundAreas) == "table" then
+	-- High-ground plateaus (non-TerrainGrid maps)
+	if not hasTerrainGrid and typeof(mapModule.HighGroundAreas) == "table" then
 		for _, area in mapModule.HighGroundAreas do
 			if typeof(area) == "table" then
 				local xMin = tonumber(area.XMin) or 0
@@ -1916,7 +1991,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		end
 	end
 
-	if typeof(mapModule.NeutralAreas) == "table" then
+	if not hasTerrainGrid and typeof(mapModule.NeutralAreas) == "table" then
 		for _, area in mapModule.NeutralAreas do
 			if typeof(area) == "table" and typeof(area.Position) == "table" and area.Name ~= "CentralTemple" then
 				local u, v = toUV(tonumber(area.Position.X) or 0, tonumber(area.Position.Z) or 0)
@@ -1937,7 +2012,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		end
 	end
 
-	if typeof(mapModule.Obstacles) == "table" then
+	if not hasTerrainGrid and typeof(mapModule.Obstacles) == "table" then
 		for _, obs in mapModule.Obstacles do
 			if typeof(obs) == "table" and typeof(obs.Position) == "table" and typeof(obs.Size) == "table" then
 				local u, v = toUV(tonumber(obs.Position.X) or 0, tonumber(obs.Position.Z) or 0)
@@ -1957,8 +2032,8 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		end
 	end
 
-	-- Sloped ramps (bright choke ramp bridges drawn cleanly across cliff edges)
-	if typeof(mapModule.Ramps) == "table" then
+	-- Sloped ramps (non-TerrainGrid maps)
+	if not hasTerrainGrid and typeof(mapModule.Ramps) == "table" then
 		for _, ramp in mapModule.Ramps do
 			if typeof(ramp) == "table" then
 				local xMin = tonumber(ramp.XMin) or 0
@@ -1982,9 +2057,9 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		end
 	end
 
-	-- Glowing cyan mineral clusters (compact dots for dense StarCraft mineral crescents)
+	-- Glowing cyan mineral clusters (crisp 3px dots for 104-patch authentic StarCraft crescents)
 	if typeof(mapModule.MineralNodes) == "table" then
-		local dotDim = if #mapModule.MineralNodes > 20 then 4 else 6
+		local dotDim = if #mapModule.MineralNodes > 80 then 3 elseif #mapModule.MineralNodes > 20 then 4 else 6
 		for _, node in mapModule.MineralNodes do
 			if typeof(node) == "table" and typeof(node.Position) == "table" then
 				local u, v = toUV(tonumber(node.Position.X) or 0, tonumber(node.Position.Z) or 0)
@@ -1993,7 +2068,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				dot.AnchorPoint = Vector2.new(0.5, 0.5)
 				dot.Position = UDim2.fromScale(u, v)
 				dot.Size = UDim2.fromOffset(dotDim, dotDim)
-				dot.BackgroundColor3 = UITheme.Colors.Cyan
+				dot.BackgroundColor3 = Color3.fromHex("#38E8FF")
 				dot.BorderSizePixel = 0
 				dot.Active = false
 				dot.ZIndex = 4
@@ -2002,7 +2077,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 		end
 	end
 
-	-- Gas vents (glowing emerald markers)
+	-- Gas vents (bright StarCraft emerald markers)
 	if typeof(mapModule.GasNodes) == "table" then
 		local gasDim = if #mapModule.GasNodes > 6 then 5 else 6
 		for _, node in mapModule.GasNodes do
@@ -2013,7 +2088,7 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 				dot.AnchorPoint = Vector2.new(0.5, 0.5)
 				dot.Position = UDim2.fromScale(u, v)
 				dot.Size = UDim2.fromOffset(gasDim, gasDim)
-				dot.BackgroundColor3 = UITheme.Colors.EmeraldBright
+				dot.BackgroundColor3 = Color3.fromHex("#22E568")
 				dot.BorderSizePixel = 0
 				dot.Active = false
 				dot.ZIndex = 4
@@ -2026,24 +2101,25 @@ function UITheme.renderMapPreview(container: Instance, mapModule: any, opts: {[s
 	if showSpawns and typeof(mapModule.StartLocations) == "table" then
 		for index, spawn in mapModule.StartLocations do
 			if typeof(spawn) == "table" and typeof(spawn.Position) == "table" then
-				local u, v = toUV(tonumber(spawn.Position.X) or 0, tonumber(spawn.Position.Z) or 0)
+				local spawnX = (tonumber(spawn.Position.X) or 0) + (if hasTerrainGrid then 7 else 0)
+				local u, v = toUV(spawnX, tonumber(spawn.Position.Z) or 0)
 				local teamColor = if spawn.Team == 1 then UITheme.Colors.Team1 else UITheme.Colors.Team2
 				local marker = Instance.new("TextLabel")
 				marker.Name = "SpawnMarker" .. tostring(index)
 				marker.AnchorPoint = Vector2.new(0.5, 0.5)
 				marker.Position = UDim2.fromScale(u, v)
-				marker.Size = UDim2.fromOffset(16, 16)
-				marker.BackgroundColor3 = teamColor:Lerp(UITheme.Colors.Void, 0.35)
+				marker.Size = UDim2.fromOffset(15, 15)
+				marker.BackgroundColor3 = if isJungleTemple then Color3.fromHex("#1E241C") else teamColor:Lerp(UITheme.Colors.Void, 0.35)
 				marker.BorderSizePixel = 0
 				marker.Active = false
 				marker.Text = tostring(index)
-				marker.TextColor3 = Color3.new(1, 1, 1)
+				marker.TextColor3 = Color3.fromHex("#FFF7D6")
 				marker.Font = UITheme.Fonts.Mono
 				marker.TextSize = 10
 				marker.ZIndex = 5
 				marker.Parent = viewport
 				addCorner(marker, 2)
-				addStroke(marker, teamColor, 1, 0)
+				addStroke(marker, if isJungleTemple then Color3.fromHex("#FACC15") else teamColor, 1.3, 0)
 			end
 		end
 	end

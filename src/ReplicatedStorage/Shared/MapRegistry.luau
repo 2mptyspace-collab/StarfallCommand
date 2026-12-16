@@ -300,6 +300,9 @@ function MapRegistry:immutableSnapshot(mapId)
 	if typeof(mapModule.Ramps) == "table" then
 		snapshot.Ramps = table.clone(mapModule.Ramps)
 	end
+	if typeof(mapModule.TerrainGrid) == "table" then
+		snapshot.TerrainGrid = table.clone(mapModule.TerrainGrid)
+	end
 	snapshot.MapVersion = tonumber(mapModule.MapVersion) or 1
 	return snapshot, nil
 end
