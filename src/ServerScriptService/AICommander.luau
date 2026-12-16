@@ -11,10 +11,11 @@ local GameRules = require(Shared:WaitForChild("GameRules"))
 
 local AICommander = {}
 AICommander.DECISION_INTERVAL = 1.2
-AICommander.MAX_WORKERS = 6
-AICommander.MAX_COMBAT_UNITS = 10
-AICommander.SQUAD_ATTACK_MIN = 3
-AICommander.DEFENSE_RADIUS = 48
+AICommander.MAX_WORKERS = 8
+AICommander.MAX_COMBAT_UNITS = 14
+AICommander.SQUAD_ATTACK_MIN = 4
+AICommander.DEFENSE_RADIUS = 52
+AICommander.MAX_BARRACKS = 2
 
 local PLACEMENT_OFFSETS = {
 	Vector3.new(18, 0, 0),
@@ -129,17 +130,34 @@ function AICommander.step(ctx, aiOwnerId: number, slot: any)
 
 	local primaryBase = commandCenters[1] or buildings[1]
 
-	-- 1. Send idle AI workers to gather from the nearest available mineral patch
+	-- 1. Send idle AI workers to gather from the nearest available Mineral or Gas node
 	if primaryBase and ctx.matchFolder then
+		local gasWorkers = 0
+		for _, w in workers do
+			local wData = entities[w]
+			if wData and w:GetAttribute("Gathering") == true then
+				-- Count workers already positioned near a gas vent
+				for _, child in ctx.matchFolder:GetChildren() do
+					if child:IsA("BasePart") and child:GetAttribute("Resource") == "Gas" and (w.Position - child.Position).Magnitude < 10 then
+						gasWorkers += 1
+						break
+					end
+				end
+			end
+		end
+		local desiredGasWorkers = if #workers >= 5 then 2 elseif #workers >= 4 then 1 else 0
 		for _, worker in workers do
 			local workerData = entities[worker]
 			if workerData and not ctx.isWorkerBusy(worker) then
+				local preferGas = (gasWorkers < desiredGasWorkers)
 				local bestNode: BasePart? = nil
 				local bestDist = math.huge
+				local targetResource = if preferGas then "Gas" else "Minerals"
+				local minStock = if preferGas then TerraEconomy.GasPayout else TerraEconomy.GatherPayout
 				for _, child in ctx.matchFolder:GetChildren() do
-					if child:IsA("BasePart") and child:GetAttribute("NodeId") ~= nil then
+					if child:IsA("BasePart") and child:GetAttribute("Resource") == targetResource then
 						local stock = tonumber(child:GetAttribute("Stock")) or 0
-						if stock >= TerraEconomy.GatherPayout then
+						if stock >= minStock then
 							local dist = (child.Position - primaryBase.Position).Magnitude
 							if dist < bestDist then
 								bestDist = dist
@@ -148,14 +166,32 @@ function AICommander.step(ctx, aiOwnerId: number, slot: any)
 						end
 					end
 				end
+				-- Fallback to Minerals if no nearby Gas geyser has stock
+				if not bestNode and preferGas then
+					for _, child in ctx.matchFolder:GetChildren() do
+						if child:IsA("BasePart") and child:GetAttribute("Resource") == "Minerals" then
+							local stock = tonumber(child:GetAttribute("Stock")) or 0
+							if stock >= TerraEconomy.GatherPayout then
+								local dist = (child.Position - primaryBase.Position).Magnitude
+								if dist < bestDist then
+									bestDist = dist
+									bestNode = child
+								end
+							end
+						end
+					end
+				end
 				if bestNode then
+					if bestNode:GetAttribute("Resource") == "Gas" then
+						gasWorkers += 1
+					end
 					ctx.startAiGather(aiOwnerId, team, worker, bestNode, primaryBase)
 				end
 			end
 		end
 	end
 
-	-- 2. Base construction: Supply Depot (when near supply cap) and Barracks
+	-- 2. Base construction: Proactive Supply Depot (when supplyUsed >= supplyMax - 2) and Barracks (up to 2)
 	local usedSupply, supplyCap = computeAiSupply(entities, aiOwnerId, tonumber(resources.reservedSupply) or 0)
 	if primaryBase and #workers > 0 then
 		local builderWorker: BasePart? = nil
@@ -172,7 +208,7 @@ function AICommander.step(ctx, aiOwnerId: number, slot: any)
 			local buildingDepot = ctx.hasActiveConstruction(aiOwnerId, "terra-supply-depot")
 			local buildingBarracks = ctx.hasActiveConstruction(aiOwnerId, "terra-barracks")
 
-			if depotSpec and (usedSupply + 3 >= supplyCap) and supplyCap < GameRules.MAX_SUPPLY
+			if depotSpec and (usedSupply >= supplyCap - 2) and supplyCap < GameRules.MAX_SUPPLY
 				and not buildingDepot and TerraEconomy.canAfford(resources.minerals, depotSpec.Cost)
 			then
 				local size = Vector3.new(depotSpec.Size.X, depotSpec.Size.Y, depotSpec.Size.Z)
@@ -180,8 +216,8 @@ function AICommander.step(ctx, aiOwnerId: number, slot: any)
 				if pos then
 					ctx.startAiConstruction(aiOwnerId, team, faction, colorKey, builderWorker, depotSpec, pos)
 				end
-			elseif barracksSpec and #barracksList == 0 and not buildingBarracks
-				and TerraEconomy.canAfford(resources.minerals, barracksSpec.Cost)
+			elseif barracksSpec and (#barracksList == 0 or (#barracksList < AICommander.MAX_BARRACKS and #workers >= 5 and resources.minerals >= 300))
+				and not buildingBarracks and TerraEconomy.canAfford(resources.minerals, barracksSpec.Cost)
 			then
 				local size = Vector3.new(barracksSpec.Size.X, barracksSpec.Size.Y, barracksSpec.Size.Z)
 				local pos = findPlacementNear(ctx, mapId, primaryBase.Position, size)
@@ -192,7 +228,7 @@ function AICommander.step(ctx, aiOwnerId: number, slot: any)
 		end
 	end
 
-	-- 3. Unit training: Workers (up to 6) + Terran Marine / Siege Tank mix
+	-- 3. Unit training: Workers (up to 8) + StarCraft 1 Terran Marine & Siege Tank mix
 	usedSupply, supplyCap = computeAiSupply(entities, aiOwnerId, tonumber(resources.reservedSupply) or 0)
 
 	if #workers < AICommander.MAX_WORKERS and #commandCenters > 0 then
@@ -211,32 +247,87 @@ function AICommander.step(ctx, aiOwnerId: number, slot: any)
 	end
 
 	if #combatUnits < AICommander.MAX_COMBAT_UNITS and #barracksList > 0 then
+		local tankCount = 0
+		for _, cu in combatUnits do
+			local uData = entities[cu]
+			if uData and uData.unitId == "terra-tank" then
+				tankCount += 1
+			end
+		end
 		for _, rax in barracksList do
 			local queueSize = tonumber(rax:GetAttribute("ProductionQueueSize")) or 0
 			if queueSize < 2 then
-				-- Mix Marines and Siege Tanks once a baseline infantry squad exists
+				-- Mix Marines and Siege Tanks (roughly 3:1 Marine:Tank ratio once baseline Marines exist)
 				local desiredUnitId = "terra-assault-infantry"
 				local tankSpec = TerraUnits.get("terra-tank")
-				if #combatUnits >= 3 and tankSpec and TerraEconomy.canAfford(resources.minerals, tankSpec.MineralCost)
+				local gasAvail = tonumber(resources.gas) or 0
+				if #combatUnits >= 3 and tankCount * 3 < #combatUnits and tankSpec
+					and TerraEconomy.canAfford(resources.minerals, tankSpec.MineralCost)
+					and gasAvail >= (tonumber(tankSpec.GasCost) or 0)
 					and TerraEconomy.canSupply(usedSupply, tankSpec.SupplyCost, supplyCap)
-					and (#combatUnits % 3 == 0)
 				then
 					desiredUnitId = "terra-tank"
 				end
 				local unitSpec = TerraUnits.get(desiredUnitId)
 				if unitSpec and TerraEconomy.canAfford(resources.minerals, unitSpec.MineralCost)
+					and gasAvail >= (tonumber(unitSpec.GasCost) or 0)
 					and TerraEconomy.canSupply(usedSupply, unitSpec.SupplyCost, supplyCap)
 				then
 					ctx.startAiProduction(aiOwnerId, team, faction, colorKey, rax, desiredUnitId)
 					usedSupply += unitSpec.SupplyCost
+					if desiredUnitId == "terra-tank" then
+						tankCount += 1
+					end
 				end
 			end
 		end
 	end
 
-	-- 4. Base Defense & Squad Attack-Move
+	-- 4. Combat Micro (Marine Stimpack & Siege Tank Siege Mode), Base Defense & Coordinated Attack Waves
 	if #combatUnits == 0 then
 		return
+	end
+
+	-- Trigger Stimpack on healthy Marines in active combat, and toggle Siege Mode tactically on Siege Tanks
+	if ctx.triggerAiAbility then
+		local nowClock = os.clock()
+		local stimCandidates: {BasePart} = {}
+		local siegeToggleCandidates: {BasePart} = {}
+		for _, unit in combatUnits do
+			local uData = entities[unit]
+			if uData then
+				if uData.unitId == "terra-assault-infantry" and uData.health > 20
+					and (not uData.stimUntil or nowClock >= uData.stimUntil)
+					and uData.target and uData.target.Parent
+					and (uData.target.Position - unit.Position).Magnitude <= 22
+				then
+					table.insert(stimCandidates, unit)
+				elseif uData.unitId == "terra-tank" then
+					local nearestEnemyDist = math.huge
+					for enemyPart, enemyData in entities do
+						if enemyPart.Parent and isEnemyOf(team, aiOwnerId, enemyData, isFfa)
+							and (enemyData.movementType or "Ground") ~= "Aircraft"
+						then
+							local d = (enemyPart.Position - unit.Position).Magnitude
+							if d < nearestEnemyDist then
+								nearestEnemyDist = d
+							end
+						end
+					end
+					if not uData.siegeMode and nearestEnemyDist <= 34 and nearestEnemyDist >= 10 then
+						table.insert(siegeToggleCandidates, unit)
+					elseif uData.siegeMode and nearestEnemyDist > 40 then
+						table.insert(siegeToggleCandidates, unit)
+					end
+				end
+			end
+		end
+		if #stimCandidates > 0 then
+			ctx.triggerAiAbility(aiOwnerId, "Stimpack", stimCandidates)
+		end
+		if #siegeToggleCandidates > 0 then
+			ctx.triggerAiAbility(aiOwnerId, "ToggleSiege", siegeToggleCandidates)
+		end
 	end
 
 	-- Check for threats attacking our base first
@@ -257,18 +348,18 @@ function AICommander.step(ctx, aiOwnerId: number, slot: any)
 	if baseThreat then
 		for _, unit in combatUnits do
 			local uData = entities[unit]
-			if uData and (not uData.target or not uData.target.Parent) then
+			if uData and not uData.siegeMode and (not uData.target or not uData.target.Parent) then
 				issueAttackMove(ctx, mapId, unit, uData, baseThreat.Position, baseThreat)
 			end
 		end
 		return
 	end
 
-	-- Assemble a squad of idle/stopped combat units and launch an Attack-Move assault
+	-- Assemble a squad of idle/stopped mobile combat units and launch a coordinated Attack-Move wave
 	local readySquad: {BasePart} = {}
 	for _, unit in combatUnits do
 		local uData = entities[unit]
-		if uData then
+		if uData and not uData.siegeMode then
 			local hasTarget = uData.target ~= nil and uData.target.Parent ~= nil
 			local hasPath = uData.path ~= nil and uData.path[uData.pathIndex] ~= nil
 			if not hasTarget and not hasPath then

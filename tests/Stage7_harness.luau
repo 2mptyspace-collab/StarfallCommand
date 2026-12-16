@@ -34,7 +34,7 @@ for _, unitId in expectedIds do
 		assertEqual(spec[field] ~= nil, true, "data field " .. field .. " for " .. unitId)
 	end
 	assertEqual(spec.Race, "Terra Federation", "Terra-only race " .. unitId)
-	assertEqual(spec.GasCost, 0, "zero gas cost " .. unitId)
+	assertEqual(type(spec.GasCost), "number", "gas cost defined " .. unitId)
 end
 
 local worker = TerraUnits.get("terra-worker")

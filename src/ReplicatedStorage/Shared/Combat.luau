@@ -85,6 +85,24 @@ function Combat.calculateDamage(attack: number, defense: number, weaponType: str
 	return math.max(1, math.floor((attackValue - defenseValue) * modifier + 0.5))
 end
 
+-- StarCraft 1 Siege Tank AoE splash falloff (inner 50% radius = 75% damage, outer radius = 45% damage)
+function Combat.calculateSplashDamage(
+	attack: number,
+	defense: number,
+	weaponType: string?,
+	armorClass: string?,
+	distance: number,
+	splashRadius: number
+): number
+	local radius = tonumber(splashRadius) or 0
+	if radius <= 0 or distance > radius then
+		return 0
+	end
+	local base = Combat.calculateDamage(attack, defense, weaponType, armorClass, true)
+	local falloff = if distance <= radius * 0.5 then 0.75 else 0.45
+	return math.max(1, math.floor(base * falloff + 0.5))
+end
+
 function Combat.hasLineOfSight(mapRegistry, mapId: string, attackerPosition: Vector3, targetPosition: Vector3): boolean
 	local distance = (Vector3.new(targetPosition.X - attackerPosition.X, 0, targetPosition.Z - attackerPosition.Z)).Magnitude
 	if distance <= 1 then return true end

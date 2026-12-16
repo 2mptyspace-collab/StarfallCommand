@@ -12,8 +12,9 @@ end
 assertEqual(TerraEconomy.GatherPayout, 8, "8-unit gather payout")
 assertEqual(TerraEconomy.getWorker("terra-worker").Cost, 50, "worker production cost")
 assertEqual(TerraEconomy.getWorker("terra-worker").BuildTime, 3, "worker production time")
-assertEqual(TerraEconomy.getBuilding("terra-command-center").Cost, 300, "Command Center cost")
-assertEqual(TerraEconomy.getBuilding("terra-barracks").Cost, 100, "Barracks cost")
+assertEqual(TerraEconomy.getBuilding("terra-command-center").Cost, 400, "Command Center cost")
+assertEqual(TerraEconomy.getBuilding("terra-barracks").Cost, 150, "Barracks cost")
+assertEqual(TerraEconomy.getBuilding("terra-supply-depot").Cost, 100, "Supply Depot cost")
 
 local node = MapRegistry:getMineralNode("Plains2v2", -72, -82)
 assertEqual(node ~= nil, true, "valid mineral gather target")

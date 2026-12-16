@@ -603,7 +603,49 @@ $checks = @(
     @{Source = $mapRenderer; Needle = 'Instance.new("ParticleEmitter")'; Name = "MapRenderer rising Vespene gas plume ParticleEmitter"},
     @{Source = $mapRenderer; Needle = 'Lighting.ClockTime = 15.2'; Name = "MapRenderer golden-hour desert-temple sun ClockTime 15.2"},
     @{Source = $mapRenderer; Needle = 'Lighting.Brightness = 2.4'; Name = "MapRenderer desert-temple Brightness 2.4"},
-    @{Source = $mapRenderer; Needle = 'bloom.Intensity = 0.35'; Name = "MapRenderer crystal/gas BloomEffect Intensity 0.35"}
+    @{Source = $mapRenderer; Needle = 'bloom.Intensity = 0.35'; Name = "MapRenderer crystal/gas BloomEffect Intensity 0.35"},
+    # Admin Map Lobby cleanup, zero startup DataStore warning & StarCraft 1 Terran RTS gameplay/abilities/balance/AI checks
+    @{Source = $server; Needle = 'local mapCatalogState = "idle"'; Name = "Server lazy mapCatalogState (no startup DataStore custom-map lookup)"},
+    @{Source = $client; Needle = 'UI.mapAdminToggle.Visible = false'; Name = "Client Battle.net Lobby keeps Admin Map button hidden"},
+    @{Source = $commandSystem; Needle = 'if action.type == "SetRally" then'; Name = "CommandSystem SetRally normalization"},
+    @{Source = $commandSystem; Needle = 'if action.type == "Ability" then'; Name = "CommandSystem Ability normalization"},
+    @{Source = $server; Needle = 'elseif action.type == "SetRally" then'; Name = "Server authoritative SetRally handler"},
+    @{Source = $server; Needle = 'elseif action.type == "Ability" then'; Name = "Server authoritative Ability handler"},
+    @{Source = $server; Needle = 'local buildingRallyPoints:'; Name = "Server buildingRallyPoints tracking"},
+    @{Source = $server; Needle = 'playerSupplyCap = function'; Name = "Server CommandCenter/SupplyDepot actual supply cap calculation"},
+    @{Source = $server; Needle = 'Gameplay.startWorkerGather = function'; Name = "Server unified continuous mineral/gas worker gathering"},
+    @{Source = $server; Needle = 'autoGatherPending'; Name = "Server Auto-Gather on Match Start for starting workers"},
+    @{Source = $server; Needle = 'if abilityName == "Stimpack" then'; Name = "Server Marine Stimpack ability"},
+    @{Source = $server; Needle = 'elseif abilityName == "ToggleSiege" then'; Name = "Server Siege Tank ToggleSiege ability"},
+    @{Source = $server; Needle = 'Combat.calculateSplashDamage('; Name = "Server Siege Mode AoE splash damage"},
+    @{Source = $combat; Needle = 'function Combat.calculateSplashDamage('; Name = "Combat AoE splash damage falloff helper"},
+    @{Source = $terraEconomy; Needle = 'Cost = 400,'; Name = "StarCraft 1 Command Center 400M cost"},
+    @{Source = $terraEconomy; Needle = 'Health = 1500,'; Name = "StarCraft 1 Command Center 1500 HP"},
+    @{Source = $terraEconomy; Needle = 'Cost = 150,'; Name = "StarCraft 1 Barracks 150M cost"},
+    @{Source = $terraEconomy; Needle = 'Health = 1000,'; Name = "StarCraft 1 Barracks 1000 HP"},
+    @{Source = $terraUnits; Needle = 'StimpackEnabled = true'; Name = "StarCraft 1 Marine Stimpack spec"},
+    @{Source = $terraUnits; Needle = 'SiegeModeEnabled = true'; Name = "StarCraft 1 Siege Tank Siege Mode spec"},
+    @{Source = $terraUnits; Needle = 'SiegeAttackRange = 38'; Name = "StarCraft 1 Siege Tank 38-stud Siege range"},
+    @{Source = $terraUnits; Needle = 'SiegeSplashRadius = 8'; Name = "StarCraft 1 Siege Tank 8-stud AoE splash radius"},
+    @{Source = $terraUnits; Needle = '"terra-dropship"'; Name = "StarCraft 1 Dropship unit definition"},
+    @{Source = $terraUnits; Needle = '"terra-battlecruiser"'; Name = "StarCraft 1 Battlecruiser unit definition"},
+    @{Source = $entityVisuals; Needle = 'function EntityVisuals.setSiegeVisual('; Name = "EntityVisuals Siege Mode 3D visual stance updater"},
+    @{Source = $aiCommander; Needle = 'AICommander.MAX_WORKERS = 8'; Name = "AI Commander SC1 8-worker macro cap"},
+    @{Source = $aiCommander; Needle = 'usedSupply >= supplyCap - 2'; Name = "AI Commander proactive Supply Depot threshold"},
+    @{Source = $aiCommander; Needle = 'ctx.triggerAiAbility(aiOwnerId, "Stimpack"'; Name = "AI Commander combat Stimpack micro"},
+    @{Source = $aiCommander; Needle = 'ctx.triggerAiAbility(aiOwnerId, "ToggleSiege"'; Name = "AI Commander tactical Siege Mode micro"},
+    @{Source = $client; Needle = 'Fn.assignControlGroup = function'; Name = "Client Ctrl+1..9 Control Group assignment"},
+    @{Source = $client; Needle = 'Fn.recallControlGroup = function'; Name = "Client 1..9 Control Group recall & double-tap focus"},
+    @{Source = $client; Needle = 'type = "SetRally"'; Name = "Client Right-Click building Rally Point dispatch"},
+    @{Source = $client; Needle = 'beacon.Name = "RallyBeacon"'; Name = "Client selected-building Rally Point 3D beacon"},
+    @{Source = $client; Needle = 'UI.stimpackButton = commandButton("Stimpack"'; Name = "Client Marine Stimpack command card slot"},
+    @{Source = $client; Needle = 'UI.siegeButton = commandButton("ToggleSiege"'; Name = "Client Siege Tank Siege Mode command card slot"},
+    @{Source = $client; Needle = 'Enum.KeyCode.Home or input.KeyCode == Enum.KeyCode.F1'; Name = "Client Home/F1 snap camera to main Command Center"},
+    @{Source = $client; Needle = 'S.lastAlertPosition'; Name = "Client Space snap camera to last combat/alert position"},
+    @{Source = $client; Needle = 'match.supplyBlockedToast'; Name = "Client Korean supply-blocked warning toast"},
+    @{Source = $client; Needle = 'fx.effect == "SiegeSplash"'; Name = "Client Siege Tank AoE splash shockwave ring VFX"},
+    @{Source = $localization; Needle = '보급고가 부족합니다! 서플라이 디포를 건설하세요.'; Name = "Localization Korean supply-blocked warning toast"},
+    @{Source = $localization; Needle = '부대 {group} 지정 ({count}기)'; Name = "Localization Korean Control Group assigned toast"}
 )
 
 foreach ($check in $checks) {
@@ -690,12 +732,16 @@ if ($client -notmatch 'local\s+commandChoice:\s+TextButton\s*\r?\n\s*local\s+bar
 if ($client -notmatch 'barracksChoice\s*=') {
     throw "Self-referential button callback must capture initialized local: barracksChoice"
 }
-if ($server -notmatch 'task\.spawn\(function\(\)\s+local mapsLoaded, loadError = mapAdmin:_load\(\)' -or
-    $server -notmatch 'task\.spawn\(function\(\)\s+roomManager, roomManagerError = RoomManager\.new\("lobby"\)') {
-    throw "Optional DataStore and room-service initialization must not block server startup"
+if ($server -notmatch 'task\.spawn\(function\(\)\s+roomManager, roomManagerError = RoomManager\.new\("lobby"\)') {
+    throw "Room-service initialization must not block server startup"
 }
-if (-not $server.Contains('error = roomError') -or -not $server.Contains('Starfall custom map catalog unavailable: ') -or
-    -not $client.Contains('t("admin.unavailable"')) {
+if ($server.Contains('Starfall custom map catalog unavailable: ')) {
+    throw "Server must NOT run startup DataStore custom map lookup or emit DataStore unavailable startup warning"
+}
+if ($client.Contains('UI.mapAdminToggle.Visible = update.isAdministrator') -or $client.Contains('UI.mapAdminToggle.Visible = true')) {
+    throw "Admin Map Lobby button must remain permanently hidden from Battle.net Lobby"
+}
+if (-not $server.Contains('error = roomError') -or -not $client.Contains('t("admin.unavailable"')) {
     throw "Unavailable platform services must be surfaced as unavailable instead of silently appearing ready"
 }
 if ($roomManager.Contains("Password-protected rooms are unavailable")) {

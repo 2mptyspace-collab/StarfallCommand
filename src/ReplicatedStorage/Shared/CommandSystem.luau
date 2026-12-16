@@ -96,6 +96,25 @@ function CommandSystem.normalizeAction(action: any)
 	if action.type == "Produce" or action.type == "CancelProduction" then
 		normalized.queueId = typeof(action.queueId) == "string" and action.queueId or nil
 	end
+	if action.type == "SetRally" then
+		normalized.buildingId = typeof(action.buildingId) == "string" and action.buildingId or nil
+		normalized.targetPos = typeof(action.targetPos) == "Vector3" and action.targetPos
+			or (typeof(action.position) == "Vector3" and action.position or nil)
+		normalized.resourceId = typeof(action.resourceId) == "string" and action.resourceId or nil
+	end
+	if action.type == "Ability" then
+		normalized.ability = typeof(action.ability) == "string" and action.ability or nil
+		if typeof(action.unitIds) == "table" then
+			local cleanIds = {}
+			for _, id in action.unitIds do
+				if type(id) == "string" and id ~= "" then
+					table.insert(cleanIds, id)
+					if #cleanIds >= CommandSystem.MAX_SELECTION then break end
+				end
+			end
+			normalized.unitIds = cleanIds
+		end
+	end
 	return normalized
 end
 
@@ -109,6 +128,12 @@ function CommandSystem.isValidAction(action: any)
 	end
 	if normalized.type == "Attack" or normalized.type == "AttackMove" or normalized.type == "Patrol" then
 		return normalized.target ~= nil
+	end
+	if normalized.type == "SetRally" then
+		return normalized.targetPos ~= nil
+	end
+	if normalized.type == "Ability" then
+		return normalized.ability ~= nil
 	end
 	if normalized.type == "Produce" or normalized.type == "CancelProduction" or normalized.type == "Stop" or normalized.type == "Defend" then
 		return true

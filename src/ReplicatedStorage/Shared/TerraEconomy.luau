@@ -3,21 +3,22 @@ local TerraEconomy = {}
 TerraEconomy.FactionId = "terra-federation"
 TerraEconomy.FactionName = "Terra Federation"
 TerraEconomy.GatherPayout = 8
+TerraEconomy.GasPayout = 8
 
--- Prototype values are intentionally small and centralized for balancing.
+-- Classic StarCraft 1 Terran economy & structure stats.
 TerraEconomy.Workers = table.freeze({
 	["terra-worker"] = table.freeze({
 		UnitId = "terra-worker",
-		Name = "Engineer",
+		Name = "SCV",
 		Cost = 50,
 		Supply = 1,
 		BuildTime = 3,
 		Kind = "Worker",
 		UnitName = "Worker",
 		Race = "Terra Federation",
-		Health = 55,
-		Attack = 6,
-		Defense = 1,
+		Health = 60,
+		Attack = 5,
+		Defense = 0,
 		MoveSpeed = 12,
 		AttackRange = 6,
 		AttackSpeed = 1.2,
@@ -33,16 +34,20 @@ TerraEconomy.Buildings = table.freeze({
 	["terra-command-center"] = table.freeze({
 		BuildingId = "terra-command-center",
 		Name = "Command Center",
-		Cost = 300,
-		BuildTime = 8,
+		Cost = 400,
+		Health = 1500,
+		Defense = 1,
+		BuildTime = 10,
 		Supply = 10,
 		Size = table.freeze({X = 12, Y = 5, Z = 12}),
 	}),
 	["terra-barracks"] = table.freeze({
 		BuildingId = "terra-barracks",
 		Name = "Barracks",
-		Cost = 100,
-		BuildTime = 6,
+		Cost = 150,
+		Health = 1000,
+		Defense = 1,
+		BuildTime = 7,
 		Supply = 0,
 		Size = table.freeze({X = 10, Y = 5, Z = 10}),
 	}),
@@ -50,6 +55,8 @@ TerraEconomy.Buildings = table.freeze({
 		BuildingId = "terra-supply-depot",
 		Name = "Supply Depot",
 		Cost = 100,
+		Health = 500,
+		Defense = 1,
 		BuildTime = 5,
 		Supply = 8,
 		Size = table.freeze({X = 8, Y = 4, Z = 8}),
@@ -61,9 +68,9 @@ TerraEconomy.ProductionHooks = table.freeze({
 	["terra-assault-infantry"] = table.freeze({
 		UnitId = "terra-assault-infantry",
 		From = "terra-barracks",
-		Cost = 75,
-		Supply = 2,
-		BuildTime = 8,
+		Cost = 50,
+		Supply = 1,
+		BuildTime = 4,
 		Enabled = true,
 	}),
 })

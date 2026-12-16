@@ -172,8 +172,8 @@ function EntityVisuals.decorateEntity(root: BasePart, kind: string, team: number
 		addSubPart(root, folder, "FinL", Vector3.new(0.35, 1.1, 1.6), CFrame.new(-1.35, -0.3, 1.2), accent, Enum.Material.Metal)
 		addSubPart(root, folder, "FinR", Vector3.new(0.35, 1.1, 1.6), CFrame.new(1.35, -0.3, 1.2), accent, Enum.Material.Metal)
 		addSubPart(root, folder, "Thruster", Vector3.new(1.8, 0.45, 0.4), CFrame.new(0, -0.9, 2.1), VISOR_CYAN, Enum.Material.Neon)
-	elseif kind == "Tank" then
-		-- Heavy armored siege battle tank
+	elseif kind == "Tank" or kind == "Siege Tank" then
+		-- Heavy armored siege battle tank with deployable Siege Mode stabilizer legs
 		addSubPart(root, folder, "TreadL", Vector3.new(1.0, 1.3, 4.4), CFrame.new(-1.7, -1.3, 0), STEEL_DARK, Enum.Material.DiamondPlate)
 		addSubPart(root, folder, "TreadR", Vector3.new(1.0, 1.3, 4.4), CFrame.new(1.7, -1.3, 0), STEEL_DARK, Enum.Material.DiamondPlate)
 		addSubPart(root, folder, "Hull", Vector3.new(2.9, 1.4, 3.8), CFrame.new(0, -1.0, 0), STEEL_MID, Enum.Material.Metal)
@@ -181,14 +181,34 @@ function EntityVisuals.decorateEntity(root: BasePart, kind: string, team: number
 		addSubPart(root, folder, "TurretTrim", Vector3.new(1.5, 0.35, 1.6), CFrame.new(0, 1.05, 0.2), STEEL_LIGHT, Enum.Material.Metal)
 		addSubPart(root, folder, "CannonBarrel", Vector3.new(0.55, 0.55, 3.8), CFrame.new(0, 0.45, -2.6), STEEL_DARK, Enum.Material.Metal)
 		addSubPart(root, folder, "MuzzleTip", Vector3.new(0.75, 0.75, 0.55), CFrame.new(0, 0.45, -4.5), AMBER_GLOW, Enum.Material.Neon)
-	elseif kind == "Fighter Aircraft" then
-		-- Swept-wing tactical starfighter
+		-- Siege Mode visual stabilizers (hidden in Tank Mode, revealed when SiegeMode == true)
+		addSubPart(root, folder, "SiegeOutriggerL", Vector3.new(1.4, 0.7, 1.2), CFrame.new(-2.8, -1.5, 0), AMBER_GLOW, Enum.Material.Metal, nil, 1)
+		addSubPart(root, folder, "SiegeOutriggerR", Vector3.new(1.4, 0.7, 1.2), CFrame.new(2.8, -1.5, 0), AMBER_GLOW, Enum.Material.Metal, nil, 1)
+		addSubPart(root, folder, "SiegeBarrelExt", Vector3.new(0.82, 0.82, 2.6), CFrame.new(0, 0.7, -5.0), AMBER_GLOW, Enum.Material.Neon, nil, 1)
+	elseif kind == "Dropship" then
+		-- Twin-thruster Terran tactical troop transport
+		addSubPart(root, folder, "Fuselage", Vector3.new(2.6, 1.4, 4.8), CFrame.new(0, 0, 0), STEEL_MID, Enum.Material.Metal)
+		addSubPart(root, folder, "Cockpit", Vector3.new(1.8, 0.85, 1.4), CFrame.new(0, 0.35, -2.2), VISOR_CYAN, Enum.Material.Neon, nil, 0.2)
+		addSubPart(root, folder, "PodL", Vector3.new(1.1, 1.0, 3.2), CFrame.new(-1.8, -0.1, 0.4), accent, Enum.Material.Metal)
+		addSubPart(root, folder, "PodR", Vector3.new(1.1, 1.0, 3.2), CFrame.new(1.8, -0.1, 0.4), accent, Enum.Material.Metal)
+		addSubPart(root, folder, "EngineGlowL", Vector3.new(0.75, 0.65, 0.5), CFrame.new(-1.8, -0.1, 2.15), VISOR_CYAN, Enum.Material.Neon)
+		addSubPart(root, folder, "EngineGlowR", Vector3.new(0.75, 0.65, 0.5), CFrame.new(1.8, -0.1, 2.15), VISOR_CYAN, Enum.Material.Neon)
+	elseif kind == "Fighter Aircraft" or kind == "Valkyrie" then
+		-- Swept-wing tactical anti-air Valkyrie frigate
 		addSubPart(root, folder, "Fuselage", Vector3.new(1.6, 0.9, 5.0), CFrame.new(0, 0, 0), STEEL_LIGHT, Enum.Material.Metal)
 		addSubPart(root, folder, "Cockpit", Vector3.new(1.1, 0.65, 1.8), CFrame.new(0, 0.55, -0.7), VISOR_CYAN, Enum.Material.Neon, nil, 0.2)
 		addSubPart(root, folder, "WingL", Vector3.new(3.2, 0.28, 2.0), CFrame.new(-2.1, -0.05, 0.5) * CFrame.Angles(0, math.rad(16), 0), accent, Enum.Material.Metal)
 		addSubPart(root, folder, "WingR", Vector3.new(3.2, 0.28, 2.0), CFrame.new(2.1, -0.05, 0.5) * CFrame.Angles(0, math.rad(-16), 0), accent, Enum.Material.Metal)
 		addSubPart(root, folder, "AfterburnerL", Vector3.new(0.55, 0.55, 0.8), CFrame.new(-0.55, -0.05, 2.65), VISOR_CYAN, Enum.Material.Neon)
 		addSubPart(root, folder, "AfterburnerR", Vector3.new(0.55, 0.55, 0.8), CFrame.new(0.55, -0.05, 2.65), VISOR_CYAN, Enum.Material.Neon)
+	elseif kind == "Battlecruiser" then
+		-- Iconic hammerhead Terran capital starship
+		addSubPart(root, folder, "Hammerhead", Vector3.new(4.8, 1.5, 2.2), CFrame.new(0, 0.2, -2.5), STEEL_LIGHT, Enum.Material.Metal)
+		addSubPart(root, folder, "BridgeCore", Vector3.new(1.8, 0.7, 1.2), CFrame.new(0, 1.15, -2.4), AMBER_GLOW, Enum.Material.Neon)
+		addSubPart(root, folder, "Spine", Vector3.new(2.2, 1.4, 5.2), CFrame.new(0, 0, 0.8), STEEL_MID, Enum.Material.Metal)
+		addSubPart(root, folder, "WingPort", Vector3.new(2.4, 0.9, 3.0), CFrame.new(-2.2, -0.1, 1.6), accent, Enum.Material.Metal)
+		addSubPart(root, folder, "WingStarboard", Vector3.new(2.4, 0.9, 3.0), CFrame.new(2.2, -0.1, 1.6), accent, Enum.Material.Metal)
+		addSubPart(root, folder, "ReactorGlow", Vector3.new(1.6, 0.8, 0.6), CFrame.new(0, 0, 3.6), VISOR_CYAN, Enum.Material.Neon)
 	else
 		-- Generic armored Terran unit fallback
 		addSubPart(root, folder, "Body", root.Size * 0.88, CFrame.new(0, 0, 0), STEEL_MID, Enum.Material.Metal)
@@ -196,6 +216,18 @@ function EntityVisuals.decorateEntity(root: BasePart, kind: string, team: number
 	end
 
 	return folder
+end
+
+function EntityVisuals.setSiegeVisual(root: BasePart, sieged: boolean)
+	local folder = root:FindFirstChild("Visuals")
+	if not folder then return end
+	local targetTrans = if sieged then 0 else 1
+	for _, partName in {"SiegeOutriggerL", "SiegeOutriggerR", "SiegeBarrelExt"} do
+		local sub = folder:FindFirstChild(partName)
+		if sub and sub:IsA("BasePart") then
+			sub.Transparency = targetTrans
+		end
+	end
 end
 
 function EntityVisuals.attachHealthBar(root: BasePart, isBuilding: boolean, team: number?, ai: boolean?, fallbackColor: Color3?, customColor: Color3?)

@@ -61,6 +61,23 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
 
+### 배틀넷 관리자 맵 UI/`DataStore` 경고 정리 및 StarCraft 1 테라 연합 RTS 고도화(소스/빌드/정적 검증 기준, Studio·실기기 런타임 재검증 대기)
+
+소유자 결정에 따른 로비 관리자 맵 UI·시작 `DataStore` 경고 제거와 클래식 스타크래프트 1 스타일 테라 연합 인게임 RTS 조작·능력·밸런스·AI 지휘관 고도화를 완료하고 정적 감사·빌드·회귀 검사를 통과했다.
+
+1. **관리자 맵 로비 UI 제거 및 시작 `DataStore` 경고 해소 (`Main.client.luau`, `Main.server.luau`)**:
+   - 배틀넷 로비 헤더의 `관리자 맵` 버튼(`UI.mapAdminToggle.Visible = false`)을 영구 숨김 고정하고 상단 마키 배너 폭을 확장해 클래식 6버튼(`채널`, `방 참가`, `방 만들기`, `친구`, `전적`, `설정`) 로비 구성을 유지했다.
+   - `Main.server.luau` 시작 시 `mapAdmin:_load()` 호출을 제거(`mapCatalogState = "idle"`, 명시적 요청 시에만 지연 로드)해 Studio 시작 시 `Starfall custom map catalog unavailable: DataStore unavailable` 경고가 출력되지 않도록 정리했다.
+2. **클래식 StarCraft 1 조작 · 부대 지정 · 랠리 포인트 · 자동 채집 (`CommandSystem.luau`, `Main.server.luau`, `Main.client.luau`)**:
+   - `Ctrl+1..9` 부대 지정, `1..9` 선택 및 0.35초 더블탭 카메라 중심 이동, `Home`/`F1` 본진 이동, `Space` 최근 교전/알림 이동, `A`/`M`/`P`/`G`+클릭 및 `H`/`S`/`B`/`T`/`O`/`Esc` 단축키를 구현했다.
+   - 건물(`Command Center`/`Barracks`) 우클릭 `SetRally` 서버 권한 랠리 포인트, 선택 시 클라이언트 3D `RallyBeacon`/`RallyLine` 표시, 매치 시작 시 4기 시작 일꾼 자동 채집 및 미네랄/가스 연속 채집 루프, `playerSupplyCap` 기반 실제 보급 한도 계산과 한국어 자원/보급 부족 토스트를 구현했다.
+3. **테란 고유 능력(스팀팩 · 시즈 모드 AoE) · StarCraft 1 밸런스 · AI 지휘관 (`TerraEconomy.luau`, `TerraUnits.luau`, `Combat.luau`, `EntityVisuals.luau`, `AICommander.luau`)**:
+   - 마린 `Stimpack`(HP 16 이상, HP 10 소모, 10초 공속 +50% / 이속 +45%, 시안/앰버 펄스 VFX) 및 시즈 탱크 `ToggleSiege`(고정 사거리 38, 공격력 70, 반경 8 스터드 `Combat.calculateSplashDamage` 범위 폭발 피해 + 주황 충격파 링 VFX + 3D 전개 실루엣)를 서버 권한으로 구현했다.
+   - StarCraft 1 클래식 수치(`CommandCenter` 400M/+10/1500HP, `SupplyDepot` 100M/+8/500HP, `Barracks` 150M/1000HP, `Worker` 50M/1/60HP, `Marine` 50M/1/40HP, `SiegeTank` 150M/100G/2/150HP, `Dropship` 100M/100G/2/150HP, `Valkyrie` 250M/125G/3/200HP, `Battlecruiser` 400M/300G/6/500HP)와 `AICommander` 선제 보급고 건설(`usedSupply >= supplyCap - 2`), 일꾼 8기(미네랄+가스), 배럭 2동, 마린·탱크 조합, 전투 중 스팀팩/시즈 모드 활용, 기지 방어 및 합동 공격 웨이브를 반영했다.
+4. **정적 감사 · 회귀 검사 · 빌드 결과**:
+   - 전체 37개 `.luau` 파일 정적 감사: 구분자 오류 0건, 블록 균형 오류 0건, Luau 모호 구문 0건, `src/` `:GetDebugId(` 0건, 함수 프레임당 최대 동시 지역 변수 `Main.client.luau` 127 / `Main.server.luau` 115 / `AICommander.luau` 27(한도 180/200 미만), `Localization.luau` `ko`/`en` 456개 키 100% 1:1 일치(참조 612건 누락 0건), 클라이언트 `UI.*` 241건/`Fn.*` 42건 미선언 0건.
+   - `.\build-place.ps1` 및 `.\tests\smoke_check.ps1`(관리자 맵/DataStore 경고 제거·부대 지정·랠리 포인트·자동 채집·스팀팩·시즈 모드 AoE·SC1 밸런스·AI 지휘관 신규 단언 포함) 모두 종료 코드 0 통과를 확인했다. (Roblox Studio 실플레이·실제 휴대폰 기기·멀티플레이 런타임 검증은 미실행 상태이므로 11단계는 계속 미검증 상태다.)
+
 ### `LostTemple` 3D 환경 · `Workspace.Terrain` PBR 지형 전면 개편 및 매치 지형 초기화(소스/빌드/정적 검증 기준, Studio·실기기 런타임 재검증 대기)
 
 소유자의 3D 맵 비주얼 피드백("맵이 맵같지 않아..ㅠ.ㅠ")을 반영해 `src\ReplicatedStorage\Shared\MapRenderer.luau`와 `src\ServerScriptService\Main.server.luau`의 3D 전장 지형·건축 유적·자원·조명·정리 체계를 전면 개편했다.

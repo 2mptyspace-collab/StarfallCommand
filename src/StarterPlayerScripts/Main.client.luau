@@ -131,7 +131,13 @@ local S: {[string]: any} = {
 	gestureOwner = nil,
 	attackMode = false,
 	moveMode = false,
+	patrolMode = false,
+	gatherMode = false,
 	selectMode = false,
+	controlGroups = {},
+	lastGroupTapKey = nil,
+	lastGroupTapTime = 0,
+	lastAlertPosition = nil,
 	boxSelecting = false,
 	boxStart = Vector2.zero,
 	deviceMode = "pc",
@@ -2282,11 +2288,8 @@ do
 
 	MapAdminUpdate.OnClientEvent:Connect(function(update)
 		if typeof(update) ~= "table" then return end
-		if update.type == "PublicMaps" then
-			UI.mapAdminToggle.Visible = update.isAdministrator == true
-		elseif update.type == "Success" and update.action == "Status" then
-			UI.mapAdminToggle.Visible = true
-		end
+		-- Maps are managed via ReplicatedStorage/Shared/Maps/ modules; keep in-game Admin Map button hidden from Battle.net Lobby
+		UI.mapAdminToggle.Visible = false
 		if update.type == "Rejected" then
 			adminStatus.TextColor3 = Colors.CrimsonSoft
 			adminStatus.Text = t("admin.denied", {detail = Localization.localizeServerReason(update.error)})
@@ -3668,11 +3671,11 @@ matchUi.Parent = ui
 
 local TRAIN_SPECS = {
 	{"terra-worker", 0, 0, "cmd.trainWorkerTip", "1", "50", "SCV"},
-	{"terra-assault-infantry", 1, 0, "cmd.trainMarineTip", "2", "75", "MRN"},
-	{"terra-heavy-infantry", 2, 0, "cmd.trainHeavyTip", "3", "125", "HVY"},
-	{"terra-recon-vehicle", 0, 1, "cmd.trainReconTip", "4", "100", "RCN"},
-	{"terra-tank", 1, 1, "cmd.trainTankTip", "5", "175", "TNK"},
-	{"terra-fighter-aircraft", 2, 1, "cmd.trainFighterTip", "6", "150", "AIR"},
+	{"terra-assault-infantry", 1, 0, "cmd.trainMarineTip", "2", "50", "MRN"},
+	{"terra-tank", 2, 0, "cmd.trainTankTip", "3", "150", "TNK"},
+	{"terra-dropship", 0, 1, "cmd.trainDropshipTip", "4", "100", "DRP"},
+	{"terra-fighter-aircraft", 1, 1, "cmd.trainFighterTip", "5", "250", "VLK"},
+	{"terra-battlecruiser", 2, 1, "cmd.trainCruiserTip", "6", "400", "BC"},
 }
 
 local function executeGatherNearest()
@@ -3725,8 +3728,14 @@ Fn.returnToLobby = function()
 	if UI.settingsModal then UI.settingsModal.backdrop.Visible = false end
 	if UI.settingsSurrenderBtn then UI.settingsSurrenderBtn.Visible = false end
 	table.clear(S.selectedEntities)
+	table.clear(S.controlGroups)
+	S.lastGroupTapKey = nil
+	S.lastGroupTapTime = 0
+	S.lastAlertPosition = nil
 	S.attackMode = false
 	S.moveMode = false
+	S.patrolMode = false
+	S.gatherMode = false
 	S.boxSelecting = false
 	S.middleDragging = false
 	S.middleLastPos = nil
@@ -4302,6 +4311,9 @@ Fn.refreshSelectionPanel = function()
 	if Fn.refreshMobileSelectionBanner then
 		Fn.refreshMobileSelectionBanner()
 	end
+	if Fn.syncAbilityButtons then
+		Fn.syncAbilityButtons()
+	end
 
 	local count = #S.selectedEntities
 	if count == 0 then
@@ -4405,23 +4417,33 @@ Fn.refreshSelectionPanel = function()
 		end
 
 		if unitSpec then
-			statChip(t("hud.statAtk"), tostring(unitSpec.Attack))
+			local isSieged = entity:GetAttribute("SiegeMode") == true
+			local isStimmed = entity:GetAttribute("StimActive") == true
+			local dispAtk = if isSieged and unitSpec.SiegeAttack then unitSpec.SiegeAttack else unitSpec.Attack
+			local dispRng = if isSieged and unitSpec.SiegeAttackRange then unitSpec.SiegeAttackRange else unitSpec.AttackRange
+			local dispSpd = if isSieged then 0 elseif isStimmed then math.floor(unitSpec.MoveSpeed * 1.45 + 0.5) else unitSpec.MoveSpeed
+			statChip(t("hud.statAtk"), tostring(dispAtk))
 			statChip(t("hud.statArm"), tostring(unitSpec.Defense))
-			statChip(t("hud.statRng"), tostring(unitSpec.AttackRange))
-			statChip(t("hud.statSpd"), tostring(unitSpec.MoveSpeed))
+			statChip(t("hud.statRng"), tostring(dispRng))
+			statChip(t("hud.statSpd"), tostring(dispSpd))
 		elseif buildingSpec then
-			statChip(t("hud.statArm"), "20")
+			statChip(t("hud.statArm"), tostring(buildingSpec.Defense or 1))
 			statChip(t("hud.statSup"), "+" .. tostring(buildingSpec.Supply or 0))
 			statChip(t("hud.statCost"), tostring(buildingSpec.Cost))
 			statChip(t("hud.statTime"), tostring(buildingSpec.BuildTime) .. "s")
 		else
-			statChip(t("hud.statArm"), "20")
+			statChip(t("hud.statArm"), "1")
 			statChip(t("hud.statStatus"), t("hud.statusActive"))
 		end
 
 		local cmdState = tostring(entity:GetAttribute("CommandState") or "standby")
 		if entity:GetAttribute("Gathering") == true then cmdState = "gathering" end
-		UITheme.createBadge(UI.selectionPanel, {position = UDim2.fromOffset(112, 82), size = UDim2.fromOffset(168, 20), text = t("hud.orderBadge", {order = Localization.statusName(cmdState)}), color = Colors.Amber, textSize = 10})
+		if entity:GetAttribute("SiegeMode") == true then cmdState = "siege" end
+		local badgeText = t("hud.orderBadge", {order = Localization.statusName(cmdState)})
+		if entity:GetAttribute("StimActive") == true then
+			badgeText = badgeText .. " · " .. t("ability.stimActiveTag")
+		end
+		UITheme.createBadge(UI.selectionPanel, {position = UDim2.fromOffset(112, 82), size = UDim2.fromOffset(196, 20), text = badgeText, color = entity:GetAttribute("StimActive") == true and Colors.Cyan or Colors.Amber, textSize = 10})
 
 		local prodActive = entity:GetAttribute("ProductionActive") == true
 		local prodProgress = tonumber(entity:GetAttribute("ProductionProgress"))
@@ -4661,46 +4683,157 @@ do
 		return control
 	end
 
+	Fn.clearCommandModes = function()
+		S.attackMode = false
+		S.moveMode = false
+		S.patrolMode = false
+		S.gatherMode = false
+		if UI.moveButton then
+			UI.moveButton.Text = t("cmd.move")
+			UITheme.setButtonActive(UI.moveButton, false, "crimsonGreen", "crimson")
+		end
+		if UI.attackButton then
+			UI.attackButton.Text = t("cmd.attack")
+			UITheme.setButtonActive(UI.attackButton, false, "danger", "crimson")
+		end
+		if UI.patrolButton then
+			UI.patrolButton.Text = t("cmd.patrol")
+			UITheme.setButtonActive(UI.patrolButton, false, "crimsonGreen", "crimson")
+		end
+		if UI.gatherButton then
+			UI.gatherButton.Text = t("cmd.gather")
+			UITheme.setButtonActive(UI.gatherButton, false, "crimsonGreen", "crimson")
+		end
+	end
+
+	Fn.collectSelectedUnitIds = function(filterUnitId: string?): {string}
+		local ids: {string} = {}
+		for _, entity in S.selectedEntities do
+			if entity and entity.Parent then
+				local uid = entity:GetAttribute("UnitId")
+				if not filterUnitId or uid == filterUnitId then
+					table.insert(ids, tostring(entity:GetAttribute("EntityId") or entity.Name))
+				end
+			end
+		end
+		return ids
+	end
+
+	Fn.triggerStimpack = function(): boolean
+		local marineIds = Fn.collectSelectedUnitIds("terra-assault-infantry")
+		if #marineIds == 0 then return false end
+		fireMatchAction({
+			type = "Ability",
+			ability = "Stimpack",
+			unitIds = marineIds,
+			entities = S.selectedEntities,
+		})
+		return true
+	end
+
+	Fn.triggerToggleSiege = function(): boolean
+		local tankIds = Fn.collectSelectedUnitIds("terra-tank")
+		if #tankIds == 0 then return false end
+		fireMatchAction({
+			type = "Ability",
+			ability = "ToggleSiege",
+			unitIds = tankIds,
+			entities = S.selectedEntities,
+		})
+		return true
+	end
+
 	local moveButton: TextButton
 	moveButton = commandButton("Move", t("cmd.move"), 0, 0, function()
-		S.moveMode = not S.moveMode
-		S.attackMode = false
+		local nextState = not S.moveMode
+		Fn.clearCommandModes()
+		S.moveMode = nextState
 		moveButton.Text = S.moveMode and t("cmd.moveActive") or t("cmd.move")
 		UITheme.setButtonActive(moveButton, S.moveMode, "crimsonGreen", "crimson")
 	end, "crimson", "M", "cmd.moveTip", "Move", "➤")
 
 	UI.stopButton = commandButton("Stop", t("cmd.stop"), 1, 0, function()
 		fireMatchAction({type = "Stop", entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)})
-		S.attackMode = false
-		S.moveMode = false
-		moveButton.Text = t("cmd.move")
-		UITheme.setButtonActive(moveButton, false, "crimsonGreen", "crimson")
+		Fn.clearCommandModes()
 	end, "crimson", "S", "cmd.stopTip", "Stop", "■")
 
 	UI.defendButton = commandButton("Defend", t("cmd.defend"), 2, 0, function()
 		fireMatchAction({type = "Defend", entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)})
-		S.attackMode = false
-		S.moveMode = false
+		Fn.clearCommandModes()
 	end, "crimson", "H", "cmd.defendTip", "Hold", "⛨")
 
 	local attackButton: TextButton
 	attackButton = commandButton("Attack", t("cmd.attack"), 0, 1, function()
-		S.attackMode = not S.attackMode
-		S.moveMode = false
+		local nextState = not S.attackMode
+		Fn.clearCommandModes()
+		S.attackMode = nextState
 		attackButton.Text = S.attackMode and t("cmd.attackActive") or t("cmd.attack")
 		UITheme.setButtonActive(attackButton, S.attackMode, "danger", "crimson")
 	end, "crimson", "A", "cmd.attackTip", "Attack", "⚔")
 
 	UI.patrolButton = commandButton("Patrol", t("cmd.patrol"), 1, 1, function()
-		fireMatchAction({type = "Patrol", target = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5), entities = S.selectedEntities})
+		local nextState = not S.patrolMode
+		Fn.clearCommandModes()
+		S.patrolMode = nextState
+		UI.patrolButton.Text = S.patrolMode and t("cmd.patrolActive") or t("cmd.patrol")
+		UITheme.setButtonActive(UI.patrolButton, S.patrolMode, "crimsonGreen", "crimson")
+		commandTooltip.Text = t("cmd.patrolTip")
 	end, "crimson", "P", "cmd.patrolTip", "Patrol", "⇄")
 
 	UI.gatherButton = commandButton("GatherCmd", t("cmd.gather"), 2, 1, executeGatherNearest, "crimson", "G", "cmd.gatherTip", "Gather", "◈")
 	UI.produceButton = commandButton("Produce", t("cmd.worker"), 0, 2, function() fireMatchAction({type = "Produce", unit = "terra-worker", entities = S.selectedEntities}) end, "crimsonGreen", "Q", "cmd.workerTip", "Train", "+")
-	UI.buildButton = commandButton("Build", t("cmd.build"), 1, 2, function() fireMatchAction({type = "Build", building = S.selectedBuilding, entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)}) end, "amber", "B", "cmd.buildTip", "Build", "⚒")
+	UI.buildButton = commandButton("Build", t("cmd.build"), 1, 2, function() Fn.setCommandTab("BUILD") end, "amber", "B", "cmd.buildTip", "Build", "⚒")
 	UI.cancelProductionButton = commandButton("CancelProduction", t("cmd.cancel"), 2, 2, function()
 		if S.lastProductionQueueId then fireMatchAction({type = "CancelProduction", queueId = S.lastProductionQueueId, entities = S.selectedEntities}) end
 	end, "danger", "C", "cmd.cancelTip", "Cancel", "✕")
+
+	-- Context-sensitive StarCraft 1 Terran signature unit ability slots (Marine Stimpack [T] & Siege Tank Siege Mode [O])
+	UI.stimpackButton = commandButton("Stimpack", t("ability.stimpack"), 0, 2, function()
+		Fn.triggerStimpack()
+	end, "crimsonGreen", "T", "ability.stimpackTip", "Attack", "⚡", Color3.fromRGB(110, 235, 255))
+	UI.stimpackButton.Visible = false
+
+	UI.siegeButton = commandButton("ToggleSiege", t("ability.siegeMode"), 1, 2, function()
+		Fn.triggerToggleSiege()
+	end, "amber", "O", "ability.siegeModeTip", "Hold", "◎", Color3.fromRGB(255, 195, 90))
+	UI.siegeButton.Visible = false
+
+	Fn.syncAbilityButtons = function()
+		local hasMarine = false
+		local hasTank = false
+		local anyTankSieged = false
+		for _, entity in S.selectedEntities do
+			if entity and entity.Parent then
+				local uid = entity:GetAttribute("UnitId")
+				if uid == "terra-assault-infantry" then
+					hasMarine = true
+				elseif uid == "terra-tank" then
+					hasTank = true
+					if entity:GetAttribute("SiegeMode") == true then
+						anyTankSieged = true
+					end
+				end
+			end
+		end
+		if UI.stimpackButton and UI.produceButton then
+			UI.stimpackButton.Visible = hasMarine
+			UI.produceButton.Visible = not hasMarine
+		end
+		if UI.siegeButton and UI.buildButton then
+			UI.siegeButton.Visible = hasTank
+			UI.buildButton.Visible = not hasTank
+			if hasTank then
+				UI.siegeButton.Text = anyTankSieged and t("ability.tankMode") or t("ability.siegeMode")
+			end
+		end
+		if UI.mobStimBtn then UI.mobStimBtn.Visible = hasMarine end
+		if UI.mobSiegeBtn then
+			UI.mobSiegeBtn.Visible = hasTank
+			if UI.mobSiegeCap then
+				UI.mobSiegeCap.Text = anyTankSieged and t("ability.tankMode") or t("ability.siegeMode")
+			end
+		end
+	end
 
 	local depotChoice: TextButton
 	local selectBuildChoice: (string, string) -> ()
@@ -5241,9 +5374,22 @@ do
 	addMobCmd("MobPatrol", "⇄", "cmd.patrol", Colors.Cyan, "P", "Patrol", function() fireMatchAction({type = "Patrol", target = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5), entities = S.selectedEntities}) end)
 	addMobCmd("MobGather", "◈", "cmd.gather", Colors.EmeraldBright, "G", "Gather", executeGatherNearest)
 
-	local mobBuildCcBtn, mobBuildCcCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildCC", diameter = 46, ringColor = Colors.Amber, glyph = "CC", label = Localization.buildingName("terra-command-center"), cost = "300", assetId = AssetCatalog.getBuildingIcon("terra-command-center"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-command-center"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-command-center")}) end})
+	local mobStimBtn, mobStimCap = UITheme.createMobileMedallion(mobCmdRow, {name = "MobStimpack", diameter = 46, ringColor = Colors.Cyan, glyph = "⚡", label = t("ability.stimpack"), subBadge = "T", assetId = AssetCatalog.getCommandIcon("Attack"), iconTint = Color3.fromRGB(110, 235, 255), zIndex = 47, onClick = function() Fn.triggerStimpack() end})
+	mobStimBtn.Visible = false
+	table.insert(mobActionButtons, mobStimBtn)
+	table.insert(mobMedallionCaps, {key = "ability.stimpack", label = mobStimCap})
+	UI.mobStimBtn = mobStimBtn
+	UI.mobStimCap = mobStimCap
+
+	local mobSiegeBtn, mobSiegeCap = UITheme.createMobileMedallion(mobCmdRow, {name = "MobSiege", diameter = 46, ringColor = Colors.Amber, glyph = "◎", label = t("ability.siegeMode"), subBadge = "O", assetId = AssetCatalog.getCommandIcon("Hold"), iconTint = Color3.fromRGB(255, 195, 90), zIndex = 47, onClick = function() Fn.triggerToggleSiege() end})
+	mobSiegeBtn.Visible = false
+	table.insert(mobActionButtons, mobSiegeBtn)
+	UI.mobSiegeBtn = mobSiegeBtn
+	UI.mobSiegeCap = mobSiegeCap
+
+	local mobBuildCcBtn, mobBuildCcCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildCC", diameter = 46, ringColor = Colors.Amber, glyph = "CC", label = Localization.buildingName("terra-command-center"), cost = "400", assetId = AssetCatalog.getBuildingIcon("terra-command-center"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-command-center"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-command-center")}) end})
 	local mobBuildDepBtn, mobBuildDepCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildDepot", diameter = 46, ringColor = Colors.Amber, glyph = "DEP", label = Localization.buildingName("terra-supply-depot"), cost = "100", assetId = AssetCatalog.getBuildingIcon("terra-supply-depot"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-supply-depot"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-supply-depot")}) end})
-	local mobBuildBarBtn, mobBuildBarCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildBar", diameter = 46, ringColor = Colors.Amber, glyph = "BRK", label = Localization.buildingName("terra-barracks"), cost = "100", assetId = AssetCatalog.getBuildingIcon("terra-barracks"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-barracks"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-barracks")}) end})
+	local mobBuildBarBtn, mobBuildBarCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildBar", diameter = 46, ringColor = Colors.Amber, glyph = "BRK", label = Localization.buildingName("terra-barracks"), cost = "150", assetId = AssetCatalog.getBuildingIcon("terra-barracks"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-barracks"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-barracks")}) end})
 	local mobBuildDeployBtn, mobBuildDeployCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildDeploy", diameter = 46, ringColor = Colors.EmeraldBright, glyph = "✓", label = t("cmd.deploy"), subBadge = "E", assetId = AssetCatalog.getCommandIcon("Build"), zIndex = 47, onClick = function() fireMatchAction({type = "Build", building = S.selectedBuilding, entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)}) end})
 	table.insert(mobActionButtons, mobBuildCcBtn)
 	table.insert(mobActionButtons, mobBuildDepBtn)
@@ -5255,10 +5401,10 @@ do
 	local trainRingColors = {
 		["terra-worker"] = Colors.EmeraldBright,
 		["terra-assault-infantry"] = Colors.Cyan,
-		["terra-heavy-infantry"] = Colors.Cyan,
-		["terra-recon-vehicle"] = Colors.Amber,
 		["terra-tank"] = Color3.fromHex("#F97316"),
+		["terra-dropship"] = Colors.Amber,
 		["terra-fighter-aircraft"] = Colors.IceBlue,
+		["terra-battlecruiser"] = Color3.fromHex("#A855F7"),
 	}
 	for _, spec in TRAIN_SPECS do
 		local unitId, hk, cost, glyph = spec[1], spec[5], spec[6], spec[7]
@@ -5422,7 +5568,10 @@ do
 		if not matchUi.Visible then return end
 		orderBeaconCursor = (orderBeaconCursor % MAX_ORDER_BEACONS) + 1
 		local slot = ensureOrderBeacon(orderBeaconCursor)
-		local color = if kind == "attack" then Colors.Crimson elseif kind == "gather" then Colors.Cyan else Colors.EmeraldBright
+		local color = if kind == "attack" then Colors.Crimson
+			elseif kind == "gather" then Colors.Cyan
+			elseif kind == "rally" then Colors.Amber
+			else Colors.EmeraldBright
 		slot.ring.Color = color
 		slot.core.Color = color
 		local mapId = S.activeMapMetadata and S.activeMapMetadata.MapId or "LostTemple"
@@ -5432,6 +5581,82 @@ do
 		slot.elapsed = 0
 		slot.duration = kind == "attack" and 0.48 or 0.38
 		slot.active = true
+	end
+
+	-- Pooled Siege Splash / Stimpack shockwave rings & selected-building Rally Point beacon/line
+	local MAX_SHOCKWAVES = 8
+	local shockwavePool: {{ring: Part, active: boolean, elapsed: number, duration: number, pos: Vector3, startRadius: number, endRadius: number}} = {}
+	local shockwaveCursor = 0
+	local function ensureShockwave(index: number)
+		local slot = shockwavePool[index]
+		if slot and slot.ring.Parent then return slot end
+		local ring = Instance.new("Part")
+		ring.Name = "ShockwaveRing_" .. tostring(index)
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Material = Enum.Material.Neon
+		ring.Color = Colors.Amber
+		ring.Transparency = 1
+		ring.Anchored = true
+		ring.CanCollide = false
+		ring.CanQuery = false
+		ring.CanTouch = false
+		ring.CastShadow = false
+		ring.Parent = clientFxFolder
+		slot = {ring = ring, active = false, elapsed = 0, duration = 0.36, pos = Vector3.zero, startRadius = 2, endRadius = 16}
+		shockwavePool[index] = slot
+		return slot
+	end
+
+	local function spawnShockwave(pos: Vector3, color: Color3, startRadius: number, endRadius: number, duration: number)
+		if not S.combatFxEnabled or not matchUi.Visible then return end
+		shockwaveCursor = (shockwaveCursor % MAX_SHOCKWAVES) + 1
+		local slot = ensureShockwave(shockwaveCursor)
+		slot.ring.Color = color
+		local mapId = S.activeMapMetadata and S.activeMapMetadata.MapId or "LostTemple"
+		local groundY = MapRegistry:getElevation(mapId, pos.X, pos.Z) + 0.35
+		slot.pos = Vector3.new(pos.X, groundY, pos.Z)
+		slot.startRadius = startRadius
+		slot.endRadius = endRadius
+		slot.elapsed = 0
+		slot.duration = duration
+		slot.active = true
+	end
+
+	local rallyVisual = {
+		line = nil :: Part?,
+		beacon = nil :: Part?,
+	}
+	local function ensureRallyVisual()
+		if rallyVisual.line and rallyVisual.line.Parent and rallyVisual.beacon and rallyVisual.beacon.Parent then
+			return
+		end
+		local line = Instance.new("Part")
+		line.Name = "RallyLine"
+		line.Material = Enum.Material.Neon
+		line.Color = Colors.Amber
+		line.Transparency = 1
+		line.Anchored = true
+		line.CanCollide = false
+		line.CanQuery = false
+		line.CanTouch = false
+		line.CastShadow = false
+		line.Parent = clientFxFolder
+
+		local beacon = Instance.new("Part")
+		beacon.Name = "RallyBeacon"
+		beacon.Shape = Enum.PartType.Cylinder
+		beacon.Material = Enum.Material.Neon
+		beacon.Color = Colors.Amber
+		beacon.Transparency = 1
+		beacon.Anchored = true
+		beacon.CanCollide = false
+		beacon.CanQuery = false
+		beacon.CanTouch = false
+		beacon.CastShadow = false
+		beacon.Parent = clientFxFolder
+
+		rallyVisual.line = line
+		rallyVisual.beacon = beacon
 	end
 
 	-- Strictly pooled combat tracer bolts & hit/explosion flashes (zero per-shot Instance.new, 60 FPS locked)
@@ -5574,6 +5799,21 @@ do
 				end
 			end
 		end
+		for _, sw in shockwavePool do
+			if sw.active then
+				sw.elapsed += delta
+				local alpha = math.clamp(sw.elapsed / sw.duration, 0, 1)
+				if alpha >= 1 then
+					sw.active = false
+					sw.ring.Transparency = 1
+				else
+					local diam = sw.startRadius + (sw.endRadius - sw.startRadius) * alpha
+					sw.ring.Size = Vector3.new(0.2, diam, diam)
+					sw.ring.CFrame = CFrame.new(sw.pos) * CFrame.Angles(0, 0, math.rad(90))
+					sw.ring.Transparency = 0.18 + alpha * 0.82
+				end
+			end
+		end
 	end
 
 	Fn.clearMatchVfx = function()
@@ -5593,10 +5833,17 @@ do
 			flash.active = false
 			if flash.part and flash.part.Parent then flash.part.Transparency = 1 end
 		end
+		for _, sw in shockwavePool do
+			sw.active = false
+			if sw.ring and sw.ring.Parent then sw.ring.Transparency = 1 end
+		end
+		if rallyVisual.line and rallyVisual.line.Parent then rallyVisual.line.Transparency = 1 end
+		if rallyVisual.beacon and rallyVisual.beacon.Parent then rallyVisual.beacon.Transparency = 1 end
 	end
 
 	local function updateSelectionRings()
 		local visibleCount = 0
+		local shownRally = false
 		if matchUi.Visible then
 			local activeMapId = S.activeMapMetadata and S.activeMapMetadata.MapId or "LostTemple"
 			-- Friendly selected units/buildings: classic bright StarCraft green rings
@@ -5606,10 +5853,46 @@ do
 					local ring = getSelectionRing(visibleCount)
 					local radius = entity:GetAttribute("Building") == true and 13.5 or 4.8
 					local groundY = MapRegistry:getElevation(activeMapId, entity.Position.X, entity.Position.Z)
-					ring.Color = Colors.EmeraldBright
+					ring.Color = if entity:GetAttribute("StimActive") == true then Colors.Cyan
+						elseif entity:GetAttribute("SiegeMode") == true then Colors.Amber
+						else Colors.EmeraldBright
 					ring.Size = Vector3.new(0.18, radius, radius)
 					ring.CFrame = CFrame.new(entity.Position.X, groundY + 0.25, entity.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
 					ring.Transparency = 0.28
+				end
+			end
+			-- Subtle Rally Point beacon & connector line when a friendly Command Center / Barracks is selected
+			if #S.selectedEntities == 1 then
+				local bld = S.selectedEntities[1]
+				if bld and bld.Parent and bld:GetAttribute("Building") == true and bld:GetAttribute("Owner") == player.UserId then
+					local rx = bld:GetAttribute("RallyX")
+					local rz = bld:GetAttribute("RallyZ")
+					if type(rx) == "number" and type(rz) == "number" then
+						ensureRallyVisual()
+						local bldGroundY = MapRegistry:getElevation(activeMapId, bld.Position.X, bld.Position.Z) + 0.6
+						local rGroundY = MapRegistry:getElevation(activeMapId, rx, rz) + 0.45
+						local pA = Vector3.new(bld.Position.X, bldGroundY, bld.Position.Z)
+						local pB = Vector3.new(rx, rGroundY, rz)
+						local deltaVec = pB - pA
+						local dist = deltaVec.Magnitude
+						local hasRes = tostring(bld:GetAttribute("RallyResourceId") or "") ~= ""
+						local rallyCol = if hasRes then Colors.Cyan else Colors.Amber
+						if rallyVisual.beacon then
+							rallyVisual.beacon.Color = rallyCol
+							rallyVisual.beacon.Size = Vector3.new(0.22, 3.6, 3.6)
+							rallyVisual.beacon.CFrame = CFrame.new(pB) * CFrame.Angles(0, 0, math.rad(90))
+							rallyVisual.beacon.Transparency = 0.24
+						end
+						if rallyVisual.line and dist > 1 then
+							rallyVisual.line.Color = rallyCol
+							rallyVisual.line.Size = Vector3.new(0.24, 0.14, dist)
+							rallyVisual.line.CFrame = CFrame.lookAt(pA:Lerp(pB, 0.5), pB)
+							rallyVisual.line.Transparency = 0.42
+						elseif rallyVisual.line then
+							rallyVisual.line.Transparency = 1
+						end
+						shownRally = true
+					end
 				end
 			end
 			-- Enemy (red) or Neutral mineral/gas (yellow) target highlight circle
@@ -5623,6 +5906,10 @@ do
 				ring.CFrame = CFrame.new(S.targetHighlightEntity.Position.X, targetGroundY + 0.28, S.targetHighlightEntity.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
 				ring.Transparency = 0.22
 			end
+		end
+		if not shownRally then
+			if rallyVisual.line and rallyVisual.line.Parent then rallyVisual.line.Transparency = 1 end
+			if rallyVisual.beacon and rallyVisual.beacon.Parent then rallyVisual.beacon.Transparency = 1 end
 		end
 		for i = visibleCount + 1, #selectionRingPool do
 			local ring = selectionRingPool[i]
@@ -5923,6 +6210,26 @@ do
 		Fn.refreshSelectionPanel()
 	end
 
+	local function findResourceNearPos(position: Vector3): BasePart?
+		local matchFolder = workspace:FindFirstChild("StarfallMatch")
+		if not matchFolder then return nil end
+		local nearest: BasePart? = nil
+		local nearestDist = 14
+		for _, candidate in matchFolder:GetChildren() do
+			if candidate:IsA("BasePart") then
+				local resType = candidate:GetAttribute("Resource")
+				if resType == "Minerals" or resType == "Gas" then
+					local d = (candidate.Position - position).Magnitude
+					if d < nearestDist then
+						nearestDist = d
+						nearest = candidate
+					end
+				end
+			end
+		end
+		return nearest
+	end
+
 	local function issueAtPosition(screenPosition: Vector2)
 		local position = raycastPoint(screenPosition)
 		if S.attackMode then
@@ -5935,16 +6242,98 @@ do
 				S.targetHighlightColor = Colors.Crimson
 				S.targetHighlightUntil = os.clock() + 1.2
 			end
-			S.attackMode = false
-			UI.attackButton.Text = t("cmd.attack")
-			UITheme.setButtonActive(UI.attackButton, false, "danger", "crimson")
+			Fn.clearCommandModes()
 		elseif S.moveMode then
 			fireMatchAction({type = "Move", position = position, entities = S.selectedEntities})
 			Fn.spawnOrderBeacon(position, "move")
-			S.moveMode = false
-			UI.moveButton.Text = t("cmd.move")
-			UITheme.setButtonActive(UI.moveButton, false, "crimsonGreen", "crimson")
+			Fn.clearCommandModes()
+		elseif S.patrolMode then
+			fireMatchAction({type = "Patrol", target = position, entities = S.selectedEntities})
+			Fn.spawnOrderBeacon(position, "move")
+			Fn.clearCommandModes()
+		elseif S.gatherMode then
+			local resourceTarget = findResourceNearPos(position)
+			if resourceTarget then
+				fireMatchAction({type = "Gather", position = resourceTarget.Position, entities = S.selectedEntities})
+				Fn.spawnOrderBeacon(resourceTarget.Position, "gather")
+				S.targetHighlightEntity = resourceTarget
+				S.targetHighlightColor = Colors.Amber
+				S.targetHighlightUntil = os.clock() + 1.2
+				UI.panFeedback.TextColor3 = Colors.Cyan
+				UI.panFeedback.Text = t("match.gatheringFeedback")
+			else
+				executeGatherNearest()
+			end
+			Fn.clearCommandModes()
 		end
+	end
+
+	local CONTROL_GROUP_KEY_MAP: {[Enum.KeyCode]: number} = {
+		[Enum.KeyCode.One] = 1,
+		[Enum.KeyCode.Two] = 2,
+		[Enum.KeyCode.Three] = 3,
+		[Enum.KeyCode.Four] = 4,
+		[Enum.KeyCode.Five] = 5,
+		[Enum.KeyCode.Six] = 6,
+		[Enum.KeyCode.Seven] = 7,
+		[Enum.KeyCode.Eight] = 8,
+		[Enum.KeyCode.Nine] = 9,
+	}
+
+	Fn.assignControlGroup = function(slotNum: number)
+		local saved: {BasePart} = {}
+		for _, entity in S.selectedEntities do
+			if entity and entity.Parent and entity:GetAttribute("Owner") == player.UserId then
+				table.insert(saved, entity)
+				if #saved >= 12 then break end
+			end
+		end
+		if #saved == 0 then
+			UI.panFeedback.TextColor3 = Colors.Amber
+			UI.panFeedback.Text = t("match.controlGroupEmpty", {group = slotNum})
+			return
+		end
+		S.controlGroups[slotNum] = saved
+		UI.panFeedback.TextColor3 = Colors.EmeraldBright
+		UI.panFeedback.Text = t("match.controlGroupAssigned", {group = slotNum, count = #saved})
+	end
+
+	Fn.recallControlGroup = function(slotNum: number)
+		local group = S.controlGroups[slotNum]
+		if typeof(group) ~= "table" then
+			return
+		end
+		local alive: {BasePart} = {}
+		local sumX = 0
+		local sumZ = 0
+		for _, entity in group do
+			if entity and entity.Parent and entity:GetAttribute("Owner") == player.UserId then
+				table.insert(alive, entity)
+				sumX += entity.Position.X
+				sumZ += entity.Position.Z
+			end
+		end
+		S.controlGroups[slotNum] = alive
+		if #alive == 0 then
+			return
+		end
+		table.clear(S.selectedEntities)
+		for _, entity in alive do
+			table.insert(S.selectedEntities, entity)
+		end
+		Fn.refreshSelectionPanel()
+		local nowClock = os.clock()
+		if S.lastGroupTapKey == slotNum and (nowClock - (S.lastGroupTapTime or 0)) <= 0.35 then
+			S.cameraPosition = Vector2.new(sumX / #alive, sumZ / #alive)
+			clampCamera()
+			UI.panFeedback.TextColor3 = Colors.Cyan
+			UI.panFeedback.Text = t("match.controlGroupFocused", {group = slotNum, count = #alive})
+		else
+			UI.panFeedback.TextColor3 = Colors.IceBlue
+			UI.panFeedback.Text = t("match.controlGroupSelected", {group = slotNum, count = #alive})
+		end
+		S.lastGroupTapKey = slotNum
+		S.lastGroupTapTime = nowClock
 	end
 
 	local function isAnyInGameModalOpen(): boolean
@@ -5971,66 +6360,128 @@ do
 			end
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.A then
-			S.attackMode = not S.attackMode; S.moveMode = false
+		local groupNum = CONTROL_GROUP_KEY_MAP[input.KeyCode]
+		if groupNum then
+			local ctrlDown = UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)
+			if ctrlDown then
+				Fn.assignControlGroup(groupNum)
+			else
+				Fn.recallControlGroup(groupNum)
+			end
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.Home or input.KeyCode == Enum.KeyCode.F1 then
+			Fn.focusHomeBase()
+		elseif input.KeyCode == Enum.KeyCode.Space then
+			if S.lastAlertPosition then
+				S.cameraPosition = S.lastAlertPosition
+				clampCamera()
+				UI.panFeedback.TextColor3 = Colors.Amber
+				UI.panFeedback.Text = t("match.cameraToAlert")
+			else
+				Fn.focusHomeBase()
+			end
+		elseif input.KeyCode == Enum.KeyCode.A then
+			local nextState = not S.attackMode
+			Fn.clearCommandModes()
+			S.attackMode = nextState
 			UI.attackButton.Text = S.attackMode and t("cmd.attackActive") or t("cmd.attack")
 			UITheme.setButtonActive(UI.attackButton, S.attackMode, "danger", "crimson")
 		elseif input.KeyCode == Enum.KeyCode.M then
-			S.moveMode = not S.moveMode; S.attackMode = false
+			local nextState = not S.moveMode
+			Fn.clearCommandModes()
+			S.moveMode = nextState
 			UI.moveButton.Text = S.moveMode and t("cmd.moveActive") or t("cmd.move")
 			UITheme.setButtonActive(UI.moveButton, S.moveMode, "crimsonGreen", "crimson")
 		elseif input.KeyCode == Enum.KeyCode.S then
 			fireMatchAction({type = "Stop", entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)})
+			Fn.clearCommandModes()
 		elseif input.KeyCode == Enum.KeyCode.D or input.KeyCode == Enum.KeyCode.H then
 			fireMatchAction({type = "Defend", entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)})
+			Fn.clearCommandModes()
 		elseif input.KeyCode == Enum.KeyCode.P then
-			fireMatchAction({type = "Patrol", target = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5), entities = S.selectedEntities})
+			local nextState = not S.patrolMode
+			Fn.clearCommandModes()
+			S.patrolMode = nextState
+			UI.patrolButton.Text = S.patrolMode and t("cmd.patrolActive") or t("cmd.patrol")
+			UITheme.setButtonActive(UI.patrolButton, S.patrolMode, "crimsonGreen", "crimson")
 		elseif input.KeyCode == Enum.KeyCode.G then
-			executeGatherNearest()
+			local nextState = not S.gatherMode
+			Fn.clearCommandModes()
+			S.gatherMode = nextState
+			UI.gatherButton.Text = S.gatherMode and t("cmd.gatherActive") or t("cmd.gather")
+			UITheme.setButtonActive(UI.gatherButton, S.gatherMode, "crimsonGreen", "crimson")
 		elseif input.KeyCode == Enum.KeyCode.Q then
 			fireMatchAction({type = "Produce", unit = "terra-worker", entities = S.selectedEntities})
 		elseif input.KeyCode == Enum.KeyCode.E then
 			fireMatchAction({type = "Build", building = S.selectedBuilding, entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)})
 		elseif input.KeyCode == Enum.KeyCode.B then Fn.setCommandTab("BUILD")
-		elseif input.KeyCode == Enum.KeyCode.T then Fn.setCommandTab("TRAIN")
+		elseif input.KeyCode == Enum.KeyCode.T then
+			if not Fn.triggerStimpack() then
+				Fn.setCommandTab("TRAIN")
+			end
+		elseif input.KeyCode == Enum.KeyCode.O then
+			Fn.triggerToggleSiege()
 		elseif input.KeyCode == Enum.KeyCode.Escape then
-			if S.activeCardTab ~= "CMD" or S.attackMode or S.moveMode then
-				Fn.setCommandTab("CMD"); S.attackMode = false; S.moveMode = false
-				UI.attackButton.Text = t("cmd.attack"); UI.moveButton.Text = t("cmd.move")
-				UITheme.setButtonActive(UI.attackButton, false, "danger", "crimson")
-				UITheme.setButtonActive(UI.moveButton, false, "crimsonGreen", "crimson")
+			if S.activeCardTab ~= "CMD" or S.attackMode or S.moveMode or S.patrolMode or S.gatherMode then
+				Fn.setCommandTab("CMD")
+				Fn.clearCommandModes()
 			elseif UI.inGameMenuModal then
 				UI.inGameMenuModal.backdrop.Visible = true
 			end
-		elseif input.KeyCode == Enum.KeyCode.Space then
-			fireMatchAction({type = "Ping", position = Vector3.new(S.cameraPosition.X, 0, S.cameraPosition.Y)})
 		elseif input.UserInputType == Enum.UserInputType.MouseButton3 then
 			-- PC Middle-Mouse drag camera pan directly on the 3D battlefield
 			S.middleDragging = true
 			S.middleLastPos = Vector2.new(input.Position.X, input.Position.Y)
 		elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
-			S.boxStart = Vector2.new(input.Position.X, input.Position.Y)
-			S.boxSelecting = true
-			UI.selectionBox.Visible = true
-			UI.selectionBox.Position = UDim2.fromOffset(S.boxStart.X, S.boxStart.Y)
-			UI.selectionBox.Size = UDim2.fromOffset(1, 1)
+			if S.attackMode or S.moveMode or S.patrolMode or S.gatherMode then
+				issueAtPosition(Vector2.new(input.Position.X, input.Position.Y))
+			else
+				S.boxStart = Vector2.new(input.Position.X, input.Position.Y)
+				S.boxSelecting = true
+				UI.selectionBox.Visible = true
+				UI.selectionBox.Position = UDim2.fromOffset(S.boxStart.X, S.boxStart.Y)
+				UI.selectionBox.Size = UDim2.fromOffset(1, 1)
+			end
 		elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
-			if S.attackMode then
+			if S.attackMode or S.moveMode or S.patrolMode or S.gatherMode then
 				issueAtPosition(Vector2.new(input.Position.X, input.Position.Y))
 			else
 				local screenPos = Vector2.new(input.Position.X, input.Position.Y)
 				local position = raycastPoint(screenPos)
 				local clickedEntity = hitEntity(screenPos)
-				local matchFolder = workspace:FindFirstChild("StarfallMatch")
-				local resourceTarget = nil
-				if matchFolder then
-					for _, candidate in matchFolder:GetChildren() do
-						if candidate:IsA("BasePart") and candidate:GetAttribute("Resource") == "Minerals" and (candidate.Position - position).Magnitude < 14 then
-							resourceTarget = candidate; break
+				local resourceTarget = findResourceNearPos(position)
+
+				-- Check if only friendly production buildings (Command Center / Barracks) are selected -> Set Building Rally Point!
+				local rallyBuilding: BasePart? = nil
+				local hasMobileUnit = false
+				for _, sel in S.selectedEntities do
+					if sel and sel.Parent and sel:GetAttribute("Owner") == player.UserId then
+						local selKind = sel:GetAttribute("Kind")
+						if sel:GetAttribute("Building") == true then
+							if selKind == "Command Center" or selKind == "Barracks" then
+								rallyBuilding = rallyBuilding or sel
+							end
+						else
+							hasMobileUnit = true
 						end
 					end
 				end
-				if clickedEntity and clickedEntity:GetAttribute("Owner") ~= nil and clickedEntity:GetAttribute("Owner") ~= player.UserId then
+
+				if rallyBuilding and not hasMobileUnit then
+					local rallyTargetPos = if resourceTarget then resourceTarget.Position else position
+					local resNodeId = if resourceTarget then tostring(resourceTarget:GetAttribute("NodeId") or "") else nil
+					fireMatchAction({
+						type = "SetRally",
+						buildingId = tostring(rallyBuilding:GetAttribute("EntityId") or rallyBuilding.Name),
+						entities = S.selectedEntities,
+						targetPos = rallyTargetPos,
+						resourceId = resNodeId,
+					})
+					Fn.spawnOrderBeacon(rallyTargetPos, "rally")
+					UI.panFeedback.TextColor3 = Colors.Amber
+					UI.panFeedback.Text = t("match.rallySet")
+				elseif clickedEntity and clickedEntity:GetAttribute("Owner") ~= nil and clickedEntity:GetAttribute("Owner") ~= player.UserId then
 					fireMatchAction({type = "Attack", target = clickedEntity.Position, targetInstance = clickedEntity, entities = S.selectedEntities})
 					Fn.spawnOrderBeacon(clickedEntity.Position, "attack")
 					S.targetHighlightEntity = clickedEntity
@@ -6042,6 +6493,7 @@ do
 					S.targetHighlightEntity = resourceTarget
 					S.targetHighlightColor = Colors.Amber
 					S.targetHighlightUntil = os.clock() + 1.2
+					UI.panFeedback.TextColor3 = Colors.Cyan
 					UI.panFeedback.Text = t("match.gatheringFeedback")
 				else
 					fireMatchAction({type = "Move", position = position, entities = S.selectedEntities})
@@ -6259,12 +6711,14 @@ do
 		for _, entity in S.selectedEntities do
 			if entity and entity.Parent then
 				table.insert(parts, string.format(
-					"%s:%d:%s:%d:%d",
+					"%s:%d:%s:%d:%d:%s:%s",
 					entity.Name,
 					math.floor(tonumber(entity:GetAttribute("Health")) or 0),
 					tostring(entity:GetAttribute("CommandState") or ""),
 					math.floor((tonumber(entity:GetAttribute("ProductionProgress")) or 0) * 100),
-					math.floor((tonumber(entity:GetAttribute("ConstructionProgress")) or 0) * 100)
+					math.floor((tonumber(entity:GetAttribute("ConstructionProgress")) or 0) * 100),
+					tostring(entity:GetAttribute("StimActive") == true),
+					tostring(entity:GetAttribute("SiegeMode") == true)
 				))
 			end
 		end
@@ -6370,6 +6824,11 @@ do
 			S.middleDragging = false
 			S.middleLastPos = nil
 			S.minimapDragging = false
+			table.clear(S.controlGroups)
+			S.lastGroupTapKey = nil
+			S.lastGroupTapTime = 0
+			S.lastAlertPosition = nil
+			Fn.clearCommandModes()
 			table.clear(S.touchPoints)
 			table.clear(S.touchStarts)
 			table.clear(S.touchMovedMax)
@@ -6420,13 +6879,38 @@ do
 			UI.resourceLabel.Text = t("hud.resourceSummary", {mineral = minVal, gas = gasVal, supply = supVal, max = maxSup})
 		elseif update.type == "Ping" then
 			UI.panFeedback.Text = t("match.pingFeedback")
-			if typeof(update.position) == "Vector3" then spawnCombatFlash(update.position + Vector3.new(0, 2, 0), true) end
+			if typeof(update.position) == "Vector3" then
+				S.lastAlertPosition = Vector2.new(update.position.X, update.position.Z)
+				spawnCombatFlash(update.position + Vector3.new(0, 2, 0), true)
+			end
+		elseif update.type == "RallySet" then
+			UI.panFeedback.TextColor3 = Colors.Amber
+			UI.panFeedback.Text = t("match.rallySet")
+		elseif update.type == "AbilityUsed" then
+			if update.ability == "Stimpack" then
+				UI.panFeedback.TextColor3 = Colors.Cyan
+				UI.panFeedback.Text = t("ability.stimpackActivated", {count = tonumber(update.count) or 1})
+			elseif update.ability == "ToggleSiege" then
+				UI.panFeedback.TextColor3 = Colors.Amber
+				UI.panFeedback.Text = t("ability.siegeToggled", {count = tonumber(update.count) or 1})
+			end
 		elseif update.type == "Rejected" then
 			UI.panFeedback.TextColor3 = Colors.CrimsonSoft
-			UI.panFeedback.Text = Localization.localizeServerReason(update.reason or t("match.commandRejected"))
+			local rawReason = tostring(update.reason or "")
+			if rawReason == "Supply blocked" or rawReason == "Insufficient supply" then
+				UI.panFeedback.Text = t("match.supplyBlockedToast")
+			elseif rawReason == "Insufficient minerals" then
+				UI.panFeedback.Text = t("match.insufficientMineralsToast")
+			elseif rawReason == "Insufficient gas" then
+				UI.panFeedback.Text = t("match.insufficientGasToast")
+			else
+				UI.panFeedback.Text = Localization.localizeServerReason(update.reason or t("match.commandRejected"))
+			end
 		elseif update.type == "Gathered" then
-			UI.panFeedback.TextColor3 = Colors.Cyan
-			UI.panFeedback.Text = t("match.mineralsExtracted", {amount = update.amount or 8})
+			UI.panFeedback.TextColor3 = if update.resource == "Gas" then Colors.EmeraldBright else Colors.Cyan
+			UI.panFeedback.Text = if update.resource == "Gas"
+				then t("match.gasExtracted", {amount = update.amount or 8})
+				else t("match.mineralsExtracted", {amount = update.amount or 8})
 		elseif update.type == "ProductionStarted" then
 			S.lastProductionQueueId = typeof(update.queueId) == "string" and update.queueId or nil
 			UI.panFeedback.TextColor3 = Colors.EmeraldBright
@@ -6454,12 +6938,30 @@ do
 			UI.panFeedback.Text = t("match.winnerBanner", {winner = tostring(update.winner or "")})
 		elseif update.type == "CombatEffects" then
 			local fxList = update.effects or {}
-			UI.panFeedback.TextColor3 = Colors.Amber
-			UI.panFeedback.Text = t("match.combatHits", {count = #fxList})
+			local combatHits = 0
 			for _, fx in fxList do
 				if typeof(fx) == "table" and typeof(fx.position) == "Vector3" then
-					spawnCombatFlash(fx.position, fx.effect == "Death", fx.attackerPos, fx.weaponType)
+					if fx.effect == "Stimpack" then
+						spawnShockwave(fx.position, Colors.Cyan, 1.5, 6.2, 0.34)
+						spawnCombatFlash(fx.position + Vector3.new(0, 1.2, 0), false, nil, "Energy")
+					elseif fx.effect == "SiegeToggle" then
+						spawnShockwave(fx.position, Colors.Amber, 2.2, 7.0, 0.32)
+					elseif fx.effect == "SiegeSplash" then
+						combatHits += 1
+						S.lastAlertPosition = Vector2.new(fx.position.X, fx.position.Z)
+						local blastDiam = (tonumber(fx.splashRadius) or 8) * 2
+						spawnShockwave(fx.position, Color3.fromHex("#F97316"), 2.4, blastDiam, 0.42)
+						spawnCombatFlash(fx.position, true, fx.attackerPos, "Heavy")
+					else
+						combatHits += 1
+						S.lastAlertPosition = Vector2.new(fx.position.X, fx.position.Z)
+						spawnCombatFlash(fx.position, fx.effect == "Death", fx.attackerPos, fx.weaponType)
+					end
 				end
+			end
+			if combatHits > 0 then
+				UI.panFeedback.TextColor3 = Colors.Amber
+				UI.panFeedback.Text = t("match.combatHits", {count = combatHits})
 			end
 		elseif update.type == "MatchEnd" then
 			local isWin = update.outcome == "Victory"
@@ -6630,8 +7132,11 @@ local function refreshLocalizedText()
 	UI.stopButton.Text = t("cmd.stop")
 	UI.defendButton.Text = t("cmd.defend")
 	UI.attackButton.Text = S.attackMode and t("cmd.attackActive") or t("cmd.attack")
-	UI.patrolButton.Text = t("cmd.patrol")
-	UI.gatherButton.Text = t("cmd.gather")
+	UI.patrolButton.Text = S.patrolMode and t("cmd.patrolActive") or t("cmd.patrol")
+	UI.gatherButton.Text = S.gatherMode and t("cmd.gatherActive") or t("cmd.gather")
+	if UI.stimpackButton then UI.stimpackButton.Text = t("ability.stimpack") end
+	if UI.siegeButton then UI.siegeButton.Text = t("ability.siegeMode") end
+	if Fn.syncAbilityButtons then Fn.syncAbilityButtons() end
 	UI.produceButton.Text = t("cmd.worker")
 	UI.buildButton.Text = t("cmd.build")
 	UI.cancelProductionButton.Text = t("cmd.cancel")
@@ -6754,7 +7259,7 @@ local function applyResponsiveLayout()
 		UI.logoTitle.TextSize = 16
 		UI.marqueePanel.Visible = true
 		UI.marqueePanel.Position = UDim2.new(0, 268, 0.5, 0)
-		UI.marqueePanel.Size = UDim2.new(1, -412, 0, 40)
+		UI.marqueePanel.Size = UDim2.new(1, -284, 0, 40)
 
 		UI.bnetSidebar.Position = UDim2.fromOffset(0, 0)
 		UI.bnetSidebar.Size = UDim2.new(0, 142, 1, 0)
@@ -6785,7 +7290,7 @@ local function applyResponsiveLayout()
 		UI.logoTitle.TextSize = 18
 		UI.marqueePanel.Visible = true
 		UI.marqueePanel.Position = UDim2.new(0, 286, 0.5, 0)
-		UI.marqueePanel.Size = UDim2.new(1, -438, 0, 44)
+		UI.marqueePanel.Size = UDim2.new(1, -302, 0, 44)
 
 		UI.bnetSidebar.Position = UDim2.fromOffset(0, 0)
 		UI.bnetSidebar.Size = UDim2.new(0, 174, 1, 0)

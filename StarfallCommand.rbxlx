@@ -978,6 +978,24 @@ function Combat.calculateDamage(attack: number, defense: number, weaponType: str
 	return math.max(1, math.floor((attackValue - defenseValue) * modifier + 0.5))
 end
 
+-- StarCraft 1 Siege Tank AoE splash falloff (inner 50% radius = 75% damage, outer radius = 45% damage)
+function Combat.calculateSplashDamage(
+	attack: number,
+	defense: number,
+	weaponType: string?,
+	armorClass: string?,
+	distance: number,
+	splashRadius: number
+): number
+	local radius = tonumber(splashRadius) or 0
+	if radius <= 0 or distance > radius then
+		return 0
+	end
+	local base = Combat.calculateDamage(attack, defense, weaponType, armorClass, true)
+	local falloff = if distance <= radius * 0.5 then 0.75 else 0.45
+	return math.max(1, math.floor(base * falloff + 0.5))
+end
+
 function Combat.hasLineOfSight(mapRegistry, mapId: string, attackerPosition: Vector3, targetPosition: Vector3): boolean
 	local distance = (Vector3.new(targetPosition.X - attackerPosition.X, 0, targetPosition.Z - attackerPosition.Z)).Magnitude
 	if distance <= 1 then return true end
@@ -1100,6 +1118,25 @@ function CommandSystem.normalizeAction(action: any)
 	if action.type == "Produce" or action.type == "CancelProduction" then
 		normalized.queueId = typeof(action.queueId) == "string" and action.queueId or nil
 	end
+	if action.type == "SetRally" then
+		normalized.buildingId = typeof(action.buildingId) == "string" and action.buildingId or nil
+		normalized.targetPos = typeof(action.targetPos) == "Vector3" and action.targetPos
+			or (typeof(action.position) == "Vector3" and action.position or nil)
+		normalized.resourceId = typeof(action.resourceId) == "string" and action.resourceId or nil
+	end
+	if action.type == "Ability" then
+		normalized.ability = typeof(action.ability) == "string" and action.ability or nil
+		if typeof(action.unitIds) == "table" then
+			local cleanIds = {}
+			for _, id in action.unitIds do
+				if type(id) == "string" and id ~= "" then
+					table.insert(cleanIds, id)
+					if #cleanIds >= CommandSystem.MAX_SELECTION then break end
+				end
+			end
+			normalized.unitIds = cleanIds
+		end
+	end
 	return normalized
 end
 
@@ -1113,6 +1150,12 @@ function CommandSystem.isValidAction(action: any)
 	end
 	if normalized.type == "Attack" or normalized.type == "AttackMove" or normalized.type == "Patrol" then
 		return normalized.target ~= nil
+	end
+	if normalized.type == "SetRally" then
+		return normalized.targetPos ~= nil
+	end
+	if normalized.type == "Ability" then
+		return normalized.ability ~= nil
 	end
 	if normalized.type == "Produce" or normalized.type == "CancelProduction" or normalized.type == "Stop" or normalized.type == "Defend" then
 		return true
@@ -1304,8 +1347,8 @@ function EntityVisuals.decorateEntity(root: BasePart, kind: string, team: number
 		addSubPart(root, folder, "FinL", Vector3.new(0.35, 1.1, 1.6), CFrame.new(-1.35, -0.3, 1.2), accent, Enum.Material.Metal)
 		addSubPart(root, folder, "FinR", Vector3.new(0.35, 1.1, 1.6), CFrame.new(1.35, -0.3, 1.2), accent, Enum.Material.Metal)
 		addSubPart(root, folder, "Thruster", Vector3.new(1.8, 0.45, 0.4), CFrame.new(0, -0.9, 2.1), VISOR_CYAN, Enum.Material.Neon)
-	elseif kind == "Tank" then
-		-- Heavy armored siege battle tank
+	elseif kind == "Tank" or kind == "Siege Tank" then
+		-- Heavy armored siege battle tank with deployable Siege Mode stabilizer legs
 		addSubPart(root, folder, "TreadL", Vector3.new(1.0, 1.3, 4.4), CFrame.new(-1.7, -1.3, 0), STEEL_DARK, Enum.Material.DiamondPlate)
 		addSubPart(root, folder, "TreadR", Vector3.new(1.0, 1.3, 4.4), CFrame.new(1.7, -1.3, 0), STEEL_DARK, Enum.Material.DiamondPlate)
 		addSubPart(root, folder, "Hull", Vector3.new(2.9, 1.4, 3.8), CFrame.new(0, -1.0, 0), STEEL_MID, Enum.Material.Metal)
@@ -1313,14 +1356,34 @@ function EntityVisuals.decorateEntity(root: BasePart, kind: string, team: number
 		addSubPart(root, folder, "TurretTrim", Vector3.new(1.5, 0.35, 1.6), CFrame.new(0, 1.05, 0.2), STEEL_LIGHT, Enum.Material.Metal)
 		addSubPart(root, folder, "CannonBarrel", Vector3.new(0.55, 0.55, 3.8), CFrame.new(0, 0.45, -2.6), STEEL_DARK, Enum.Material.Metal)
 		addSubPart(root, folder, "MuzzleTip", Vector3.new(0.75, 0.75, 0.55), CFrame.new(0, 0.45, -4.5), AMBER_GLOW, Enum.Material.Neon)
-	elseif kind == "Fighter Aircraft" then
-		-- Swept-wing tactical starfighter
+		-- Siege Mode visual stabilizers (hidden in Tank Mode, revealed when SiegeMode == true)
+		addSubPart(root, folder, "SiegeOutriggerL", Vector3.new(1.4, 0.7, 1.2), CFrame.new(-2.8, -1.5, 0), AMBER_GLOW, Enum.Material.Metal, nil, 1)
+		addSubPart(root, folder, "SiegeOutriggerR", Vector3.new(1.4, 0.7, 1.2), CFrame.new(2.8, -1.5, 0), AMBER_GLOW, Enum.Material.Metal, nil, 1)
+		addSubPart(root, folder, "SiegeBarrelExt", Vector3.new(0.82, 0.82, 2.6), CFrame.new(0, 0.7, -5.0), AMBER_GLOW, Enum.Material.Neon, nil, 1)
+	elseif kind == "Dropship" then
+		-- Twin-thruster Terran tactical troop transport
+		addSubPart(root, folder, "Fuselage", Vector3.new(2.6, 1.4, 4.8), CFrame.new(0, 0, 0), STEEL_MID, Enum.Material.Metal)
+		addSubPart(root, folder, "Cockpit", Vector3.new(1.8, 0.85, 1.4), CFrame.new(0, 0.35, -2.2), VISOR_CYAN, Enum.Material.Neon, nil, 0.2)
+		addSubPart(root, folder, "PodL", Vector3.new(1.1, 1.0, 3.2), CFrame.new(-1.8, -0.1, 0.4), accent, Enum.Material.Metal)
+		addSubPart(root, folder, "PodR", Vector3.new(1.1, 1.0, 3.2), CFrame.new(1.8, -0.1, 0.4), accent, Enum.Material.Metal)
+		addSubPart(root, folder, "EngineGlowL", Vector3.new(0.75, 0.65, 0.5), CFrame.new(-1.8, -0.1, 2.15), VISOR_CYAN, Enum.Material.Neon)
+		addSubPart(root, folder, "EngineGlowR", Vector3.new(0.75, 0.65, 0.5), CFrame.new(1.8, -0.1, 2.15), VISOR_CYAN, Enum.Material.Neon)
+	elseif kind == "Fighter Aircraft" or kind == "Valkyrie" then
+		-- Swept-wing tactical anti-air Valkyrie frigate
 		addSubPart(root, folder, "Fuselage", Vector3.new(1.6, 0.9, 5.0), CFrame.new(0, 0, 0), STEEL_LIGHT, Enum.Material.Metal)
 		addSubPart(root, folder, "Cockpit", Vector3.new(1.1, 0.65, 1.8), CFrame.new(0, 0.55, -0.7), VISOR_CYAN, Enum.Material.Neon, nil, 0.2)
 		addSubPart(root, folder, "WingL", Vector3.new(3.2, 0.28, 2.0), CFrame.new(-2.1, -0.05, 0.5) * CFrame.Angles(0, math.rad(16), 0), accent, Enum.Material.Metal)
 		addSubPart(root, folder, "WingR", Vector3.new(3.2, 0.28, 2.0), CFrame.new(2.1, -0.05, 0.5) * CFrame.Angles(0, math.rad(-16), 0), accent, Enum.Material.Metal)
 		addSubPart(root, folder, "AfterburnerL", Vector3.new(0.55, 0.55, 0.8), CFrame.new(-0.55, -0.05, 2.65), VISOR_CYAN, Enum.Material.Neon)
 		addSubPart(root, folder, "AfterburnerR", Vector3.new(0.55, 0.55, 0.8), CFrame.new(0.55, -0.05, 2.65), VISOR_CYAN, Enum.Material.Neon)
+	elseif kind == "Battlecruiser" then
+		-- Iconic hammerhead Terran capital starship
+		addSubPart(root, folder, "Hammerhead", Vector3.new(4.8, 1.5, 2.2), CFrame.new(0, 0.2, -2.5), STEEL_LIGHT, Enum.Material.Metal)
+		addSubPart(root, folder, "BridgeCore", Vector3.new(1.8, 0.7, 1.2), CFrame.new(0, 1.15, -2.4), AMBER_GLOW, Enum.Material.Neon)
+		addSubPart(root, folder, "Spine", Vector3.new(2.2, 1.4, 5.2), CFrame.new(0, 0, 0.8), STEEL_MID, Enum.Material.Metal)
+		addSubPart(root, folder, "WingPort", Vector3.new(2.4, 0.9, 3.0), CFrame.new(-2.2, -0.1, 1.6), accent, Enum.Material.Metal)
+		addSubPart(root, folder, "WingStarboard", Vector3.new(2.4, 0.9, 3.0), CFrame.new(2.2, -0.1, 1.6), accent, Enum.Material.Metal)
+		addSubPart(root, folder, "ReactorGlow", Vector3.new(1.6, 0.8, 0.6), CFrame.new(0, 0, 3.6), VISOR_CYAN, Enum.Material.Neon)
 	else
 		-- Generic armored Terran unit fallback
 		addSubPart(root, folder, "Body", root.Size * 0.88, CFrame.new(0, 0, 0), STEEL_MID, Enum.Material.Metal)
@@ -1328,6 +1391,18 @@ function EntityVisuals.decorateEntity(root: BasePart, kind: string, team: number
 	end
 
 	return folder
+end
+
+function EntityVisuals.setSiegeVisual(root: BasePart, sieged: boolean)
+	local folder = root:FindFirstChild("Visuals")
+	if not folder then return end
+	local targetTrans = if sieged then 0 else 1
+	for _, partName in {"SiegeOutriggerL", "SiegeOutriggerR", "SiegeBarrelExt"} do
+		local sub = folder:FindFirstChild(partName)
+		if sub and sub:IsA("BasePart") then
+			sub.Transparency = targetTrans
+		end
+	end
 end
 
 function EntityVisuals.attachHealthBar(root: BasePart, isBuilding: boolean, team: number?, ai: boolean?, fallbackColor: Color3?, customColor: Color3?)
@@ -1572,7 +1647,7 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["settings.enabled"] = "켜짐",
 		["settings.disabled"] = "꺼짐",
 		["settings.controlsHeader"] = "조작 안내",
-		["settings.controlsBody"] = "PC: 좌클릭/드래그 선택 · 우클릭 이동/채집 · A 공격 · S 정지 · D 방어 · P 순찰 · Q 일꾼 생산 · E 건설 · WASD/방향키/휠 카메라\n모바일: 탭 선택 · 드래그 화면 이동 · 핀치 확대/축소 · 우측 3×3 명령 카드 및 좌측 가상 패드",
+		["settings.controlsBody"] = "PC: 좌클릭/드래그 선택 · 우클릭 이동/채집/랠리 · Ctrl+1~9 부대 지정 · 1~9 부대 선택(두 번 탭 이동) · Home/F1 본진 · Space 최근 교전 · A 공격 · M 이동 · P 순찰 · H 방어 · S 정지 · G 채집 · B 건설 · T 스팀팩/생산 · O 시즈 모드 · WASD/방향키/휠 카메라\n모바일: 탭 선택 · 1손가락 드래그 이동 · 핀치 확대/축소 · 우하단 전술 독",
 
 		-- Create Room Modal
 		["create.title"] = "방 만들기",
@@ -1751,25 +1826,37 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["cmd.attackActive"] = "공격*",
 		["cmd.attackTip"] = "공격 [A] — 대상 또는 지점 공격 이동",
 		["cmd.patrol"] = "순찰",
-		["cmd.patrolTip"] = "순찰 [P] — 경로 왕복 순찰",
+		["cmd.patrolActive"] = "순찰*",
+		["cmd.patrolTip"] = "순찰 [P] — 목표 지점을 클릭해 왕복 순찰",
 		["cmd.gather"] = "채집",
-		["cmd.gatherTip"] = "채집 [G] — 가까운 미네랄 채집 (+8)",
+		["cmd.gatherActive"] = "채집*",
+		["cmd.gatherTip"] = "채집 [G] — 미네랄/가스 지대 클릭 채집 (+8)",
 		["cmd.worker"] = "일꾼",
 		["cmd.workerTip"] = "일꾼 [Q] — 미네랄 50 · 보급 1 · 3초",
 		["cmd.build"] = "건설",
-		["cmd.buildTip"] = "건설 [E] — 선택한 건물 배치",
+		["cmd.buildTip"] = "건설 [B] — 테라 연합 건물 건설 메뉴",
 		["cmd.cancel"] = "취소",
 		["cmd.cancelTip"] = "취소 [C] — 진행 중인 생산 취소 및 환불",
 		["cmd.deploy"] = "배치",
 		["cmd.back"] = "뒤로",
-		["cmd.buildCcTip"] = "커맨드 센터 — 미네랄 300 · 보급 +10",
-		["cmd.buildBarTip"] = "배럭 — 미네랄 100 · 보병/기갑 생산",
-		["cmd.trainWorkerTip"] = "일꾼 — 미네랄 50 · 보급 1 · 3초",
-		["cmd.trainMarineTip"] = "마린 — 미네랄 75 · 보급 2 · 8초",
-		["cmd.trainHeavyTip"] = "중화기 보병 — 미네랄 125 · 보급 4 · 12초",
-		["cmd.trainReconTip"] = "정찰 차량 — 미네랄 100 · 보급 3 · 10초",
-		["cmd.trainTankTip"] = "시즈 탱크 — 미네랄 175 · 보급 5 · 16초",
-		["cmd.trainFighterTip"] = "발키리 전투기 — 미네랄 150 · 보급 4 · 14초",
+		["cmd.buildCcTip"] = "커맨드 센터 — 미네랄 400 · HP 1500 · 보급 +10",
+		["cmd.buildBarTip"] = "배럭 — 미네랄 150 · HP 1000 · 병력 생산",
+		["cmd.trainWorkerTip"] = "일꾼(SCV) — 미네랄 50 · 보급 1 · HP 60",
+		["cmd.trainMarineTip"] = "마린 — 미네랄 50 · 보급 1 · HP 40 · 스팀팩",
+		["cmd.trainHeavyTip"] = "중화기 보병 — 미네랄 100 · 가스 25 · 보급 2",
+		["cmd.trainReconTip"] = "정찰 차량 — 미네랄 75 · 보급 2",
+		["cmd.trainTankTip"] = "시즈 탱크 — 미네랄 150 · 가스 100 · 보급 2 · 시즈 모드",
+		["cmd.trainDropshipTip"] = "드랍십 — 미네랄 100 · 가스 100 · 보급 2 · 공중 수송",
+		["cmd.trainFighterTip"] = "발키리 — 미네랄 250 · 가스 125 · 보급 3 · 대공 특화",
+		["cmd.trainCruiserTip"] = "배틀크루저 — 미네랄 400 · 가스 300 · 보급 6 · HP 500",
+		["ability.stimpack"] = "스팀팩",
+		["ability.stimpackTip"] = "스팀팩 [T] — HP 10 소모 · 10초간 공속 +50% / 이속 +45%",
+		["ability.stimActiveTag"] = "스팀팩 활성",
+		["ability.stimpackActivated"] = "스팀팩 가동 ({count}기) — 공속 +50% · 이속 +45%",
+		["ability.siegeMode"] = "시즈 모드",
+		["ability.tankMode"] = "탱크 모드",
+		["ability.siegeModeTip"] = "시즈/탱크 모드 전환 [O] — 고정 사거리 38 · 범위 폭발 피해",
+		["ability.siegeToggled"] = "시즈 탱크 모드 전환 ({count}기)",
 
 		-- Match Telemetry & End Modal
 		["match.gatheringFeedback"] = "미네랄 8 채집 지시",
@@ -1778,6 +1865,16 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["match.pingFeedback"] = "전술 미니맵 핑",
 		["match.commandRejected"] = "명령이 거부되었습니다",
 		["match.mineralsExtracted"] = "미네랄 +{amount} 채집 완료",
+		["match.gasExtracted"] = "베스핀 가스 +{amount} 채집 완료",
+		["match.rallySet"] = "랠리 포인트 지정 완료",
+		["match.controlGroupAssigned"] = "부대 {group} 지정 ({count}기)",
+		["match.controlGroupSelected"] = "부대 {group} 선택 ({count}기)",
+		["match.controlGroupFocused"] = "부대 {group} 카메라 이동 ({count}기)",
+		["match.controlGroupEmpty"] = "부대 {group} 지정 대상이 없습니다",
+		["match.cameraToAlert"] = "최근 교전/알림 지점으로 카메라 이동",
+		["match.supplyBlockedToast"] = "보급고가 부족합니다! 서플라이 디포를 건설하세요.",
+		["match.insufficientMineralsToast"] = "미네랄이 부족합니다.",
+		["match.insufficientGasToast"] = "가스가 부족합니다.",
 		["match.trainingStarted"] = "유닛 생산 시작 ({seconds}초)",
 		["match.productionCancelled"] = "생산 취소 — 자원 환불 완료",
 		["match.unitDeployed"] = "유닛 배치 완료: {unit}",
@@ -2055,7 +2152,7 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["settings.enabled"] = "ENABLED",
 		["settings.disabled"] = "DISABLED",
 		["settings.controlsHeader"] = "TACTICAL CONTROLS REFERENCE",
-		["settings.controlsBody"] = "PC: LMB Click/Drag Select · RMB Move/Gather · A Attack · S Stop · D Defend · P Patrol · Q Train Worker · E Build · WASD/Arrows/Wheel Camera\nMOBILE: Tap Select · Drag Pan · Pinch Zoom · Bottom 3x3 Command Card & Left Virtual Pad",
+		["settings.controlsBody"] = "PC: LMB Click/Drag Select · RMB Move/Gather/Rally · Ctrl+1-9 Assign Group · 1-9 Recall (Double-Tap Focus) · Home/F1 Base · Space Alert · A Attack · M Move · P Patrol · H Hold · S Stop · G Gather · B Build · T Stimpack/Train · O Siege Mode · WASD/Arrows/Wheel Camera\nMOBILE: Tap Select · 1-Finger Drag Pan · Pinch Zoom · Bottom-Right Tactical Action Dock",
 
 		-- Create Room Modal
 		["create.title"] = "CREATE ROOM",
@@ -2234,25 +2331,37 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["cmd.attackActive"] = "ATTACK*",
 		["cmd.attackTip"] = "ATTACK [A] — ENGAGE TARGET / AREA",
 		["cmd.patrol"] = "PATROL",
-		["cmd.patrolTip"] = "PATROL [P] — SWEEP ROUTE",
+		["cmd.patrolActive"] = "PATROL*",
+		["cmd.patrolTip"] = "PATROL [P] — CLICK DESTINATION TO SWEEP",
 		["cmd.gather"] = "GATHER",
-		["cmd.gatherTip"] = "GATHER [G] — HARVEST MINERALS (+8)",
+		["cmd.gatherActive"] = "GATHER*",
+		["cmd.gatherTip"] = "GATHER [G] — CLICK MINERAL/GAS NODE (+8)",
 		["cmd.worker"] = "WORKER",
 		["cmd.workerTip"] = "WORKER [Q] — 50 MIN · 1 SUP · 3S",
 		["cmd.build"] = "BUILD",
-		["cmd.buildTip"] = "BUILD [E] — CONSTRUCT SELECTED BLDG",
+		["cmd.buildTip"] = "BUILD [B] — OPEN TERRAN BUILD MENU",
 		["cmd.cancel"] = "CANCEL",
 		["cmd.cancelTip"] = "CANCEL [C] — REFUND ACTIVE QUEUE",
 		["cmd.deploy"] = "DEPLOY",
 		["cmd.back"] = "BACK",
-		["cmd.buildCcTip"] = "COMMAND CENTER — 300 MIN · +10 SUP",
-		["cmd.buildBarTip"] = "BARRACKS — 100 MIN · TRAINS UNITS",
-		["cmd.trainWorkerTip"] = "WORKER — 50 MIN · 1 SUP · 3S",
-		["cmd.trainMarineTip"] = "MARINE — 75 MIN · 2 SUP · 8S",
-		["cmd.trainHeavyTip"] = "HEAVY INF — 125 MIN · 4 SUP · 12S",
-		["cmd.trainReconTip"] = "RECON VEH — 100 MIN · 3 SUP · 10S",
-		["cmd.trainTankTip"] = "SIEGE TANK — 175 MIN · 5 SUP · 16S",
-		["cmd.trainFighterTip"] = "FIGHTER AIR — 150 MIN · 4 SUP · 14S",
+		["cmd.buildCcTip"] = "COMMAND CENTER — 400 MIN · 1500 HP · +10 SUP",
+		["cmd.buildBarTip"] = "BARRACKS — 150 MIN · 1000 HP · TRAINS UNITS",
+		["cmd.trainWorkerTip"] = "SCV WORKER — 50 MIN · 1 SUP · 60 HP",
+		["cmd.trainMarineTip"] = "MARINE — 50 MIN · 1 SUP · 40 HP · STIMPACK",
+		["cmd.trainHeavyTip"] = "HEAVY INF — 100 MIN · 25 GAS · 2 SUP",
+		["cmd.trainReconTip"] = "RECON VEH — 75 MIN · 2 SUP",
+		["cmd.trainTankTip"] = "SIEGE TANK — 150 MIN · 100 GAS · 2 SUP · SIEGE",
+		["cmd.trainDropshipTip"] = "DROPSHIP — 100 MIN · 100 GAS · 2 SUP · AIR",
+		["cmd.trainFighterTip"] = "VALKYRIE — 250 MIN · 125 GAS · 3 SUP · ANTI-AIR",
+		["cmd.trainCruiserTip"] = "BATTLECRUISER — 400 MIN · 300 GAS · 6 SUP · 500 HP",
+		["ability.stimpack"] = "STIM",
+		["ability.stimpackTip"] = "STIMPACK [T] — -10 HP · +50% FIRE RATE & +45% SPEED (10S)",
+		["ability.stimActiveTag"] = "STIM ACTIVE",
+		["ability.stimpackActivated"] = "STIMPACK ENGAGED ({count}) — +50% ROF · +45% SPD",
+		["ability.siegeMode"] = "SIEGE",
+		["ability.tankMode"] = "TANK",
+		["ability.siegeModeTip"] = "SIEGE / TANK MODE [O] — 38 RANGE · AOE SPLASH",
+		["ability.siegeToggled"] = "SIEGE TANK MODE SWITCHED ({count})",
 
 		-- Match Telemetry & End Modal
 		["match.gatheringFeedback"] = "GATHERING 8 MINERALS",
@@ -2261,6 +2370,16 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["match.pingFeedback"] = "TACTICAL CAMERA PING",
 		["match.commandRejected"] = "COMMAND REJECTED",
 		["match.mineralsExtracted"] = "+{amount} MINERALS EXTRACTED",
+		["match.gasExtracted"] = "+{amount} VESPENE GAS EXTRACTED",
+		["match.rallySet"] = "RALLY POINT SET",
+		["match.controlGroupAssigned"] = "CONTROL GROUP {group} ASSIGNED ({count})",
+		["match.controlGroupSelected"] = "CONTROL GROUP {group} SELECTED ({count})",
+		["match.controlGroupFocused"] = "CAMERA FOCUSED ON GROUP {group} ({count})",
+		["match.controlGroupEmpty"] = "NO UNITS SELECTED FOR GROUP {group}",
+		["match.cameraToAlert"] = "CAMERA SNAPPED TO LAST ALERT",
+		["match.supplyBlockedToast"] = "SUPPLY BLOCKED! BUILD ADDITIONAL SUPPLY DEPOTS.",
+		["match.insufficientMineralsToast"] = "NOT ENOUGH MINERALS.",
+		["match.insufficientGasToast"] = "NOT ENOUGH VESPENE GAS.",
 		["match.trainingStarted"] = "TRAINING STARTED ({seconds}S)",
 		["match.productionCancelled"] = "PRODUCTION CANCELLED — REFUNDED",
 		["match.unitDeployed"] = "UNIT DEPLOYED: {unit}",
@@ -2461,19 +2580,23 @@ local UNIT_NAMES: {[string]: {ko: string, en: string}} = {
 	["Recon Vehicle"] = {ko = "정찰 차량", en = "Recon Vehicle"},
 	["terra-tank"] = {ko = "시즈 탱크", en = "Siege Tank"},
 	["Tank"] = {ko = "시즈 탱크", en = "Siege Tank"},
-	["terra-fighter-aircraft"] = {ko = "발키리 전투기", en = "Fighter Aircraft"},
-	["Fighter Aircraft"] = {ko = "발키리 전투기", en = "Fighter Aircraft"},
+	["terra-fighter-aircraft"] = {ko = "발키리", en = "Valkyrie"},
+	["Fighter Aircraft"] = {ko = "발키리", en = "Valkyrie"},
+	["terra-dropship"] = {ko = "드랍십", en = "Dropship"},
 	["Dropship"] = {ko = "드랍십", en = "Dropship"},
+	["terra-battlecruiser"] = {ko = "배틀크루저", en = "Battlecruiser"},
 	["Battlecruiser"] = {ko = "배틀크루저", en = "Battlecruiser"},
 }
 
 local UNIT_SHORTS: {[string]: {ko: string, en: string}} = {
-	["terra-worker"] = {ko = "일꾼 50", en = "WRK 50"},
-	["terra-assault-infantry"] = {ko = "마린 75", en = "MRN 75"},
-	["terra-heavy-infantry"] = {ko = "중보병 125", en = "HVY 125"},
-	["terra-recon-vehicle"] = {ko = "정찰차 100", en = "REC 100"},
-	["terra-tank"] = {ko = "탱크 175", en = "TNK 175"},
-	["terra-fighter-aircraft"] = {ko = "전투기 150", en = "FTR 150"},
+	["terra-worker"] = {ko = "일꾼 50", en = "SCV 50"},
+	["terra-assault-infantry"] = {ko = "마린 50", en = "MRN 50"},
+	["terra-heavy-infantry"] = {ko = "중보병 100", en = "HVY 100"},
+	["terra-recon-vehicle"] = {ko = "정찰차 75", en = "REC 75"},
+	["terra-tank"] = {ko = "탱크 150", en = "TNK 150"},
+	["terra-dropship"] = {ko = "드랍십 100", en = "DRP 100"},
+	["terra-fighter-aircraft"] = {ko = "발키리 250", en = "VLK 250"},
+	["terra-battlecruiser"] = {ko = "전함 400", en = "BC 400"},
 }
 
 local BUILDING_NAMES: {[string]: {ko: string, en: string}} = {
@@ -2487,9 +2610,9 @@ local BUILDING_NAMES: {[string]: {ko: string, en: string}} = {
 }
 
 local BUILDING_SHORTS: {[string]: {ko: string, en: string}} = {
-	["terra-command-center"] = {ko = "커맨드 300", en = "CC 300"},
+	["terra-command-center"] = {ko = "커맨드 400", en = "CC 400"},
 	["terra-supply-depot"] = {ko = "디포 100", en = "DEP 100"},
-	["terra-barracks"] = {ko = "배럭 100", en = "BAR 100"},
+	["terra-barracks"] = {ko = "배럭 150", en = "BAR 150"},
 }
 
 local MAP_NAMES: {[string]: {ko: string, en: string}} = {
@@ -2553,6 +2676,7 @@ local STATUS_NAMES: {[string]: {ko: string, en: string}} = {
 	stop = {ko = "정지", en = "STOP"},
 	blocked = {ko = "경로 막힘", en = "BLOCKED"},
 	gathering = {ko = "미네랄 채집", en = "GATHERING"},
+	siege = {ko = "시즈 모드", en = "SIEGE MODE"},
 }
 
 local UNIT_TYPES: {[string]: {ko: string, en: string}} = {
@@ -2593,11 +2717,16 @@ local SERVER_REASON_KO: {[string]: string} = {
 	["Mineral node unavailable"] = "미네랄 지대를 사용할 수 없습니다.",
 	["Insufficient mineral node stock"] = "남은 미네랄 자원이 부족합니다.",
 	["Invalid friendly return target"] = "자원을 반납할 아군 기지가 없습니다.",
-	["No owned Command Center"] = "보유한 커맨드 센터 또는 배럭이 없습니다.",
+	["No owned Command Center"] = "보유한 커맨드 센터가 없습니다.",
+	["No owned Barracks"] = "보유한 배럭이 없습니다. 먼저 배럭을 건설하세요.",
 	["Invalid Barracks UnitId"] = "배럭에서 생산할 수 없는 유닛입니다.",
 	["Barracks queue capacity reached"] = "배럭 생산 대기열이 가득 찼습니다 (최대 5).",
 	["Insufficient minerals"] = "미네랄이 부족합니다.",
-	["Insufficient supply"] = "보급량(인구수)이 부족합니다.",
+	["Insufficient gas"] = "가스가 부족합니다.",
+	["Supply blocked"] = "보급고가 부족합니다! 서플라이 디포를 건설하세요.",
+	["Insufficient supply"] = "보급고가 부족합니다! 서플라이 디포를 건설하세요.",
+	["Insufficient health for Stimpack"] = "체력이 부족해 스팀팩을 사용할 수 없습니다 (HP 16 이상 필요).",
+	["Unknown ability"] = "알 수 없는 유닛 능력입니다.",
 	["Invalid production UnitId"] = "생산할 수 없는 유닛입니다.",
 	["Production already in progress"] = "이미 유닛을 생산 중입니다.",
 	["Invalid production cancellation"] = "취소할 수 있는 생산 대기열이 아닙니다.",
@@ -4935,21 +5064,22 @@ return table.freeze(Synchronization)
 TerraEconomy.FactionId = "terra-federation"
 TerraEconomy.FactionName = "Terra Federation"
 TerraEconomy.GatherPayout = 8
+TerraEconomy.GasPayout = 8
 
--- Prototype values are intentionally small and centralized for balancing.
+-- Classic StarCraft 1 Terran economy & structure stats.
 TerraEconomy.Workers = table.freeze({
 	["terra-worker"] = table.freeze({
 		UnitId = "terra-worker",
-		Name = "Engineer",
+		Name = "SCV",
 		Cost = 50,
 		Supply = 1,
 		BuildTime = 3,
 		Kind = "Worker",
 		UnitName = "Worker",
 		Race = "Terra Federation",
-		Health = 55,
-		Attack = 6,
-		Defense = 1,
+		Health = 60,
+		Attack = 5,
+		Defense = 0,
 		MoveSpeed = 12,
 		AttackRange = 6,
 		AttackSpeed = 1.2,
@@ -4965,16 +5095,20 @@ TerraEconomy.Buildings = table.freeze({
 	["terra-command-center"] = table.freeze({
 		BuildingId = "terra-command-center",
 		Name = "Command Center",
-		Cost = 300,
-		BuildTime = 8,
+		Cost = 400,
+		Health = 1500,
+		Defense = 1,
+		BuildTime = 10,
 		Supply = 10,
 		Size = table.freeze({X = 12, Y = 5, Z = 12}),
 	}),
 	["terra-barracks"] = table.freeze({
 		BuildingId = "terra-barracks",
 		Name = "Barracks",
-		Cost = 100,
-		BuildTime = 6,
+		Cost = 150,
+		Health = 1000,
+		Defense = 1,
+		BuildTime = 7,
 		Supply = 0,
 		Size = table.freeze({X = 10, Y = 5, Z = 10}),
 	}),
@@ -4982,6 +5116,8 @@ TerraEconomy.Buildings = table.freeze({
 		BuildingId = "terra-supply-depot",
 		Name = "Supply Depot",
 		Cost = 100,
+		Health = 500,
+		Defense = 1,
 		BuildTime = 5,
 		Supply = 8,
 		Size = table.freeze({X = 8, Y = 4, Z = 8}),
@@ -4993,9 +5129,9 @@ TerraEconomy.ProductionHooks = table.freeze({
 	["terra-assault-infantry"] = table.freeze({
 		UnitId = "terra-assault-infantry",
 		From = "terra-barracks",
-		Cost = 75,
-		Supply = 2,
-		BuildTime = 8,
+		Cost = 50,
+		Supply = 1,
+		BuildTime = 4,
 		Enabled = true,
 	}),
 })
@@ -5061,35 +5197,41 @@ TerraUnits.Units = table.freeze({
 		UnitId = "terra-assault-infantry",
 		UnitName = "Assault Infantry",
 		Race = "Terra Federation",
-		Health = 110,
-		Attack = 16,
-		Defense = 4,
-		MoveSpeed = 12,
-		AttackRange = 14,
-		AttackSpeed = 1.1,
-		MineralCost = 75,
+		Health = 40,
+		Attack = 8,
+		Defense = 0,
+		MoveSpeed = 13,
+		AttackRange = 16,
+		AttackSpeed = 0.75,
+		MineralCost = 50,
 		GasCost = 0,
-		SupplyCost = 2,
-		ProductionTime = 8,
+		SupplyCost = 1,
+		ProductionTime = 4,
 		UnitType = "Ground",
 		ArmorClass = "Biological",
 		WeaponType = "Bullet",
-		AttackCapability = "GroundOnly",
+		AttackCapability = "GroundAndAir",
+		StimpackEnabled = true,
+		StimHpCost = 10,
+		StimMinHp = 16,
+		StimDuration = 10,
+		StimFireRateMult = 1.5,
+		StimMoveSpeedMult = 1.45,
 	}),
 	["terra-heavy-infantry"] = table.freeze({
 		UnitId = "terra-heavy-infantry",
 		UnitName = "Heavy Infantry",
 		Race = "Terra Federation",
-		Health = 220,
-		Attack = 28,
-		Defense = 8,
-		MoveSpeed = 8,
-		AttackRange = 12,
-		AttackSpeed = 1.4,
-		MineralCost = 125,
-		GasCost = 0,
-		SupplyCost = 4,
-		ProductionTime = 12,
+		Health = 125,
+		Attack = 16,
+		Defense = 1,
+		MoveSpeed = 11,
+		AttackRange = 14,
+		AttackSpeed = 1.15,
+		MineralCost = 100,
+		GasCost = 25,
+		SupplyCost = 2,
+		ProductionTime = 7,
 		UnitType = "Ground",
 		ArmorClass = "Heavy",
 		WeaponType = "Energy",
@@ -5099,16 +5241,16 @@ TerraUnits.Units = table.freeze({
 		UnitId = "terra-recon-vehicle",
 		UnitName = "Recon Vehicle",
 		Race = "Terra Federation",
-		Health = 150,
-		Attack = 12,
-		Defense = 5,
+		Health = 80,
+		Attack = 20,
+		Defense = 0,
 		MoveSpeed = 20,
-		AttackRange = 18,
-		AttackSpeed = 0.8,
-		MineralCost = 100,
+		AttackRange = 16,
+		AttackSpeed = 1.1,
+		MineralCost = 75,
 		GasCost = 0,
-		SupplyCost = 3,
-		ProductionTime = 10,
+		SupplyCost = 2,
+		ProductionTime = 6,
 		UnitType = "Ground",
 		ArmorClass = "Light",
 		WeaponType = "Bullet",
@@ -5118,38 +5260,81 @@ TerraUnits.Units = table.freeze({
 		UnitId = "terra-tank",
 		UnitName = "Tank",
 		Race = "Terra Federation",
-		Health = 340,
-		Attack = 42,
-		Defense = 12,
-		MoveSpeed = 7,
+		Health = 150,
+		Attack = 30,
+		Defense = 1,
+		MoveSpeed = 10,
 		AttackRange = 22,
-		AttackSpeed = 1.8,
-		MineralCost = 175,
-		GasCost = 0,
-		SupplyCost = 5,
-		ProductionTime = 16,
+		AttackSpeed = 1.5,
+		MineralCost = 150,
+		GasCost = 100,
+		SupplyCost = 2,
+		ProductionTime = 8,
 		UnitType = "Ground",
 		ArmorClass = "Mechanical",
 		WeaponType = "Heavy",
+		AttackCapability = "GroundOnly",
+		SiegeModeEnabled = true,
+		SiegeAttack = 70,
+		SiegeAttackRange = 38,
+		SiegeAttackSpeed = 2.4,
+		SiegeSplashRadius = 8,
+	}),
+	["terra-dropship"] = table.freeze({
+		UnitId = "terra-dropship",
+		UnitName = "Dropship",
+		Race = "Terra Federation",
+		Health = 150,
+		Attack = 0,
+		Defense = 1,
+		MoveSpeed = 22,
+		AttackRange = 0,
+		AttackSpeed = 1.0,
+		MineralCost = 100,
+		GasCost = 100,
+		SupplyCost = 2,
+		ProductionTime = 7,
+		UnitType = "Aircraft",
+		ArmorClass = "Air",
+		WeaponType = "Bullet",
 		AttackCapability = "GroundOnly",
 	}),
 	["terra-fighter-aircraft"] = table.freeze({
 		UnitId = "terra-fighter-aircraft",
 		UnitName = "Fighter Aircraft",
 		Race = "Terra Federation",
-		Health = 130,
-		Attack = 22,
-		Defense = 3,
+		Health = 200,
+		Attack = 26,
+		Defense = 2,
 		MoveSpeed = 24,
-		AttackRange = 20,
-		AttackSpeed = 0.9,
-		MineralCost = 150,
-		GasCost = 0,
-		SupplyCost = 4,
-		ProductionTime = 14,
+		AttackRange = 22,
+		AttackSpeed = 1.1,
+		MineralCost = 250,
+		GasCost = 125,
+		SupplyCost = 3,
+		ProductionTime = 9,
 		UnitType = "Aircraft",
 		ArmorClass = "Air",
 		WeaponType = "AntiAir",
+		AttackCapability = "GroundAndAir",
+	}),
+	["terra-battlecruiser"] = table.freeze({
+		UnitId = "terra-battlecruiser",
+		UnitName = "Battlecruiser",
+		Race = "Terra Federation",
+		Health = 500,
+		Attack = 35,
+		Defense = 3,
+		MoveSpeed = 14,
+		AttackRange = 24,
+		AttackSpeed = 1.2,
+		MineralCost = 400,
+		GasCost = 300,
+		SupplyCost = 6,
+		ProductionTime = 14,
+		UnitType = "Aircraft",
+		ArmorClass = "Air",
+		WeaponType = "Energy",
 		AttackCapability = "GroundAndAir",
 	}),
 })
@@ -5159,7 +5344,9 @@ TerraUnits.BarracksUnits = table.freeze({
 	"terra-heavy-infantry",
 	"terra-recon-vehicle",
 	"terra-tank",
+	"terra-dropship",
 	"terra-fighter-aircraft",
+	"terra-battlecruiser",
 })
 
 TerraUnits.MAX_QUEUE_SIZE = 5
@@ -5850,10 +6037,11 @@ local GameRules = require(Shared:WaitForChild("GameRules"))
 
 local AICommander = {}
 AICommander.DECISION_INTERVAL = 1.2
-AICommander.MAX_WORKERS = 6
-AICommander.MAX_COMBAT_UNITS = 10
-AICommander.SQUAD_ATTACK_MIN = 3
-AICommander.DEFENSE_RADIUS = 48
+AICommander.MAX_WORKERS = 8
+AICommander.MAX_COMBAT_UNITS = 14
+AICommander.SQUAD_ATTACK_MIN = 4
+AICommander.DEFENSE_RADIUS = 52
+AICommander.MAX_BARRACKS = 2
 
 local PLACEMENT_OFFSETS = {
 	Vector3.new(18, 0, 0),
@@ -5968,17 +6156,34 @@ function AICommander.step(ctx, aiOwnerId: number, slot: any)
 
 	local primaryBase = commandCenters[1] or buildings[1]
 
-	-- 1. Send idle AI workers to gather from the nearest available mineral patch
+	-- 1. Send idle AI workers to gather from the nearest available Mineral or Gas node
 	if primaryBase and ctx.matchFolder then
+		local gasWorkers = 0
+		for _, w in workers do
+			local wData = entities[w]
+			if wData and w:GetAttribute("Gathering") == true then
+				-- Count workers already positioned near a gas vent
+				for _, child in ctx.matchFolder:GetChildren() do
+					if child:IsA("BasePart") and child:GetAttribute("Resource") == "Gas" and (w.Position - child.Position).Magnitude < 10 then
+						gasWorkers += 1
+						break
+					end
+				end
+			end
+		end
+		local desiredGasWorkers = if #workers >= 5 then 2 elseif #workers >= 4 then 1 else 0
 		for _, worker in workers do
 			local workerData = entities[worker]
 			if workerData and not ctx.isWorkerBusy(worker) then
+				local preferGas = (gasWorkers < desiredGasWorkers)
 				local bestNode: BasePart? = nil
 				local bestDist = math.huge
+				local targetResource = if preferGas then "Gas" else "Minerals"
+				local minStock = if preferGas then TerraEconomy.GasPayout else TerraEconomy.GatherPayout
 				for _, child in ctx.matchFolder:GetChildren() do
-					if child:IsA("BasePart") and child:GetAttribute("NodeId") ~= nil then
+					if child:IsA("BasePart") and child:GetAttribute("Resource") == targetResource then
 						local stock = tonumber(child:GetAttribute("Stock")) or 0
-						if stock >= TerraEconomy.GatherPayout then
+						if stock >= minStock then
 							local dist = (child.Position - primaryBase.Position).Magnitude
 							if dist < bestDist then
 								bestDist = dist
@@ -5987,14 +6192,32 @@ function AICommander.step(ctx, aiOwnerId: number, slot: any)
 						end
 					end
 				end
+				-- Fallback to Minerals if no nearby Gas geyser has stock
+				if not bestNode and preferGas then
+					for _, child in ctx.matchFolder:GetChildren() do
+						if child:IsA("BasePart") and child:GetAttribute("Resource") == "Minerals" then
+							local stock = tonumber(child:GetAttribute("Stock")) or 0
+							if stock >= TerraEconomy.GatherPayout then
+								local dist = (child.Position - primaryBase.Position).Magnitude
+								if dist < bestDist then
+									bestDist = dist
+									bestNode = child
+								end
+							end
+						end
+					end
+				end
 				if bestNode then
+					if bestNode:GetAttribute("Resource") == "Gas" then
+						gasWorkers += 1
+					end
 					ctx.startAiGather(aiOwnerId, team, worker, bestNode, primaryBase)
 				end
 			end
 		end
 	end
 
-	-- 2. Base construction: Supply Depot (when near supply cap) and Barracks
+	-- 2. Base construction: Proactive Supply Depot (when supplyUsed >= supplyMax - 2) and Barracks (up to 2)
 	local usedSupply, supplyCap = computeAiSupply(entities, aiOwnerId, tonumber(resources.reservedSupply) or 0)
 	if primaryBase and #workers > 0 then
 		local builderWorker: BasePart? = nil
@@ -6011,7 +6234,7 @@ function AICommander.step(ctx, aiOwnerId: number, slot: any)
 			local buildingDepot = ctx.hasActiveConstruction(aiOwnerId, "terra-supply-depot")
 			local buildingBarracks = ctx.hasActiveConstruction(aiOwnerId, "terra-barracks")
 
-			if depotSpec and (usedSupply + 3 >= supplyCap) and supplyCap < GameRules.MAX_SUPPLY
+			if depotSpec and (usedSupply >= supplyCap - 2) and supplyCap < GameRules.MAX_SUPPLY
 				and not buildingDepot and TerraEconomy.canAfford(resources.minerals, depotSpec.Cost)
 			then
 				local size = Vector3.new(depotSpec.Size.X, depotSpec.Size.Y, depotSpec.Size.Z)
@@ -6019,8 +6242,8 @@ function AICommander.step(ctx, aiOwnerId: number, slot: any)
 				if pos then
 					ctx.startAiConstruction(aiOwnerId, team, faction, colorKey, builderWorker, depotSpec, pos)
 				end
-			elseif barracksSpec and #barracksList == 0 and not buildingBarracks
-				and TerraEconomy.canAfford(resources.minerals, barracksSpec.Cost)
+			elseif barracksSpec and (#barracksList == 0 or (#barracksList < AICommander.MAX_BARRACKS and #workers >= 5 and resources.minerals >= 300))
+				and not buildingBarracks and TerraEconomy.canAfford(resources.minerals, barracksSpec.Cost)
 			then
 				local size = Vector3.new(barracksSpec.Size.X, barracksSpec.Size.Y, barracksSpec.Size.Z)
 				local pos = findPlacementNear(ctx, mapId, primaryBase.Position, size)
@@ -6031,7 +6254,7 @@ function AICommander.step(ctx, aiOwnerId: number, slot: any)
 		end
 	end
 
-	-- 3. Unit training: Workers (up to 6) + Terran Marine / Siege Tank mix
+	-- 3. Unit training: Workers (up to 8) + StarCraft 1 Terran Marine & Siege Tank mix
 	usedSupply, supplyCap = computeAiSupply(entities, aiOwnerId, tonumber(resources.reservedSupply) or 0)
 
 	if #workers < AICommander.MAX_WORKERS and #commandCenters > 0 then
@@ -6050,32 +6273,87 @@ function AICommander.step(ctx, aiOwnerId: number, slot: any)
 	end
 
 	if #combatUnits < AICommander.MAX_COMBAT_UNITS and #barracksList > 0 then
+		local tankCount = 0
+		for _, cu in combatUnits do
+			local uData = entities[cu]
+			if uData and uData.unitId == "terra-tank" then
+				tankCount += 1
+			end
+		end
 		for _, rax in barracksList do
 			local queueSize = tonumber(rax:GetAttribute("ProductionQueueSize")) or 0
 			if queueSize < 2 then
-				-- Mix Marines and Siege Tanks once a baseline infantry squad exists
+				-- Mix Marines and Siege Tanks (roughly 3:1 Marine:Tank ratio once baseline Marines exist)
 				local desiredUnitId = "terra-assault-infantry"
 				local tankSpec = TerraUnits.get("terra-tank")
-				if #combatUnits >= 3 and tankSpec and TerraEconomy.canAfford(resources.minerals, tankSpec.MineralCost)
+				local gasAvail = tonumber(resources.gas) or 0
+				if #combatUnits >= 3 and tankCount * 3 < #combatUnits and tankSpec
+					and TerraEconomy.canAfford(resources.minerals, tankSpec.MineralCost)
+					and gasAvail >= (tonumber(tankSpec.GasCost) or 0)
 					and TerraEconomy.canSupply(usedSupply, tankSpec.SupplyCost, supplyCap)
-					and (#combatUnits % 3 == 0)
 				then
 					desiredUnitId = "terra-tank"
 				end
 				local unitSpec = TerraUnits.get(desiredUnitId)
 				if unitSpec and TerraEconomy.canAfford(resources.minerals, unitSpec.MineralCost)
+					and gasAvail >= (tonumber(unitSpec.GasCost) or 0)
 					and TerraEconomy.canSupply(usedSupply, unitSpec.SupplyCost, supplyCap)
 				then
 					ctx.startAiProduction(aiOwnerId, team, faction, colorKey, rax, desiredUnitId)
 					usedSupply += unitSpec.SupplyCost
+					if desiredUnitId == "terra-tank" then
+						tankCount += 1
+					end
 				end
 			end
 		end
 	end
 
-	-- 4. Base Defense & Squad Attack-Move
+	-- 4. Combat Micro (Marine Stimpack & Siege Tank Siege Mode), Base Defense & Coordinated Attack Waves
 	if #combatUnits == 0 then
 		return
+	end
+
+	-- Trigger Stimpack on healthy Marines in active combat, and toggle Siege Mode tactically on Siege Tanks
+	if ctx.triggerAiAbility then
+		local nowClock = os.clock()
+		local stimCandidates: {BasePart} = {}
+		local siegeToggleCandidates: {BasePart} = {}
+		for _, unit in combatUnits do
+			local uData = entities[unit]
+			if uData then
+				if uData.unitId == "terra-assault-infantry" and uData.health > 20
+					and (not uData.stimUntil or nowClock >= uData.stimUntil)
+					and uData.target and uData.target.Parent
+					and (uData.target.Position - unit.Position).Magnitude <= 22
+				then
+					table.insert(stimCandidates, unit)
+				elseif uData.unitId == "terra-tank" then
+					local nearestEnemyDist = math.huge
+					for enemyPart, enemyData in entities do
+						if enemyPart.Parent and isEnemyOf(team, aiOwnerId, enemyData, isFfa)
+							and (enemyData.movementType or "Ground") ~= "Aircraft"
+						then
+							local d = (enemyPart.Position - unit.Position).Magnitude
+							if d < nearestEnemyDist then
+								nearestEnemyDist = d
+							end
+						end
+					end
+					if not uData.siegeMode and nearestEnemyDist <= 34 and nearestEnemyDist >= 10 then
+						table.insert(siegeToggleCandidates, unit)
+					elseif uData.siegeMode and nearestEnemyDist > 40 then
+						table.insert(siegeToggleCandidates, unit)
+					end
+				end
+			end
+		end
+		if #stimCandidates > 0 then
+			ctx.triggerAiAbility(aiOwnerId, "Stimpack", stimCandidates)
+		end
+		if #siegeToggleCandidates > 0 then
+			ctx.triggerAiAbility(aiOwnerId, "ToggleSiege", siegeToggleCandidates)
+		end
 	end
 
 	-- Check for threats attacking our base first
@@ -6096,18 +6374,18 @@ function AICommander.step(ctx, aiOwnerId: number, slot: any)
 	if baseThreat then
 		for _, unit in combatUnits do
 			local uData = entities[unit]
-			if uData and (not uData.target or not uData.target.Parent) then
+			if uData and not uData.siegeMode and (not uData.target or not uData.target.Parent) then
 				issueAttackMove(ctx, mapId, unit, uData, baseThreat.Position, baseThreat)
 			end
 		end
 		return
 	end
 
-	-- Assemble a squad of idle/stopped combat units and launch an Attack-Move assault
+	-- Assemble a squad of idle/stopped mobile combat units and launch a coordinated Attack-Move wave
 	local readySquad: {BasePart} = {}
 	for _, unit in combatUnits do
 		local uData = entities[unit]
-		if uData then
+		if uData and not uData.siegeMode then
 			local hasTarget = uData.target ~= nil and uData.target.Parent ~= nil
 			local hasPath = uData.path ~= nil and uData.path[uData.pathIndex] ~= nil
 			if not hasTarget and not hasPath then
@@ -6264,16 +6542,9 @@ do
 end
 
 local mapAdmin = MapAdminService.new(MapRegistry)
-local mapCatalogState = "loading"
+-- Built-in maps load cleanly from ReplicatedStorage/Shared/Maps/ via MapRegistry (no startup DataStore lookup).
+local mapCatalogState = "idle"
 local mapLoadError = nil
-task.spawn(function()
-	local mapsLoaded, loadError = mapAdmin:_load()
-	mapCatalogState = if mapsLoaded then "ready" else "unavailable"
-	mapLoadError = loadError
-	if not mapsLoaded then
-		warn("Starfall custom map catalog unavailable: " .. tostring(loadError))
-	end
-end)
 
 local function roomServiceError()
 	if roomManagerState == "loading" then
@@ -6622,6 +6893,8 @@ local entities: {[BasePart]: {owner: Player?, ai: boolean, faction: string, kind
 local random = Random.new()
 local activeTeams = {[1] = false, [2] = false}
 local playerSupply
+local playerSupplyCap
+local isHostileEntities
 local endMatch
 local evaluateMatchOutcome
 local recordMatchOutcome
@@ -6632,6 +6905,7 @@ local completedGatherTokens: {[string]: boolean} = {}
 local constructionSequence = 0
 local productionSequence = 0
 local barracksQueues: {[BasePart]: any} = {}
+local buildingRallyPoints: {[BasePart]: {targetPos: Vector3, resourceId: string?}} = {}
 local UNIT_UPDATE_INTERVAL = TerraUnits.UNIT_UPDATE_INTERVAL
 
 local function publishStats(player: Player)
@@ -6642,7 +6916,7 @@ local function publishStats(player: Player)
 			mineral = resources.minerals,
 			gas = resources.gas,
 			supply = playerSupply(player),
-			maxSupply = GameRules.MAX_SUPPLY,
+			maxSupply = playerSupplyCap(player),
 		})
 	end
 end
@@ -6663,7 +6937,13 @@ local function createEntity(owner: Player?, ai: boolean, factionName: string, ki
 	if not faction then faction = Factions["Terra Federation"] end
 	local unitSpec = TerraUnits.getByName(kind)
 	if kind == "Worker" then unitSpec = TerraUnits.get("terra-worker") end
-	local spec = isBuilding and {health = kind == "Supply Depot" and 280 or 500} or (unitSpec and {
+	local buildingId = if isBuilding
+		then (kind == "Command Center" and "terra-command-center" or (kind == "Barracks" and "terra-barracks" or (kind == "Supply Depot" and "terra-supply-depot" or nil)))
+		else nil
+	local buildingSpec = buildingId and TerraEconomy.getBuilding(buildingId) or nil
+	local spec = isBuilding and {
+		health = buildingSpec and buildingSpec.Health or (kind == "Command Center" and 1500 or (kind == "Barracks" and 1000 or 500)),
+	} or (unitSpec and {
 		health = unitSpec.Health,
 		supply = unitSpec.SupplyCost,
 		speed = unitSpec.MoveSpeed,
@@ -6671,15 +6951,16 @@ local function createEntity(owner: Player?, ai: boolean, factionName: string, ki
 	} or (kind == "Worker" and faction.workers or faction.units[kind]))
 	if not spec then spec = faction.workers end
 	local size = if isBuilding
-		then (kind == "Supply Depot" and Vector3.new(8, 4, 8) or Vector3.new(10, 5, 10))
+		then (buildingSpec and Vector3.new(buildingSpec.Size.X, buildingSpec.Size.Y, buildingSpec.Size.Z) or (kind == "Supply Depot" and Vector3.new(8, 4, 8) or Vector3.new(10, 5, 10)))
 		else (unitSpec and unitSpec.UnitType == "Aircraft" and Vector3.new(5, 2.5, 5) or Vector3.new(3.2, 4.5, 3.2))
 	local ownerId = if owner then owner.UserId else (tonumber(explicitOwnerId) or -1)
 	local colorKey = if type(slotColorKey) == "string" and WaitingRoom.isValidColor(slotColorKey) then slotColorKey else nil
 	local customColor = if colorKey then WaitingRoom.getColor3(colorKey) else nil
 	local part = makePart(matchFolder, kind, size, position, customColor or faction.color)
+	getRuntimeId(part)
 	part:SetAttribute("Faction", factionName)
 	part:SetAttribute("Kind", kind)
-	part:SetAttribute("UnitId", unitSpec and unitSpec.UnitId or (kind == "Command Center" and "terra-command-center" or (kind == "Barracks" and "terra-barracks" or (kind == "Supply Depot" and "terra-supply-depot" or nil))))
+	part:SetAttribute("UnitId", unitSpec and unitSpec.UnitId or buildingId)
 	part:SetAttribute("Owner", ownerId)
 	part:SetAttribute("AI", ai)
 	part:SetAttribute("SlotColor", colorKey or "blue")
@@ -6690,6 +6971,8 @@ local function createEntity(owner: Player?, ai: boolean, factionName: string, ki
 	part:SetAttribute("Team", team or 1)
 	part:SetAttribute("CommandState", "stop")
 	part:SetAttribute("Kills", 0)
+	part:SetAttribute("StimActive", false)
+	part:SetAttribute("SiegeMode", false)
 
 	EntityVisuals.decorateEntity(part, kind, team, ai, faction.color, customColor)
 	EntityVisuals.attachHealthBar(part, isBuilding == true, team, ai, faction.color, customColor)
@@ -6713,11 +6996,17 @@ local function createEntity(owner: Player?, ai: boolean, factionName: string, ki
 		supply = if isBuilding then 0 else (spec.supply or 1),
 		team = team or 1,
 		damage = unitSpec and unitSpec.Attack or 0,
-		defense = unitSpec and unitSpec.Defense or (isBuilding and 20 or 0),
+		baseAttack = unitSpec and unitSpec.Attack or 0,
+		defense = unitSpec and unitSpec.Defense or (buildingSpec and buildingSpec.Defense or (isBuilding and 1 or 0)),
 		attackRange = unitSpec and unitSpec.AttackRange or 0,
+		baseAttackRange = unitSpec and unitSpec.AttackRange or 0,
 		attackSpeed = unitSpec and unitSpec.AttackSpeed or 1,
+		baseAttackSpeed = unitSpec and unitSpec.AttackSpeed or 1,
+		splashRadius = 0,
+		stimUntil = nil,
+		siegeMode = false,
 		weaponType = unitSpec and unitSpec.WeaponType or Combat.WEAPON_TYPES.Bullet,
-		armorClass = unitSpec and unitSpec.ArmorClass or Combat.ARMOR_CLASSES.Light,
+		armorClass = unitSpec and unitSpec.ArmorClass or (isBuilding and Combat.ARMOR_CLASSES.Heavy or Combat.ARMOR_CLASSES.Light),
 		attackCapability = unitSpec and unitSpec.AttackCapability or Combat.CAPABILITY.GroundOnly,
 		lastAttackTime = nil,
 	}
@@ -6741,6 +7030,20 @@ playerSupply = function(player: Player): number
 	local resources = playerResources[player.UserId]
 	if resources then supply += (tonumber(resources.reservedSupply) or 0) end
 	return supply
+end
+
+playerSupplyCap = function(player: Player): number
+	local cap = 0
+	for part, data in entities do
+		if part.Parent and data.owner == player and part:GetAttribute("Building") == true then
+			if data.kind == "Command Center" then
+				cap += 10
+			elseif data.kind == "Supply Depot" then
+				cap += 8
+			end
+		end
+	end
+	return math.clamp(cap, 10, GameRules.MAX_SUPPLY)
 end
 
 local function commandEntities(player: Player, requested: any)
@@ -6794,6 +7097,257 @@ local function cancelGather(worker: BasePart, refund: boolean?)
 	worker:SetAttribute("Gathering", false)
 end
 
+local Gameplay: {[string]: any} = {}
+
+Gameplay.updateHealthBar = function(part: BasePart, data: any)
+	part:SetAttribute("Health", data.health)
+	local healthFill = part:FindFirstChild("Fill", true)
+	if healthFill and healthFill:IsA("Frame") then
+		local ratio = math.clamp(data.health / math.max(1, data.maxHealth), 0, 1)
+		healthFill.Size = UDim2.fromScale(ratio, 1)
+		if ratio <= 0.3 then
+			healthFill.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
+		elseif ratio <= 0.65 then
+			healthFill.BackgroundColor3 = Color3.fromRGB(245, 158, 11)
+		else
+			healthFill.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
+		end
+	end
+end
+
+Gameplay.findResourceNodesNear = function(origin: Vector3, resourceKind: string, maxDist: number?): {BasePart}
+	local list: {{node: BasePart, dist: number}} = {}
+	if not matchFolder then return {} end
+	local payout = if resourceKind == "Gas" then TerraEconomy.GasPayout else TerraEconomy.GatherPayout
+	local limit = maxDist or math.huge
+	for _, child in matchFolder:GetChildren() do
+		if child:IsA("BasePart") and child:GetAttribute("Resource") == resourceKind then
+			local stock = tonumber(child:GetAttribute("Stock")) or 0
+			if stock >= payout then
+				local dist = (child.Position - origin).Magnitude
+				if dist <= limit then
+					table.insert(list, {node = child, dist = dist})
+				end
+			end
+		end
+	end
+	table.sort(list, function(a, b) return a.dist < b.dist end)
+	local result: {BasePart} = {}
+	for _, entry in list do
+		table.insert(result, entry.node)
+	end
+	return result
+end
+
+Gameplay.findResourceNodeById = function(nodeId: string?): BasePart?
+	if not matchFolder or type(nodeId) ~= "string" or nodeId == "" then return nil end
+	for _, child in matchFolder:GetChildren() do
+		if child:IsA("BasePart") and tostring(child:GetAttribute("NodeId") or "") == nodeId then
+			return child
+		end
+	end
+	return nil
+end
+
+Gameplay.findOwnerBaseNear = function(ownerId: number, team: number, position: Vector3): BasePart?
+	local nearest: BasePart? = nil
+	local nearestDist = math.huge
+	for part, data in entities do
+		if part.Parent and data.ownerId == ownerId and data.team == team and TerraEconomy.isFriendlyBase(data.kind) then
+			local dist = (part.Position - position).Magnitude
+			if dist < nearestDist then
+				nearest = part
+				nearestDist = dist
+			end
+		end
+	end
+	return nearest
+end
+
+Gameplay.startWorkerGather = function(owner: Player?, ownerId: number, team: number, worker: BasePart, resourceNode: BasePart, base: BasePart): boolean
+	if not worker or not worker.Parent or not resourceNode or not resourceNode.Parent or not base or not base.Parent then
+		return false
+	end
+	if not room.started or matchEnded then
+		return false
+	end
+	local resourceKind = tostring(resourceNode:GetAttribute("Resource") or "Minerals")
+	local payout = if resourceKind == "Gas" then TerraEconomy.GasPayout else TerraEconomy.GatherPayout
+	local stock = tonumber(resourceNode:GetAttribute("Stock")) or 0
+	if stock < payout then
+		return false
+	end
+	if gatherTrips[worker] then
+		cancelGather(worker, true)
+	end
+	local wData = entities[worker]
+	if wData then
+		wData.commandState = "gathering"
+		wData.target = nil
+		wData.path = {}
+		wData.pathIndex = 1
+	end
+	resourceNode:SetAttribute("Stock", stock - payout)
+	local tripToken = tostring(ownerId) .. "-" .. getRuntimeId(resourceNode) .. "-" .. tostring(os.clock()) .. "-" .. tostring(random:NextInteger(1, 1000000))
+	moveEntityPart(worker, Vector3.new(resourceNode.Position.X, resourceNode.Position.Y + 3, resourceNode.Position.Z), resourceNode.Position - worker.Position)
+	gatherTrips[worker] = {
+		player = owner,
+		ownerId = ownerId,
+		team = team,
+		base = base,
+		node = resourceNode,
+		resourceKind = resourceKind,
+		payout = payout,
+		token = tripToken,
+		phase = "return",
+		reserved = true,
+	}
+	worker:SetAttribute("Gathering", true)
+	worker:SetAttribute("CommandState", "gathering")
+	local tripDuration = if owner then 2.0 else 2.2
+	task.delay(tripDuration, function()
+		local trip = gatherTrips[worker]
+		if trip and trip.token == tripToken and worker.Parent and room.started and not matchEnded then
+			local returnBase = trip.base
+			if not returnBase or not returnBase.Parent or entities[returnBase] == nil
+				or entities[returnBase].ownerId ~= ownerId or entities[returnBase].team ~= team then
+				returnBase = Gameplay.findOwnerBaseNear(ownerId, team, worker.Position)
+				if not returnBase then
+					cancelGather(worker, true)
+					if owner then
+						MatchUpdate:FireClient(owner, {type = "Rejected", reason = "Invalid friendly return target"})
+					end
+					return
+				end
+			end
+			if completedGatherTokens[tripToken] then
+				cancelGather(worker, false)
+				return
+			end
+			completedGatherTokens[tripToken] = true
+			moveEntityPart(worker, returnBase.Position + Vector3.new(0, 3, 0), returnBase.Position - worker.Position)
+			gatherTrips[worker] = nil
+			worker:SetAttribute("Gathering", false)
+			local resources = playerResources[ownerId]
+			if resources then
+				if trip.resourceKind == "Gas" then
+					resources.gas += trip.payout
+				else
+					resources.minerals += trip.payout
+				end
+				if owner then
+					publishStats(owner)
+					MatchUpdate:FireClient(owner, {type = "Gathered", amount = trip.payout, resource = trip.resourceKind})
+				end
+			end
+			-- Classic StarCraft continuous auto-harvest loop until interrupted by another order
+			task.delay(0.55, function()
+				if not worker.Parent or not room.started or matchEnded then return end
+				if gatherTrips[worker] ~= nil then return end
+				local curData = entities[worker]
+				if not curData or curData.commandState ~= "gathering" then return end
+				for _, job in constructionJobs do
+					if job.worker == worker then return end
+				end
+				local nextNode = if trip.node and trip.node.Parent and (tonumber(trip.node:GetAttribute("Stock")) or 0) >= trip.payout
+					then trip.node
+					else Gameplay.findResourceNodesNear(returnBase.Position, trip.resourceKind, 60)[1]
+				if nextNode then
+					Gameplay.startWorkerGather(owner, ownerId, team, worker, nextNode, returnBase)
+				else
+					curData.commandState = "stop"
+					worker:SetAttribute("CommandState", "stop")
+				end
+			end)
+		else
+			cancelGather(worker, true)
+		end
+	end)
+	return true
+end
+
+Gameplay.triggerAbility = function(ownerId: number, ownerPlayer: Player?, abilityName: string, targetParts: {BasePart}): (number, string?)
+	local nowClock = os.clock()
+	local triggered = 0
+	local lastReason: string? = nil
+	local abilityFx = {}
+
+	if abilityName == "Stimpack" then
+		for _, part in targetParts do
+			local data = entities[part]
+			if part.Parent and data and data.ownerId == ownerId and data.unitId == "terra-assault-infantry" then
+				local unitSpec = TerraUnits.get(data.unitId)
+				local minHp = unitSpec and unitSpec.StimMinHp or 16
+				local hpCost = unitSpec and unitSpec.StimHpCost or 10
+				local duration = unitSpec and unitSpec.StimDuration or 10
+				if data.health >= minHp then
+					data.health = math.max(1, data.health - hpCost)
+					data.stimUntil = nowClock + duration
+					part:SetAttribute("StimActive", true)
+					part:SetAttribute("StimUntil", data.stimUntil)
+					Gameplay.updateHealthBar(part, data)
+					triggered += 1
+					table.insert(abilityFx, {
+						type = "CombatEffect",
+						effect = "Stimpack",
+						position = part.Position,
+					})
+				else
+					lastReason = "Insufficient health for Stimpack"
+				end
+			end
+		end
+	elseif abilityName == "ToggleSiege" then
+		for _, part in targetParts do
+			local data = entities[part]
+			if part.Parent and data and data.ownerId == ownerId and data.unitId == "terra-tank" then
+				local unitSpec = TerraUnits.get(data.unitId)
+				if unitSpec and unitSpec.SiegeModeEnabled then
+					local nextSiege = not (data.siegeMode == true)
+					data.siegeMode = nextSiege
+					part:SetAttribute("SiegeMode", nextSiege)
+					EntityVisuals.setSiegeVisual(part, nextSiege)
+					if nextSiege then
+						data.damage = unitSpec.SiegeAttack or 70
+						data.attackRange = unitSpec.SiegeAttackRange or 38
+						data.attackSpeed = unitSpec.SiegeAttackSpeed or 2.4
+						data.splashRadius = unitSpec.SiegeSplashRadius or 8
+						data.path = {}
+						data.pathIndex = 1
+						data.patrolPoint = nil
+						data.commandState = "siege"
+						part:SetAttribute("CommandState", "siege")
+					else
+						data.damage = unitSpec.Attack or 30
+						data.attackRange = unitSpec.AttackRange or 22
+						data.attackSpeed = unitSpec.AttackSpeed or 1.5
+						data.splashRadius = 0
+						data.commandState = "stop"
+						part:SetAttribute("CommandState", "stop")
+					end
+					triggered += 1
+					table.insert(abilityFx, {
+						type = "CombatEffect",
+						effect = "SiegeToggle",
+						sieged = nextSiege,
+						position = part.Position,
+					})
+				end
+			end
+		end
+	else
+		return 0, "Unknown ability"
+	end
+
+	if #abilityFx > 0 then
+		MatchUpdate:FireAllClients({type = "CombatEffects", effects = abilityFx})
+	end
+	if ownerPlayer and triggered > 0 then
+		MatchUpdate:FireClient(ownerPlayer, {type = "AbilityUsed", ability = abilityName, count = triggered})
+	end
+	return triggered, lastReason
+end
+
 local function canPlaceBuilding(mapId: string, position: Vector3, size: Vector3)
 	if not MapRegistry:isInsideBounds(mapId, position.X, position.Z) then return false, "Outside map bounds" end
 	local halfX = size.X * 0.5
@@ -6827,6 +7381,7 @@ local function buildWorld(mapId: string)
 	table.clear(constructionJobs)
 	table.clear(productionJobs)
 	table.clear(barracksQueues)
+	table.clear(buildingRallyPoints)
 	aiDecisionAccumulator = 0
 	matchId = "match-" .. tostring(HttpService:GenerateGUID(false):gsub("-", ""):sub(1, 16))
 	matchTerminalReason = nil
@@ -6839,6 +7394,7 @@ local function buildWorld(mapId: string)
 
 	activeTeams[1] = false
 	activeTeams[2] = false
+	local autoGatherPending: {{owner: Player?, ownerId: number, team: number, base: BasePart, workers: {BasePart}}} = {}
 	local activeOrder = 0
 	for i, slot in room.slots do
 		if slot.type == "human" or slot.type == "ai" then
@@ -6873,10 +7429,19 @@ local function buildWorld(mapId: string)
 			local ownerId = if owner then owner.UserId else (tonumber(slot.userId) or -i)
 			local slotColor = slot.color or WaitingRoom.defaultColorForSlot(i)
 			playerResources[ownerId] = {minerals = 500, gas = 150, reservedSupply = 0}
-			createEntity(owner, isAiSlot, slot.faction, "Command Center", Vector3.new(x + 7, baseGroundY + 3, z), true, slot.team, slotColor, ownerId)
-			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, workerGroundY + 4, z - 4), false, slot.team, slotColor, ownerId)
-			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, workerGroundY + 4, z), false, slot.team, slotColor, ownerId)
-			createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, workerGroundY + 4, z + 4), false, slot.team, slotColor, ownerId)
+			local basePart = createEntity(owner, isAiSlot, slot.faction, "Command Center", Vector3.new(x + 7, baseGroundY + 3, z), true, slot.team, slotColor, ownerId)
+			local spawnedWorkers: {BasePart} = {}
+			for _, wz in {-6, -2, 2, 6} do
+				local wPart = createEntity(owner, isAiSlot, slot.faction, "Worker", Vector3.new(x - 2, workerGroundY + 4, z + wz), false, slot.team, slotColor, ownerId)
+				table.insert(spawnedWorkers, wPart)
+			end
+			table.insert(autoGatherPending, {
+				owner = owner,
+				ownerId = ownerId,
+				team = slot.team,
+				base = basePart,
+				workers = spawnedWorkers,
+			})
 		end
 	end
 
@@ -6894,6 +7459,17 @@ local function buildWorld(mapId: string)
 	table.clear(departedTeams)
 	publishRoom()
 	for _, player in Players:GetPlayers() do publishStats(player) end
+
+	-- Classic StarCraft Remastered QoL: starting Workers automatically begin harvesting nearest main-base mineral nodes on Match Start
+	for _, entry in autoGatherPending do
+		local nearbyMinerals = Gameplay.findResourceNodesNear(entry.base.Position, "Minerals", 55)
+		if #nearbyMinerals > 0 then
+			for idx, wPart in entry.workers do
+				local node = nearbyMinerals[((idx - 1) % #nearbyMinerals) + 1]
+				Gameplay.startWorkerGather(entry.owner, entry.ownerId, entry.team, wPart, node, entry.base)
+			end
+		end
+	end
 end
 
 local function clampMapPosition(mapId: string, position: Vector3)
@@ -7132,6 +7708,12 @@ MapAdminAction.OnServerEvent:Connect(function(player, action)
 		MapAdminUpdate:FireClient(player, {type = "Rejected", error = "Map administration is restricted to lobby servers"})
 		return
 	end
+	if mapCatalogState == "idle" then
+		mapCatalogState = "loading"
+		local mapsLoaded, loadError = mapAdmin:_load()
+		mapCatalogState = if mapsLoaded then "ready" else "unavailable"
+		mapLoadError = loadError
+	end
 	if mapCatalogState ~= "ready" then
 		local message = if mapCatalogState == "loading"
 			then "Custom map catalog is still loading"
@@ -7225,7 +7807,7 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 		for _ in allowed do count += 1 end
 		local index = 0
 		for part, data in allowed do
-			if part:GetAttribute("Building") == false then
+			if part:GetAttribute("Building") == false and not data.siegeMode then
 				cancelGather(part, true)
 				index += 1
 				local movementType = data.movementType or "Ground"
@@ -7257,14 +7839,14 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 				local nearestDistance = math.huge
 				if typeof(action.targetInstance) == "Instance" then
 					local targetData = entities[action.targetInstance]
-					if targetData and targetData.team ~= data.team and action.targetInstance.Parent then
+					if targetData and isHostileEntities(data, targetData) and action.targetInstance.Parent then
 						nearestTarget = action.targetInstance
 						nearestDistance = (action.targetInstance.Position - part.Position).Magnitude
 					end
 				end
 				if not nearestTarget then
 					for enemy, enemyData in entities do
-						if enemyData.team ~= data.team and enemy.Parent then
+						if isHostileEntities(data, enemyData) and enemy.Parent then
 							local distance = (enemy.Position - target).Magnitude
 							if distance < nearestDistance then
 								nearestTarget = enemy
@@ -7273,23 +7855,32 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 						end
 					end
 				end
-				data.commandState = "attack-move"
-				data.target = nil
-				data.attackMoveTarget = target
-				data.patrolPoint = nil
-				local unitSpec = data.unitId and TerraUnits.get(data.unitId) or nil
-				local attackRange = unitSpec and unitSpec.AttackRange or 14
-				if nearestTarget and nearestDistance <= attackRange then
-					data.target = nearestTarget
-					data.commandState = "pursue"
+				local attackRange = data.attackRange or 14
+				if data.siegeMode then
+					-- Sieged Siege Tanks stay stationary and focus-fire targets within siege range
+					if nearestTarget and nearestDistance <= attackRange then
+						data.target = nearestTarget
+					end
+					data.path = {}
+					data.pathIndex = 1
+					part:SetAttribute("CommandState", "siege")
+				else
+					data.commandState = "attack-move"
+					data.target = nil
+					data.attackMoveTarget = target
+					data.patrolPoint = nil
+					if nearestTarget and nearestDistance <= attackRange then
+						data.target = nearestTarget
+						data.commandState = "pursue"
+					end
+					local movementType = data.movementType or "Ground"
+					local pathTarget = data.target and data.target.Position or target
+					local path, found = UnitPathSystem.findPath(MapRegistry, room.map, part.Position, pathTarget, movementType)
+					data.path = path
+					data.pathIndex = 1
+					data.repathCooldown = 0
+					part:SetAttribute("CommandState", found and data.commandState or "blocked")
 				end
-				local movementType = data.movementType or "Ground"
-				local pathTarget = data.target and data.target.Position or target
-				local path, found = UnitPathSystem.findPath(MapRegistry, room.map, part.Position, pathTarget, movementType)
-				data.path = path
-				data.pathIndex = 1
-				data.repathCooldown = 0
-				part:SetAttribute("CommandState", found and data.commandState or "blocked")
 			end
 		end
 	elseif action.type == "Patrol" then
@@ -7297,7 +7888,7 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 		if typeof(target) ~= "Vector3" then return end
 		target = clampMapPosition(room.map, target)
 		for part, data in commandEntities(player, action.entities) do
-			if part:GetAttribute("Building") == false then
+			if part:GetAttribute("Building") == false and not data.siegeMode then
 				cancelGather(part, true)
 				data.commandState = "patrol"
 				data.patrolOrigin = part.Position
@@ -7316,14 +7907,14 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 		for part, data in commandEntities(player, action.entities) do
 			if part:GetAttribute("Building") == false then
 				cancelGather(part, true)
-				data.commandState = "stop"
+				data.commandState = data.siegeMode and "siege" or "stop"
 				data.target = nil
 				data.attackMoveTarget = nil
 				data.patrolPoint = nil
 				data.path = {}
 				data.pathIndex = 1
 				part:SetAttribute("HoldPosition", true)
-				part:SetAttribute("CommandState", "stop")
+				part:SetAttribute("CommandState", data.commandState)
 				part:SetAttribute("Patrol", false)
 			end
 		end
@@ -7331,7 +7922,7 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 		if typeof(action.position) ~= "Vector3" then return end
 		local defendPoint = clampMapPosition(room.map, action.position)
 		for part, data in commandEntities(player, action.entities) do
-			if part:GetAttribute("Building") == false then
+			if part:GetAttribute("Building") == false and not data.siegeMode then
 				cancelGather(part, true)
 				data.commandState = "defend"
 				data.attackMoveTarget = defendPoint
@@ -7347,87 +7938,80 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 		end
 	elseif action.type == "Gather" then
 		if typeof(action.position) ~= "Vector3" then return end
-		local worker = nil
+		local selectedWorkers: {BasePart} = {}
 		for part, data in commandEntities(player, action.entities) do
-			if data.kind == "Worker" and data.owner == player then worker = part; break end
+			if data.kind == "Worker" and data.owner == player then
+				table.insert(selectedWorkers, part)
+			end
 		end
-		if not worker then return end
-		if gatherTrips[worker] then cancelGather(worker, true) end
-		local nodeInfo = MapRegistry:getMineralNode(room.map, action.position.X, action.position.Z)
-		if not nodeInfo then
-			MatchUpdate:FireClient(player, {type = "Rejected", reason = "Invalid mineral gather target"})
-			return
+		if #selectedWorkers == 0 then return end
+		local resourceNode: BasePart? = nil
+		-- Check Vespene Gas node near click first, then Mineral node
+		if matchFolder then
+			local nearestGasDist = 14
+			for _, candidate in matchFolder:GetChildren() do
+				if candidate:IsA("BasePart") and candidate:GetAttribute("Resource") == "Gas" then
+					local d = (Vector3.new(candidate.Position.X - action.position.X, 0, candidate.Position.Z - action.position.Z)).Magnitude
+					if d < nearestGasDist then
+						nearestGasDist = d
+						resourceNode = candidate
+					end
+				end
+			end
 		end
-		local resourceNode = nil
-		for _, candidate in matchFolder:GetChildren() do
-			if candidate:IsA("BasePart") and candidate:GetAttribute("NodeId") == nodeInfo.NodeId then
-				resourceNode = candidate
-				break
+		if not resourceNode then
+			local nodeInfo = MapRegistry:getMineralNode(room.map, action.position.X, action.position.Z)
+			if not nodeInfo then
+				MatchUpdate:FireClient(player, {type = "Rejected", reason = "Invalid mineral gather target"})
+				return
+			end
+			for _, candidate in matchFolder:GetChildren() do
+				if candidate:IsA("BasePart") and candidate:GetAttribute("NodeId") == nodeInfo.NodeId then
+					resourceNode = candidate
+					break
+				end
 			end
 		end
 		if not resourceNode then
 			MatchUpdate:FireClient(player, {type = "Rejected", reason = "Mineral node unavailable"})
 			return
 		end
-		local stock = resourceNode:GetAttribute("Stock") or 0
-		if stock < TerraEconomy.GatherPayout then
+		local resKind = tostring(resourceNode:GetAttribute("Resource") or "Minerals")
+		local minPayout = if resKind == "Gas" then TerraEconomy.GasPayout else TerraEconomy.GatherPayout
+		local stock = tonumber(resourceNode:GetAttribute("Stock")) or 0
+		if stock < minPayout then
 			MatchUpdate:FireClient(player, {type = "Rejected", reason = "Insufficient mineral node stock"})
 			return
 		end
 		local team, _ = playerTeam(player)
-		local base = friendlyBaseNear(player, team, worker.Position)
+		local base = friendlyBaseNear(player, team, selectedWorkers[1].Position)
 		if not base then
 			MatchUpdate:FireClient(player, {type = "Rejected", reason = "Invalid friendly return target"})
 			return
 		end
-		resourceNode:SetAttribute("Stock", stock - TerraEconomy.GatherPayout)
-		local tripToken = player.UserId .. "-" .. getRuntimeId(resourceNode) .. "-" .. tostring(os.clock()) .. "-" .. tostring(random:NextInteger(1, 1000000))
-		moveEntityPart(worker, Vector3.new(resourceNode.Position.X, resourceNode.Position.Y + 3, resourceNode.Position.Z), resourceNode.Position - worker.Position)
-		gatherTrips[worker] = {player = player, base = base, node = resourceNode, token = tripToken, phase = "return", reserved = true}
-		worker:SetAttribute("Gathering", true)
-		task.delay(2, function()
-			local trip = gatherTrips[worker]
-			if trip and trip.token == tripToken and worker.Parent then
-				local returnBase = trip.base
-				if not returnBase or not returnBase.Parent or entities[returnBase] == nil
-					or entities[returnBase].owner ~= player or entities[returnBase].team ~= team then
-					cancelGather(worker, true)
-					MatchUpdate:FireClient(player, {type = "Rejected", reason = "Invalid friendly return target"})
-					return
-				end
-				if completedGatherTokens[tripToken] then
-					cancelGather(worker, false)
-					return
-				end
-				completedGatherTokens[tripToken] = true
-				moveEntityPart(worker, returnBase.Position + Vector3.new(0, 3, 0), returnBase.Position - worker.Position)
-				gatherTrips[worker] = nil
-				worker:SetAttribute("Gathering", false)
-				local resources = playerResources[player.UserId]
-				resources.minerals += TerraEconomy.GatherPayout
-				publishStats(player)
-				MatchUpdate:FireClient(player, {type = "Gathered", amount = TerraEconomy.GatherPayout})
-			else
-				cancelGather(worker, true)
-			end
-		end)
+		for _, worker in selectedWorkers do
+			Gameplay.startWorkerGather(player, player.UserId, team, worker, resourceNode, base)
+		end
 	elseif action.type == "Produce" then
 		local unitId = typeof(action.unit) == "string" and action.unit or "terra-worker"
+		local wantsBarracksUnit = TerraUnits.isBarracksUnit(unitId)
+		local desiredKind = if wantsBarracksUnit then "Barracks" else "Command Center"
 		local producer = nil
 		for part, data in commandEntities(player, action.entities) do
-			if data.kind == "Command Center" or data.kind == "Barracks" then producer = part; break end
+			if data.kind == desiredKind then producer = part; break end
 		end
 		if not producer then
 			for part, data in entities do
-				if data.owner == player and (data.kind == "Command Center" or data.kind == "Barracks") then producer = part; break end
+				if data.owner == player and data.kind == desiredKind then producer = part; break end
 			end
 		end
 		if not producer then
-			MatchUpdate:FireClient(player, {type = "Rejected", reason = "No owned Command Center"})
+			MatchUpdate:FireClient(player, {type = "Rejected", reason = if wantsBarracksUnit then "No owned Barracks" else "No owned Command Center"})
 			return
 		end
 		local team, slotFaction, slotColor = playerTeam(player)
 		local resources = playerResources[player.UserId]
+		local currentCap = playerSupplyCap(player)
 		if producer:GetAttribute("Kind") == "Barracks" or entities[producer].kind == "Barracks" then
 			local unitSpec = TerraUnits.get(unitId)
 			if not unitSpec or not TerraUnits.isBarracksUnit(unitSpec.UnitId) then
@@ -7447,11 +8031,17 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 				MatchUpdate:FireClient(player, {type = "Rejected", reason = "Insufficient minerals"})
 				return
 			end
-			if not TerraEconomy.canSupply(playerSupply(player), unitSpec.SupplyCost, GameRules.MAX_SUPPLY) then
-				MatchUpdate:FireClient(player, {type = "Rejected", reason = "Insufficient supply"})
+			local gasCost = tonumber(unitSpec.GasCost) or 0
+			if gasCost > 0 and resources.gas < gasCost then
+				MatchUpdate:FireClient(player, {type = "Rejected", reason = "Insufficient gas"})
+				return
+			end
+			if not TerraEconomy.canSupply(playerSupply(player), unitSpec.SupplyCost, currentCap) then
+				MatchUpdate:FireClient(player, {type = "Rejected", reason = "Supply blocked"})
 				return
 			end
 			resources.minerals -= unitSpec.MineralCost
+			resources.gas -= gasCost
 			resources.reservedSupply = (resources.reservedSupply or 0) + unitSpec.SupplyCost
 			productionSequence += 1
 			local productionId = "production-" .. tostring(productionSequence)
@@ -7468,6 +8058,7 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 				unitId = unitSpec.UnitId,
 				unitName = unitSpec.UnitName,
 				cost = unitSpec.MineralCost,
+				gasCost = gasCost,
 				supply = unitSpec.SupplyCost,
 				queue = true,
 				queueId = productionId,
@@ -7496,8 +8087,8 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 				MatchUpdate:FireClient(player, {type = "Rejected", reason = "Insufficient minerals"})
 				return
 			end
-			if not TerraEconomy.canSupply(playerSupply(player), workerSpec.Supply, GameRules.MAX_SUPPLY) then
-				MatchUpdate:FireClient(player, {type = "Rejected", reason = "Insufficient supply"})
+			if not TerraEconomy.canSupply(playerSupply(player), workerSpec.Supply, currentCap) then
+				MatchUpdate:FireClient(player, {type = "Rejected", reason = "Supply blocked"})
 				return
 			end
 			resources.minerals -= workerSpec.Cost
@@ -7518,6 +8109,7 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 				unitId = workerSpec.UnitId,
 				unitName = workerSpec.UnitName,
 				cost = workerSpec.Cost,
+				gasCost = 0,
 				supply = workerSpec.Supply,
 				queue = false,
 				queueId = productionId,
@@ -7536,6 +8128,7 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 		local resources = playerResources[player.UserId]
 		if resources then
 			resources.minerals += job.cost
+			resources.gas += (tonumber(job.gasCost) or 0)
 			resources.reservedSupply = math.max(0, (resources.reservedSupply or 0) - job.supply)
 		end
 		if job.queue then
@@ -7647,6 +8240,72 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 		})
 	elseif action.type == "Ping" then
 		if typeof(action.position) == "Vector3" then MatchUpdate:FireAllClients({type = "Ping", position = action.position}) end
+	elseif action.type == "SetRally" then
+		if typeof(action.targetPos) ~= "Vector3" then return end
+		local rallyPos = clampMapPosition(room.map, action.targetPos)
+		local rallyGroundY = MapRegistry:getElevation(room.map, rallyPos.X, rallyPos.Z)
+		local finalRallyPos = Vector3.new(rallyPos.X, rallyGroundY + 0.5, rallyPos.Z)
+		local targets: {BasePart} = {}
+		if type(action.buildingId) == "string" and action.buildingId ~= "" then
+			for part, data in entities do
+				if part.Parent and data.owner == player and (data.kind == "Command Center" or data.kind == "Barracks") then
+					if getRuntimeId(part) == action.buildingId or part.Name == action.buildingId then
+						table.insert(targets, part)
+						break
+					end
+				end
+			end
+		end
+		if #targets == 0 then
+			for part, data in commandEntities(player, action.entities) do
+				if part.Parent and (data.kind == "Command Center" or data.kind == "Barracks") then
+					table.insert(targets, part)
+				end
+			end
+		end
+		if #targets == 0 then return end
+		local resourceId = if type(action.resourceId) == "string" and action.resourceId ~= "" then action.resourceId else nil
+		for _, bld in targets do
+			buildingRallyPoints[bld] = {targetPos = finalRallyPos, resourceId = resourceId}
+			bld:SetAttribute("RallyX", finalRallyPos.X)
+			bld:SetAttribute("RallyY", finalRallyPos.Y)
+			bld:SetAttribute("RallyZ", finalRallyPos.Z)
+			bld:SetAttribute("RallyResourceId", resourceId or "")
+		end
+		MatchUpdate:FireClient(player, {
+			type = "RallySet",
+			buildingId = getRuntimeId(targets[1]),
+			targetPos = finalRallyPos,
+			resourceId = resourceId,
+		})
+	elseif action.type == "Ability" then
+		if type(action.ability) ~= "string" then return end
+		local targetParts: {BasePart} = {}
+		local seenParts: {[BasePart]: boolean} = {}
+		if typeof(action.unitIds) == "table" and #action.unitIds > 0 then
+			local idSet: {[string]: boolean} = {}
+			for _, id in action.unitIds do idSet[tostring(id)] = true end
+			for part, data in entities do
+				if part.Parent and data.owner == player and not seenParts[part] then
+					if idSet[getRuntimeId(part)] or idSet[part.Name] then
+						seenParts[part] = true
+						table.insert(targetParts, part)
+					end
+				end
+			end
+		end
+		if #targetParts == 0 then
+			for part in commandEntities(player, action.entities) do
+				if part.Parent and not seenParts[part] then
+					seenParts[part] = true
+					table.insert(targetParts, part)
+				end
+			end
+		end
+		local triggered, reason = Gameplay.triggerAbility(player.UserId, player, action.ability, targetParts)
+		if triggered == 0 and reason then
+			MatchUpdate:FireClient(player, {type = "Rejected", reason = reason})
+		end
 	elseif action.type == "Surrender" then
 		if matchEnded or not room.started then
 			return
@@ -7755,6 +8414,7 @@ local function removeEntity(part: BasePart, reason: string)
 	if not data or not part.Parent then return end
 	data.supply = 0
 	part:SetAttribute("Supply", 0)
+	buildingRallyPoints[part] = nil
 	local effectPosition = part.Position
 	part:Destroy()
 	entities[part] = nil
@@ -7765,7 +8425,7 @@ local function removeEntity(part: BasePart, reason: string)
 	})
 end
 
-local function isHostileEntities(dataA: any, dataB: any): boolean
+isHostileEntities = function(dataA: any, dataB: any): boolean
 	if not dataA or not dataB then return false end
 	if MatchOutcomes.isFFA(room.mode) then
 		return dataA.ownerId ~= nil and dataB.ownerId ~= nil and dataA.ownerId ~= dataB.ownerId
@@ -7797,6 +8457,7 @@ endMatch = function(winnerTeam: number?, reason: string)
 	table.clear(constructionJobs)
 	table.clear(productionJobs)
 	table.clear(barracksQueues)
+	table.clear(buildingRallyPoints)
 	table.clear(lastPlayerSnapshots)
 	table.clear(commandSequences)
 	local elapsed = MatchOutcomes.elapsed(matchStartTime, os.clock())
@@ -7938,37 +8599,10 @@ local function buildAiContext()
 			return false
 		end,
 		startAiGather = function(ownerId: number, team: number, worker: BasePart, resourceNode: BasePart, base: BasePart)
-			local stock = tonumber(resourceNode:GetAttribute("Stock")) or 0
-			if stock < TerraEconomy.GatherPayout then return end
-			resourceNode:SetAttribute("Stock", stock - TerraEconomy.GatherPayout)
-			local tripToken = "ai-" .. tostring(ownerId) .. "-" .. tostring(os.clock()) .. "-" .. tostring(random:NextInteger(1, 1000000))
-			moveEntityPart(worker, Vector3.new(resourceNode.Position.X, resourceNode.Position.Y + 3, resourceNode.Position.Z), resourceNode.Position - worker.Position)
-			gatherTrips[worker] = {ownerId = ownerId, base = base, node = resourceNode, token = tripToken, phase = "return", reserved = true}
-			worker:SetAttribute("Gathering", true)
-			task.delay(2.2, function()
-				local trip = gatherTrips[worker]
-				if trip and trip.token == tripToken and worker.Parent and room.started and not matchEnded then
-					local returnBase = trip.base
-					if not returnBase or not returnBase.Parent or entities[returnBase] == nil or entities[returnBase].ownerId ~= ownerId then
-						cancelGather(worker, true)
-						return
-					end
-					if completedGatherTokens[tripToken] then
-						cancelGather(worker, false)
-						return
-					end
-					completedGatherTokens[tripToken] = true
-					moveEntityPart(worker, returnBase.Position + Vector3.new(0, 3, 0), returnBase.Position - worker.Position)
-					gatherTrips[worker] = nil
-					worker:SetAttribute("Gathering", false)
-					local res = playerResources[ownerId]
-					if res then
-						res.minerals += TerraEconomy.GatherPayout
-					end
-				else
-					cancelGather(worker, true)
-				end
-			end)
+			Gameplay.startWorkerGather(nil, ownerId, team, worker, resourceNode, base)
+		end,
+		triggerAiAbility = function(ownerId: number, abilityName: string, targetParts: {BasePart})
+			return Gameplay.triggerAbility(ownerId, nil, abilityName, targetParts)
 		end,
 		startAiConstruction = function(ownerId: number, team: number, faction: string, colorKey: string, worker: BasePart, buildingSpec: any, position: Vector3)
 			local res = playerResources[ownerId]
@@ -8027,6 +8661,8 @@ local function buildAiContext()
 			if isBarracks then
 				local unitSpec = TerraUnits.get(unitId)
 				if not unitSpec or not TerraEconomy.canAfford(res.minerals, unitSpec.MineralCost) then return end
+				local gasCost = tonumber(unitSpec.GasCost) or 0
+				if gasCost > 0 and (res.gas or 0) < gasCost then return end
 				local queue = barracksQueues[producer]
 				if not queue then
 					queue = {}
@@ -8034,6 +8670,7 @@ local function buildAiContext()
 				end
 				if #queue >= TerraUnits.MAX_QUEUE_SIZE then return end
 				res.minerals -= unitSpec.MineralCost
+				res.gas -= gasCost
 				res.reservedSupply = (res.reservedSupply or 0) + unitSpec.SupplyCost
 				productionSequence += 1
 				local productionId = "production-" .. tostring(productionSequence)
@@ -8050,6 +8687,7 @@ local function buildAiContext()
 					unitId = unitSpec.UnitId,
 					unitName = unitSpec.UnitName,
 					cost = unitSpec.MineralCost,
+					gasCost = gasCost,
 					supply = unitSpec.SupplyCost,
 					queue = true,
 					queueId = productionId,
@@ -8126,6 +8764,7 @@ RunService.Heartbeat:Connect(function(delta)
 				entities[job.site] = nil
 				createEntity(job.player, job.ai == true, job.faction, job.buildingName, job.position, true, job.team, job.colorKey, jobOwnerId)
 				if job.player then
+					publishStats(job.player)
 					MatchUpdate:FireClient(job.player, {
 						type = "ConstructionCompleted",
 						building = job.buildingId,
@@ -8142,6 +8781,7 @@ RunService.Heartbeat:Connect(function(delta)
 			local resources = jobOwnerId and playerResources[jobOwnerId] or nil
 			if resources then
 				resources.minerals += job.cost
+				resources.gas += (tonumber(job.gasCost) or 0)
 				resources.reservedSupply = math.max(0, (resources.reservedSupply or 0) - (job.supply or 0))
 				if job.player then publishStats(job.player) end
 			end
@@ -8179,7 +8819,36 @@ RunService.Heartbeat:Connect(function(delta)
 					then math.max(6, spawnGroundY + 6)
 					else spawnGroundY + 4
 				local spawnPosition = Vector3.new(spawnX, spawnY, spawnZ)
-				createEntity(job.player, job.ai == true, job.faction, job.unitName or "Worker", spawnPosition, false, job.team, job.colorKey, jobOwnerId)
+				local spawnedPart = createEntity(job.player, job.ai == true, job.faction, job.unitName or "Worker", spawnPosition, false, job.team, job.colorKey, jobOwnerId)
+				local rally = buildingRallyPoints[job.producer]
+				if spawnedPart and rally and rally.targetPos then
+					local spawnedData = entities[spawnedPart]
+					if (job.unitName == "Worker" or job.unitId == "terra-worker") then
+						local rallyNode = Gameplay.findResourceNodeById(rally.resourceId)
+						if not rallyNode then
+							rallyNode = Gameplay.findResourceNodesNear(rally.targetPos, "Minerals", 14)[1]
+								or Gameplay.findResourceNodesNear(rally.targetPos, "Gas", 14)[1]
+						end
+						if rallyNode then
+							local base = Gameplay.findOwnerBaseNear(jobOwnerId, job.team, job.producer.Position) or job.producer
+							Gameplay.startWorkerGather(job.player, jobOwnerId, job.team, spawnedPart, rallyNode, base)
+						elseif spawnedData then
+							local path, found = UnitPathSystem.findPath(MapRegistry, room.map, spawnedPart.Position, rally.targetPos, "Ground")
+							spawnedData.commandState = "move"
+							spawnedData.path = path
+							spawnedData.pathIndex = 1
+							spawnedPart:SetAttribute("CommandState", found and "move" or "blocked")
+						end
+					elseif spawnedData then
+						local mType = spawnedData.movementType or "Ground"
+						local path, found = UnitPathSystem.findPath(MapRegistry, room.map, spawnedPart.Position, rally.targetPos, mType)
+						spawnedData.commandState = "attack-move"
+						spawnedData.attackMoveTarget = rally.targetPos
+						spawnedData.path = path
+						spawnedData.pathIndex = 1
+						spawnedPart:SetAttribute("CommandState", found and "attack-move" or "blocked")
+					end
+				end
 				local resources = jobOwnerId and playerResources[jobOwnerId] or nil
 				if resources then
 					resources.reservedSupply = math.max(0, (resources.reservedSupply or 0) - (job.supply or 0))
@@ -8222,12 +8891,25 @@ RunService.Heartbeat:Connect(function(delta)
 		end
 	end
 
+	local nowTick = os.clock()
 	for part, data in entities do
 		if part.Parent and (data.owner or data.ai) and part:GetAttribute("Building") == false then
+			if data.stimUntil and nowTick >= data.stimUntil then
+				data.stimUntil = nil
+				part:SetAttribute("StimActive", false)
+			end
+			if data.siegeMode then
+				data.path = {}
+				data.pathIndex = 1
+				continue
+			end
 			data.repathCooldown = math.max(0, (data.repathCooldown or 0) - delta)
 			local unitSpec = data.unitId and TerraUnits.get(data.unitId) or nil
 			local moveSpeed = unitSpec and unitSpec.MoveSpeed or 12
-			local attackRange = unitSpec and unitSpec.AttackRange or 14
+			if data.stimUntil and nowTick < data.stimUntil then
+				moveSpeed *= (unitSpec and unitSpec.StimMoveSpeedMult or 1.45)
+			end
+			local attackRange = data.attackRange or (unitSpec and unitSpec.AttackRange or 14)
 			local movementType = data.movementType or "Ground"
 
 			if data.commandState == "attack-move" or data.commandState == "patrol" or data.commandState == "defend" then
@@ -8307,7 +8989,7 @@ RunService.Heartbeat:Connect(function(delta)
 	end
 
 	for partA, dataA in entities do
-		if partA.Parent and (dataA.owner or dataA.ai) and partA:GetAttribute("Building") == false then
+		if partA.Parent and (dataA.owner or dataA.ai) and partA:GetAttribute("Building") == false and not dataA.siegeMode then
 			for partB, dataB in entities do
 				if partB ~= partA and partB.Parent and (dataB.owner or dataB.ai) and partB:GetAttribute("Building") == false
 					and dataA.team == dataB.team then
@@ -8347,39 +9029,35 @@ RunService.Heartbeat:Connect(function(delta)
 	if combatAccumulator >= Combat.COMBAT_UPDATE_INTERVAL then
 		combatAccumulator = 0
 		table.clear(combatEffects)
+		local combatNow = os.clock()
 		for attacker, attackerData in entities do
 			if attacker.Parent and attacker:GetAttribute("Building") == false
 				and attackerData.attackRange and attackerData.attackRange > 0 then
-				if attackerData.ai and (not attackerData.target or not attackerData.target.Parent) then
+				local acquireRadius = math.max(35, attackerData.attackRange)
+				local autoAcquire = attackerData.ai
+					or attackerData.siegeMode
+					or attackerData.commandState == "attack-move"
+					or attackerData.commandState == "patrol"
+					or attackerData.commandState == "defend"
+					or attackerData.commandState == "stop"
+				if autoAcquire and (not attackerData.target or not attackerData.target.Parent) then
 					local nearest = nil
 					local nearestDistance = math.huge
 					for enemy, enemyData in entities do
 						if enemy.Parent and isHostileEntities(attackerData, enemyData) then
-							local distance = (enemy.Position - attacker.Position).Magnitude
-							if distance < nearestDistance and distance <= 35 then
-								nearest = enemy
-								nearestDistance = distance
-							end
-						end
-					end
-					attackerData.target = nearest
-					if nearest then attackerData.commandState = "pursue" end
-				elseif attackerData.commandState == "attack-move" or attackerData.commandState == "patrol"
-					or attackerData.commandState == "defend" then
-					if not attackerData.target or not attackerData.target.Parent then
-						local nearest = nil
-						local nearestDistance = math.huge
-						for enemy, enemyData in entities do
-							if enemy.Parent and isHostileEntities(attackerData, enemyData) then
+							local targetMove = enemyData.movementType or "Ground"
+							if Combat.canAttackMovement(attackerData.attackCapability, targetMove) then
 								local distance = (enemy.Position - attacker.Position).Magnitude
-								if distance < nearestDistance and distance <= 35 then
+								if distance < nearestDistance and distance <= acquireRadius then
 									nearest = enemy
 									nearestDistance = distance
 								end
 							end
 						end
-						attackerData.target = nearest
-						if nearest then attackerData.commandState = "pursue" end
+					end
+					attackerData.target = nearest
+					if nearest and not attackerData.siegeMode and attackerData.commandState ~= "stop" then
+						attackerData.commandState = "pursue"
 					end
 				end
 
@@ -8389,10 +9067,14 @@ RunService.Heartbeat:Connect(function(delta)
 					if targetData and isHostileEntities(attackerData, targetData)
 						and targetData.health > 0 then
 						local targetMovement = targetData.movementType or "Ground"
+						local effectiveAttackSpeed = attackerData.attackSpeed or 1
+						if attackerData.stimUntil and combatNow < attackerData.stimUntil then
+							effectiveAttackSpeed = effectiveAttackSpeed / 1.5
+						end
 						if Combat.canAttackMovement(attackerData.attackCapability, targetMovement)
 							and Combat.inRange(attacker.Position, target.Position, attackerData.attackRange)
 							and Combat.hasLineOfSight(MapRegistry, room.map, attacker.Position, target.Position)
-							and Combat.cooldownReady(attackerData.lastAttackTime, attackerData.attackSpeed, os.clock()) then
+							and Combat.cooldownReady(attackerData.lastAttackTime, effectiveAttackSpeed, combatNow) then
 							local elevationHit = Combat.rollHit(attacker.Position, target.Position, random)
 							local damage = Combat.calculateDamage(
 								attackerData.damage,
@@ -8401,23 +9083,16 @@ RunService.Heartbeat:Connect(function(delta)
 								targetData.armorClass,
 								elevationHit
 							)
+							local impactPos = target.Position
 							targetData.health = math.max(0, targetData.health - damage)
-							target:SetAttribute("Health", targetData.health)
-							local healthFill = target:FindFirstChild("Fill", true)
-							if healthFill and healthFill:IsA("Frame") then
-								local ratio = math.clamp(targetData.health / math.max(1, targetData.maxHealth), 0, 1)
-								healthFill.Size = UDim2.fromScale(ratio, 1)
-								if ratio <= 0.3 then
-									healthFill.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
-								elseif ratio <= 0.65 then
-									healthFill.BackgroundColor3 = Color3.fromRGB(245, 158, 11)
-								end
-							end
-							attackerData.lastAttackTime = os.clock()
+							Gameplay.updateHealthBar(target, targetData)
+							attackerData.lastAttackTime = combatNow
 							table.insert(combatEffects, {
 								type = "CombatEffect",
+								effect = if attackerData.siegeMode then "SiegeSplash" else nil,
+								splashRadius = if attackerData.siegeMode then (attackerData.splashRadius or 8) else nil,
 								attackerPos = attacker.Position,
-								position = target.Position,
+								position = impactPos,
 								weaponType = attackerData.weaponType,
 								damage = damage,
 								hit = elevationHit,
@@ -8427,6 +9102,42 @@ RunService.Heartbeat:Connect(function(delta)
 								local nextKills = (tonumber(attacker:GetAttribute("Kills")) or 0) + 1
 								attacker:SetAttribute("Kills", nextKills)
 								removeEntity(target, "Death")
+							end
+							-- Siege Mode AoE splash damage to nearby hostile ground units/buildings
+							if attackerData.siegeMode and (attackerData.splashRadius or 0) > 0 and elevationHit then
+								local splashTargets: {BasePart} = {}
+								for splashPart, splashData in entities do
+									if splashPart ~= target and splashPart.Parent and isHostileEntities(attackerData, splashData)
+										and splashData.health > 0 and (splashData.movementType or "Ground") ~= "Aircraft" then
+										local splashDist = (splashPart.Position - impactPos).Magnitude
+										if splashDist <= attackerData.splashRadius then
+											table.insert(splashTargets, splashPart)
+										end
+									end
+								end
+								for _, splashPart in splashTargets do
+									local splashData = entities[splashPart]
+									if splashPart.Parent and splashData and splashData.health > 0 then
+										local splashDist = (splashPart.Position - impactPos).Magnitude
+										local splashDmg = Combat.calculateSplashDamage(
+											attackerData.damage,
+											splashData.defense or 0,
+											attackerData.weaponType,
+											splashData.armorClass,
+											splashDist,
+											attackerData.splashRadius
+										)
+										if splashDmg > 0 then
+											splashData.health = math.max(0, splashData.health - splashDmg)
+											Gameplay.updateHealthBar(splashPart, splashData)
+											if splashData.health <= 0 then
+												local nextKills = (tonumber(attacker:GetAttribute("Kills")) or 0) + 1
+												attacker:SetAttribute("Kills", nextKills)
+												removeEntity(splashPart, "Death")
+											end
+										end
+									end
+								end
 							end
 						end
 					else
@@ -8492,6 +9203,7 @@ RunService.Heartbeat:Connect(function(delta)
 				mineral = resources and resources.minerals or 0,
 				gas = resources and resources.gas or 0,
 				supply = playerSupply(player),
+				maxSupply = playerSupplyCap(player),
 				construction = construction,
 				production = production,
 			}, units)
@@ -8668,6 +9380,7 @@ game:BindToClose(function()
 	table.clear(constructionJobs)
 	table.clear(productionJobs)
 	table.clear(gatherTrips)
+	table.clear(buildingRallyPoints)
 	MapRenderer.clear(matchFolder)
 	matchFolder = nil
 	if roomManager then
@@ -10863,7 +11576,13 @@ local S: {[string]: any} = {
 	gestureOwner = nil,
 	attackMode = false,
 	moveMode = false,
+	patrolMode = false,
+	gatherMode = false,
 	selectMode = false,
+	controlGroups = {},
+	lastGroupTapKey = nil,
+	lastGroupTapTime = 0,
+	lastAlertPosition = nil,
 	boxSelecting = false,
 	boxStart = Vector2.zero,
 	deviceMode = "pc",
@@ -13014,11 +13733,8 @@ do
 
 	MapAdminUpdate.OnClientEvent:Connect(function(update)
 		if typeof(update) ~= "table" then return end
-		if update.type == "PublicMaps" then
-			UI.mapAdminToggle.Visible = update.isAdministrator == true
-		elseif update.type == "Success" and update.action == "Status" then
-			UI.mapAdminToggle.Visible = true
-		end
+		-- Maps are managed via ReplicatedStorage/Shared/Maps/ modules; keep in-game Admin Map button hidden from Battle.net Lobby
+		UI.mapAdminToggle.Visible = false
 		if update.type == "Rejected" then
 			adminStatus.TextColor3 = Colors.CrimsonSoft
 			adminStatus.Text = t("admin.denied", {detail = Localization.localizeServerReason(update.error)})
@@ -14400,11 +15116,11 @@ matchUi.Parent = ui
 
 local TRAIN_SPECS = {
 	{"terra-worker", 0, 0, "cmd.trainWorkerTip", "1", "50", "SCV"},
-	{"terra-assault-infantry", 1, 0, "cmd.trainMarineTip", "2", "75", "MRN"},
-	{"terra-heavy-infantry", 2, 0, "cmd.trainHeavyTip", "3", "125", "HVY"},
-	{"terra-recon-vehicle", 0, 1, "cmd.trainReconTip", "4", "100", "RCN"},
-	{"terra-tank", 1, 1, "cmd.trainTankTip", "5", "175", "TNK"},
-	{"terra-fighter-aircraft", 2, 1, "cmd.trainFighterTip", "6", "150", "AIR"},
+	{"terra-assault-infantry", 1, 0, "cmd.trainMarineTip", "2", "50", "MRN"},
+	{"terra-tank", 2, 0, "cmd.trainTankTip", "3", "150", "TNK"},
+	{"terra-dropship", 0, 1, "cmd.trainDropshipTip", "4", "100", "DRP"},
+	{"terra-fighter-aircraft", 1, 1, "cmd.trainFighterTip", "5", "250", "VLK"},
+	{"terra-battlecruiser", 2, 1, "cmd.trainCruiserTip", "6", "400", "BC"},
 }
 
 local function executeGatherNearest()
@@ -14457,8 +15173,14 @@ Fn.returnToLobby = function()
 	if UI.settingsModal then UI.settingsModal.backdrop.Visible = false end
 	if UI.settingsSurrenderBtn then UI.settingsSurrenderBtn.Visible = false end
 	table.clear(S.selectedEntities)
+	table.clear(S.controlGroups)
+	S.lastGroupTapKey = nil
+	S.lastGroupTapTime = 0
+	S.lastAlertPosition = nil
 	S.attackMode = false
 	S.moveMode = false
+	S.patrolMode = false
+	S.gatherMode = false
 	S.boxSelecting = false
 	S.middleDragging = false
 	S.middleLastPos = nil
@@ -15034,6 +15756,9 @@ Fn.refreshSelectionPanel = function()
 	if Fn.refreshMobileSelectionBanner then
 		Fn.refreshMobileSelectionBanner()
 	end
+	if Fn.syncAbilityButtons then
+		Fn.syncAbilityButtons()
+	end
 
 	local count = #S.selectedEntities
 	if count == 0 then
@@ -15137,23 +15862,33 @@ Fn.refreshSelectionPanel = function()
 		end
 
 		if unitSpec then
-			statChip(t("hud.statAtk"), tostring(unitSpec.Attack))
+			local isSieged = entity:GetAttribute("SiegeMode") == true
+			local isStimmed = entity:GetAttribute("StimActive") == true
+			local dispAtk = if isSieged and unitSpec.SiegeAttack then unitSpec.SiegeAttack else unitSpec.Attack
+			local dispRng = if isSieged and unitSpec.SiegeAttackRange then unitSpec.SiegeAttackRange else unitSpec.AttackRange
+			local dispSpd = if isSieged then 0 elseif isStimmed then math.floor(unitSpec.MoveSpeed * 1.45 + 0.5) else unitSpec.MoveSpeed
+			statChip(t("hud.statAtk"), tostring(dispAtk))
 			statChip(t("hud.statArm"), tostring(unitSpec.Defense))
-			statChip(t("hud.statRng"), tostring(unitSpec.AttackRange))
-			statChip(t("hud.statSpd"), tostring(unitSpec.MoveSpeed))
+			statChip(t("hud.statRng"), tostring(dispRng))
+			statChip(t("hud.statSpd"), tostring(dispSpd))
 		elseif buildingSpec then
-			statChip(t("hud.statArm"), "20")
+			statChip(t("hud.statArm"), tostring(buildingSpec.Defense or 1))
 			statChip(t("hud.statSup"), "+" .. tostring(buildingSpec.Supply or 0))
 			statChip(t("hud.statCost"), tostring(buildingSpec.Cost))
 			statChip(t("hud.statTime"), tostring(buildingSpec.BuildTime) .. "s")
 		else
-			statChip(t("hud.statArm"), "20")
+			statChip(t("hud.statArm"), "1")
 			statChip(t("hud.statStatus"), t("hud.statusActive"))
 		end
 
 		local cmdState = tostring(entity:GetAttribute("CommandState") or "standby")
 		if entity:GetAttribute("Gathering") == true then cmdState = "gathering" end
-		UITheme.createBadge(UI.selectionPanel, {position = UDim2.fromOffset(112, 82), size = UDim2.fromOffset(168, 20), text = t("hud.orderBadge", {order = Localization.statusName(cmdState)}), color = Colors.Amber, textSize = 10})
+		if entity:GetAttribute("SiegeMode") == true then cmdState = "siege" end
+		local badgeText = t("hud.orderBadge", {order = Localization.statusName(cmdState)})
+		if entity:GetAttribute("StimActive") == true then
+			badgeText = badgeText .. " · " .. t("ability.stimActiveTag")
+		end
+		UITheme.createBadge(UI.selectionPanel, {position = UDim2.fromOffset(112, 82), size = UDim2.fromOffset(196, 20), text = badgeText, color = entity:GetAttribute("StimActive") == true and Colors.Cyan or Colors.Amber, textSize = 10})
 
 		local prodActive = entity:GetAttribute("ProductionActive") == true
 		local prodProgress = tonumber(entity:GetAttribute("ProductionProgress"))
@@ -15393,46 +16128,157 @@ do
 		return control
 	end
 
+	Fn.clearCommandModes = function()
+		S.attackMode = false
+		S.moveMode = false
+		S.patrolMode = false
+		S.gatherMode = false
+		if UI.moveButton then
+			UI.moveButton.Text = t("cmd.move")
+			UITheme.setButtonActive(UI.moveButton, false, "crimsonGreen", "crimson")
+		end
+		if UI.attackButton then
+			UI.attackButton.Text = t("cmd.attack")
+			UITheme.setButtonActive(UI.attackButton, false, "danger", "crimson")
+		end
+		if UI.patrolButton then
+			UI.patrolButton.Text = t("cmd.patrol")
+			UITheme.setButtonActive(UI.patrolButton, false, "crimsonGreen", "crimson")
+		end
+		if UI.gatherButton then
+			UI.gatherButton.Text = t("cmd.gather")
+			UITheme.setButtonActive(UI.gatherButton, false, "crimsonGreen", "crimson")
+		end
+	end
+
+	Fn.collectSelectedUnitIds = function(filterUnitId: string?): {string}
+		local ids: {string} = {}
+		for _, entity in S.selectedEntities do
+			if entity and entity.Parent then
+				local uid = entity:GetAttribute("UnitId")
+				if not filterUnitId or uid == filterUnitId then
+					table.insert(ids, tostring(entity:GetAttribute("EntityId") or entity.Name))
+				end
+			end
+		end
+		return ids
+	end
+
+	Fn.triggerStimpack = function(): boolean
+		local marineIds = Fn.collectSelectedUnitIds("terra-assault-infantry")
+		if #marineIds == 0 then return false end
+		fireMatchAction({
+			type = "Ability",
+			ability = "Stimpack",
+			unitIds = marineIds,
+			entities = S.selectedEntities,
+		})
+		return true
+	end
+
+	Fn.triggerToggleSiege = function(): boolean
+		local tankIds = Fn.collectSelectedUnitIds("terra-tank")
+		if #tankIds == 0 then return false end
+		fireMatchAction({
+			type = "Ability",
+			ability = "ToggleSiege",
+			unitIds = tankIds,
+			entities = S.selectedEntities,
+		})
+		return true
+	end
+
 	local moveButton: TextButton
 	moveButton = commandButton("Move", t("cmd.move"), 0, 0, function()
-		S.moveMode = not S.moveMode
-		S.attackMode = false
+		local nextState = not S.moveMode
+		Fn.clearCommandModes()
+		S.moveMode = nextState
 		moveButton.Text = S.moveMode and t("cmd.moveActive") or t("cmd.move")
 		UITheme.setButtonActive(moveButton, S.moveMode, "crimsonGreen", "crimson")
 	end, "crimson", "M", "cmd.moveTip", "Move", "➤")
 
 	UI.stopButton = commandButton("Stop", t("cmd.stop"), 1, 0, function()
 		fireMatchAction({type = "Stop", entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)})
-		S.attackMode = false
-		S.moveMode = false
-		moveButton.Text = t("cmd.move")
-		UITheme.setButtonActive(moveButton, false, "crimsonGreen", "crimson")
+		Fn.clearCommandModes()
 	end, "crimson", "S", "cmd.stopTip", "Stop", "■")
 
 	UI.defendButton = commandButton("Defend", t("cmd.defend"), 2, 0, function()
 		fireMatchAction({type = "Defend", entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)})
-		S.attackMode = false
-		S.moveMode = false
+		Fn.clearCommandModes()
 	end, "crimson", "H", "cmd.defendTip", "Hold", "⛨")
 
 	local attackButton: TextButton
 	attackButton = commandButton("Attack", t("cmd.attack"), 0, 1, function()
-		S.attackMode = not S.attackMode
-		S.moveMode = false
+		local nextState = not S.attackMode
+		Fn.clearCommandModes()
+		S.attackMode = nextState
 		attackButton.Text = S.attackMode and t("cmd.attackActive") or t("cmd.attack")
 		UITheme.setButtonActive(attackButton, S.attackMode, "danger", "crimson")
 	end, "crimson", "A", "cmd.attackTip", "Attack", "⚔")
 
 	UI.patrolButton = commandButton("Patrol", t("cmd.patrol"), 1, 1, function()
-		fireMatchAction({type = "Patrol", target = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5), entities = S.selectedEntities})
+		local nextState = not S.patrolMode
+		Fn.clearCommandModes()
+		S.patrolMode = nextState
+		UI.patrolButton.Text = S.patrolMode and t("cmd.patrolActive") or t("cmd.patrol")
+		UITheme.setButtonActive(UI.patrolButton, S.patrolMode, "crimsonGreen", "crimson")
+		commandTooltip.Text = t("cmd.patrolTip")
 	end, "crimson", "P", "cmd.patrolTip", "Patrol", "⇄")
 
 	UI.gatherButton = commandButton("GatherCmd", t("cmd.gather"), 2, 1, executeGatherNearest, "crimson", "G", "cmd.gatherTip", "Gather", "◈")
 	UI.produceButton = commandButton("Produce", t("cmd.worker"), 0, 2, function() fireMatchAction({type = "Produce", unit = "terra-worker", entities = S.selectedEntities}) end, "crimsonGreen", "Q", "cmd.workerTip", "Train", "+")
-	UI.buildButton = commandButton("Build", t("cmd.build"), 1, 2, function() fireMatchAction({type = "Build", building = S.selectedBuilding, entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)}) end, "amber", "B", "cmd.buildTip", "Build", "⚒")
+	UI.buildButton = commandButton("Build", t("cmd.build"), 1, 2, function() Fn.setCommandTab("BUILD") end, "amber", "B", "cmd.buildTip", "Build", "⚒")
 	UI.cancelProductionButton = commandButton("CancelProduction", t("cmd.cancel"), 2, 2, function()
 		if S.lastProductionQueueId then fireMatchAction({type = "CancelProduction", queueId = S.lastProductionQueueId, entities = S.selectedEntities}) end
 	end, "danger", "C", "cmd.cancelTip", "Cancel", "✕")
+
+	-- Context-sensitive StarCraft 1 Terran signature unit ability slots (Marine Stimpack [T] & Siege Tank Siege Mode [O])
+	UI.stimpackButton = commandButton("Stimpack", t("ability.stimpack"), 0, 2, function()
+		Fn.triggerStimpack()
+	end, "crimsonGreen", "T", "ability.stimpackTip", "Attack", "⚡", Color3.fromRGB(110, 235, 255))
+	UI.stimpackButton.Visible = false
+
+	UI.siegeButton = commandButton("ToggleSiege", t("ability.siegeMode"), 1, 2, function()
+		Fn.triggerToggleSiege()
+	end, "amber", "O", "ability.siegeModeTip", "Hold", "◎", Color3.fromRGB(255, 195, 90))
+	UI.siegeButton.Visible = false
+
+	Fn.syncAbilityButtons = function()
+		local hasMarine = false
+		local hasTank = false
+		local anyTankSieged = false
+		for _, entity in S.selectedEntities do
+			if entity and entity.Parent then
+				local uid = entity:GetAttribute("UnitId")
+				if uid == "terra-assault-infantry" then
+					hasMarine = true
+				elseif uid == "terra-tank" then
+					hasTank = true
+					if entity:GetAttribute("SiegeMode") == true then
+						anyTankSieged = true
+					end
+				end
+			end
+		end
+		if UI.stimpackButton and UI.produceButton then
+			UI.stimpackButton.Visible = hasMarine
+			UI.produceButton.Visible = not hasMarine
+		end
+		if UI.siegeButton and UI.buildButton then
+			UI.siegeButton.Visible = hasTank
+			UI.buildButton.Visible = not hasTank
+			if hasTank then
+				UI.siegeButton.Text = anyTankSieged and t("ability.tankMode") or t("ability.siegeMode")
+			end
+		end
+		if UI.mobStimBtn then UI.mobStimBtn.Visible = hasMarine end
+		if UI.mobSiegeBtn then
+			UI.mobSiegeBtn.Visible = hasTank
+			if UI.mobSiegeCap then
+				UI.mobSiegeCap.Text = anyTankSieged and t("ability.tankMode") or t("ability.siegeMode")
+			end
+		end
+	end
 
 	local depotChoice: TextButton
 	local selectBuildChoice: (string, string) -> ()
@@ -15973,9 +16819,22 @@ do
 	addMobCmd("MobPatrol", "⇄", "cmd.patrol", Colors.Cyan, "P", "Patrol", function() fireMatchAction({type = "Patrol", target = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5), entities = S.selectedEntities}) end)
 	addMobCmd("MobGather", "◈", "cmd.gather", Colors.EmeraldBright, "G", "Gather", executeGatherNearest)
 
-	local mobBuildCcBtn, mobBuildCcCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildCC", diameter = 46, ringColor = Colors.Amber, glyph = "CC", label = Localization.buildingName("terra-command-center"), cost = "300", assetId = AssetCatalog.getBuildingIcon("terra-command-center"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-command-center"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-command-center")}) end})
+	local mobStimBtn, mobStimCap = UITheme.createMobileMedallion(mobCmdRow, {name = "MobStimpack", diameter = 46, ringColor = Colors.Cyan, glyph = "⚡", label = t("ability.stimpack"), subBadge = "T", assetId = AssetCatalog.getCommandIcon("Attack"), iconTint = Color3.fromRGB(110, 235, 255), zIndex = 47, onClick = function() Fn.triggerStimpack() end})
+	mobStimBtn.Visible = false
+	table.insert(mobActionButtons, mobStimBtn)
+	table.insert(mobMedallionCaps, {key = "ability.stimpack", label = mobStimCap})
+	UI.mobStimBtn = mobStimBtn
+	UI.mobStimCap = mobStimCap
+
+	local mobSiegeBtn, mobSiegeCap = UITheme.createMobileMedallion(mobCmdRow, {name = "MobSiege", diameter = 46, ringColor = Colors.Amber, glyph = "◎", label = t("ability.siegeMode"), subBadge = "O", assetId = AssetCatalog.getCommandIcon("Hold"), iconTint = Color3.fromRGB(255, 195, 90), zIndex = 47, onClick = function() Fn.triggerToggleSiege() end})
+	mobSiegeBtn.Visible = false
+	table.insert(mobActionButtons, mobSiegeBtn)
+	UI.mobSiegeBtn = mobSiegeBtn
+	UI.mobSiegeCap = mobSiegeCap
+
+	local mobBuildCcBtn, mobBuildCcCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildCC", diameter = 46, ringColor = Colors.Amber, glyph = "CC", label = Localization.buildingName("terra-command-center"), cost = "400", assetId = AssetCatalog.getBuildingIcon("terra-command-center"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-command-center"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-command-center")}) end})
 	local mobBuildDepBtn, mobBuildDepCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildDepot", diameter = 46, ringColor = Colors.Amber, glyph = "DEP", label = Localization.buildingName("terra-supply-depot"), cost = "100", assetId = AssetCatalog.getBuildingIcon("terra-supply-depot"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-supply-depot"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-supply-depot")}) end})
-	local mobBuildBarBtn, mobBuildBarCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildBar", diameter = 46, ringColor = Colors.Amber, glyph = "BRK", label = Localization.buildingName("terra-barracks"), cost = "100", assetId = AssetCatalog.getBuildingIcon("terra-barracks"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-barracks"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-barracks")}) end})
+	local mobBuildBarBtn, mobBuildBarCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildBar", diameter = 46, ringColor = Colors.Amber, glyph = "BRK", label = Localization.buildingName("terra-barracks"), cost = "150", assetId = AssetCatalog.getBuildingIcon("terra-barracks"), zIndex = 47, onClick = function() S.selectedBuilding = "terra-barracks"; UI.panFeedback.Text = t("match.buildChoice", {building = Localization.buildingName("terra-barracks")}) end})
 	local mobBuildDeployBtn, mobBuildDeployCap = UITheme.createMobileMedallion(mobBuildRow, {name = "MobBuildDeploy", diameter = 46, ringColor = Colors.EmeraldBright, glyph = "✓", label = t("cmd.deploy"), subBadge = "E", assetId = AssetCatalog.getCommandIcon("Build"), zIndex = 47, onClick = function() fireMatchAction({type = "Build", building = S.selectedBuilding, entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)}) end})
 	table.insert(mobActionButtons, mobBuildCcBtn)
 	table.insert(mobActionButtons, mobBuildDepBtn)
@@ -15987,10 +16846,10 @@ do
 	local trainRingColors = {
 		["terra-worker"] = Colors.EmeraldBright,
 		["terra-assault-infantry"] = Colors.Cyan,
-		["terra-heavy-infantry"] = Colors.Cyan,
-		["terra-recon-vehicle"] = Colors.Amber,
 		["terra-tank"] = Color3.fromHex("#F97316"),
+		["terra-dropship"] = Colors.Amber,
 		["terra-fighter-aircraft"] = Colors.IceBlue,
+		["terra-battlecruiser"] = Color3.fromHex("#A855F7"),
 	}
 	for _, spec in TRAIN_SPECS do
 		local unitId, hk, cost, glyph = spec[1], spec[5], spec[6], spec[7]
@@ -16154,7 +17013,10 @@ do
 		if not matchUi.Visible then return end
 		orderBeaconCursor = (orderBeaconCursor % MAX_ORDER_BEACONS) + 1
 		local slot = ensureOrderBeacon(orderBeaconCursor)
-		local color = if kind == "attack" then Colors.Crimson elseif kind == "gather" then Colors.Cyan else Colors.EmeraldBright
+		local color = if kind == "attack" then Colors.Crimson
+			elseif kind == "gather" then Colors.Cyan
+			elseif kind == "rally" then Colors.Amber
+			else Colors.EmeraldBright
 		slot.ring.Color = color
 		slot.core.Color = color
 		local mapId = S.activeMapMetadata and S.activeMapMetadata.MapId or "LostTemple"
@@ -16164,6 +17026,82 @@ do
 		slot.elapsed = 0
 		slot.duration = kind == "attack" and 0.48 or 0.38
 		slot.active = true
+	end
+
+	-- Pooled Siege Splash / Stimpack shockwave rings & selected-building Rally Point beacon/line
+	local MAX_SHOCKWAVES = 8
+	local shockwavePool: {{ring: Part, active: boolean, elapsed: number, duration: number, pos: Vector3, startRadius: number, endRadius: number}} = {}
+	local shockwaveCursor = 0
+	local function ensureShockwave(index: number)
+		local slot = shockwavePool[index]
+		if slot and slot.ring.Parent then return slot end
+		local ring = Instance.new("Part")
+		ring.Name = "ShockwaveRing_" .. tostring(index)
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Material = Enum.Material.Neon
+		ring.Color = Colors.Amber
+		ring.Transparency = 1
+		ring.Anchored = true
+		ring.CanCollide = false
+		ring.CanQuery = false
+		ring.CanTouch = false
+		ring.CastShadow = false
+		ring.Parent = clientFxFolder
+		slot = {ring = ring, active = false, elapsed = 0, duration = 0.36, pos = Vector3.zero, startRadius = 2, endRadius = 16}
+		shockwavePool[index] = slot
+		return slot
+	end
+
+	local function spawnShockwave(pos: Vector3, color: Color3, startRadius: number, endRadius: number, duration: number)
+		if not S.combatFxEnabled or not matchUi.Visible then return end
+		shockwaveCursor = (shockwaveCursor % MAX_SHOCKWAVES) + 1
+		local slot = ensureShockwave(shockwaveCursor)
+		slot.ring.Color = color
+		local mapId = S.activeMapMetadata and S.activeMapMetadata.MapId or "LostTemple"
+		local groundY = MapRegistry:getElevation(mapId, pos.X, pos.Z) + 0.35
+		slot.pos = Vector3.new(pos.X, groundY, pos.Z)
+		slot.startRadius = startRadius
+		slot.endRadius = endRadius
+		slot.elapsed = 0
+		slot.duration = duration
+		slot.active = true
+	end
+
+	local rallyVisual = {
+		line = nil :: Part?,
+		beacon = nil :: Part?,
+	}
+	local function ensureRallyVisual()
+		if rallyVisual.line and rallyVisual.line.Parent and rallyVisual.beacon and rallyVisual.beacon.Parent then
+			return
+		end
+		local line = Instance.new("Part")
+		line.Name = "RallyLine"
+		line.Material = Enum.Material.Neon
+		line.Color = Colors.Amber
+		line.Transparency = 1
+		line.Anchored = true
+		line.CanCollide = false
+		line.CanQuery = false
+		line.CanTouch = false
+		line.CastShadow = false
+		line.Parent = clientFxFolder
+
+		local beacon = Instance.new("Part")
+		beacon.Name = "RallyBeacon"
+		beacon.Shape = Enum.PartType.Cylinder
+		beacon.Material = Enum.Material.Neon
+		beacon.Color = Colors.Amber
+		beacon.Transparency = 1
+		beacon.Anchored = true
+		beacon.CanCollide = false
+		beacon.CanQuery = false
+		beacon.CanTouch = false
+		beacon.CastShadow = false
+		beacon.Parent = clientFxFolder
+
+		rallyVisual.line = line
+		rallyVisual.beacon = beacon
 	end
 
 	-- Strictly pooled combat tracer bolts & hit/explosion flashes (zero per-shot Instance.new, 60 FPS locked)
@@ -16306,6 +17244,21 @@ do
 				end
 			end
 		end
+		for _, sw in shockwavePool do
+			if sw.active then
+				sw.elapsed += delta
+				local alpha = math.clamp(sw.elapsed / sw.duration, 0, 1)
+				if alpha >= 1 then
+					sw.active = false
+					sw.ring.Transparency = 1
+				else
+					local diam = sw.startRadius + (sw.endRadius - sw.startRadius) * alpha
+					sw.ring.Size = Vector3.new(0.2, diam, diam)
+					sw.ring.CFrame = CFrame.new(sw.pos) * CFrame.Angles(0, 0, math.rad(90))
+					sw.ring.Transparency = 0.18 + alpha * 0.82
+				end
+			end
+		end
 	end
 
 	Fn.clearMatchVfx = function()
@@ -16325,10 +17278,17 @@ do
 			flash.active = false
 			if flash.part and flash.part.Parent then flash.part.Transparency = 1 end
 		end
+		for _, sw in shockwavePool do
+			sw.active = false
+			if sw.ring and sw.ring.Parent then sw.ring.Transparency = 1 end
+		end
+		if rallyVisual.line and rallyVisual.line.Parent then rallyVisual.line.Transparency = 1 end
+		if rallyVisual.beacon and rallyVisual.beacon.Parent then rallyVisual.beacon.Transparency = 1 end
 	end
 
 	local function updateSelectionRings()
 		local visibleCount = 0
+		local shownRally = false
 		if matchUi.Visible then
 			local activeMapId = S.activeMapMetadata and S.activeMapMetadata.MapId or "LostTemple"
 			-- Friendly selected units/buildings: classic bright StarCraft green rings
@@ -16338,10 +17298,46 @@ do
 					local ring = getSelectionRing(visibleCount)
 					local radius = entity:GetAttribute("Building") == true and 13.5 or 4.8
 					local groundY = MapRegistry:getElevation(activeMapId, entity.Position.X, entity.Position.Z)
-					ring.Color = Colors.EmeraldBright
+					ring.Color = if entity:GetAttribute("StimActive") == true then Colors.Cyan
+						elseif entity:GetAttribute("SiegeMode") == true then Colors.Amber
+						else Colors.EmeraldBright
 					ring.Size = Vector3.new(0.18, radius, radius)
 					ring.CFrame = CFrame.new(entity.Position.X, groundY + 0.25, entity.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
 					ring.Transparency = 0.28
+				end
+			end
+			-- Subtle Rally Point beacon & connector line when a friendly Command Center / Barracks is selected
+			if #S.selectedEntities == 1 then
+				local bld = S.selectedEntities[1]
+				if bld and bld.Parent and bld:GetAttribute("Building") == true and bld:GetAttribute("Owner") == player.UserId then
+					local rx = bld:GetAttribute("RallyX")
+					local rz = bld:GetAttribute("RallyZ")
+					if type(rx) == "number" and type(rz) == "number" then
+						ensureRallyVisual()
+						local bldGroundY = MapRegistry:getElevation(activeMapId, bld.Position.X, bld.Position.Z) + 0.6
+						local rGroundY = MapRegistry:getElevation(activeMapId, rx, rz) + 0.45
+						local pA = Vector3.new(bld.Position.X, bldGroundY, bld.Position.Z)
+						local pB = Vector3.new(rx, rGroundY, rz)
+						local deltaVec = pB - pA
+						local dist = deltaVec.Magnitude
+						local hasRes = tostring(bld:GetAttribute("RallyResourceId") or "") ~= ""
+						local rallyCol = if hasRes then Colors.Cyan else Colors.Amber
+						if rallyVisual.beacon then
+							rallyVisual.beacon.Color = rallyCol
+							rallyVisual.beacon.Size = Vector3.new(0.22, 3.6, 3.6)
+							rallyVisual.beacon.CFrame = CFrame.new(pB) * CFrame.Angles(0, 0, math.rad(90))
+							rallyVisual.beacon.Transparency = 0.24
+						end
+						if rallyVisual.line and dist > 1 then
+							rallyVisual.line.Color = rallyCol
+							rallyVisual.line.Size = Vector3.new(0.24, 0.14, dist)
+							rallyVisual.line.CFrame = CFrame.lookAt(pA:Lerp(pB, 0.5), pB)
+							rallyVisual.line.Transparency = 0.42
+						elseif rallyVisual.line then
+							rallyVisual.line.Transparency = 1
+						end
+						shownRally = true
+					end
 				end
 			end
 			-- Enemy (red) or Neutral mineral/gas (yellow) target highlight circle
@@ -16355,6 +17351,10 @@ do
 				ring.CFrame = CFrame.new(S.targetHighlightEntity.Position.X, targetGroundY + 0.28, S.targetHighlightEntity.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
 				ring.Transparency = 0.22
 			end
+		end
+		if not shownRally then
+			if rallyVisual.line and rallyVisual.line.Parent then rallyVisual.line.Transparency = 1 end
+			if rallyVisual.beacon and rallyVisual.beacon.Parent then rallyVisual.beacon.Transparency = 1 end
 		end
 		for i = visibleCount + 1, #selectionRingPool do
 			local ring = selectionRingPool[i]
@@ -16655,6 +17655,26 @@ do
 		Fn.refreshSelectionPanel()
 	end
 
+	local function findResourceNearPos(position: Vector3): BasePart?
+		local matchFolder = workspace:FindFirstChild("StarfallMatch")
+		if not matchFolder then return nil end
+		local nearest: BasePart? = nil
+		local nearestDist = 14
+		for _, candidate in matchFolder:GetChildren() do
+			if candidate:IsA("BasePart") then
+				local resType = candidate:GetAttribute("Resource")
+				if resType == "Minerals" or resType == "Gas" then
+					local d = (candidate.Position - position).Magnitude
+					if d < nearestDist then
+						nearestDist = d
+						nearest = candidate
+					end
+				end
+			end
+		end
+		return nearest
+	end
+
 	local function issueAtPosition(screenPosition: Vector2)
 		local position = raycastPoint(screenPosition)
 		if S.attackMode then
@@ -16667,16 +17687,98 @@ do
 				S.targetHighlightColor = Colors.Crimson
 				S.targetHighlightUntil = os.clock() + 1.2
 			end
-			S.attackMode = false
-			UI.attackButton.Text = t("cmd.attack")
-			UITheme.setButtonActive(UI.attackButton, false, "danger", "crimson")
+			Fn.clearCommandModes()
 		elseif S.moveMode then
 			fireMatchAction({type = "Move", position = position, entities = S.selectedEntities})
 			Fn.spawnOrderBeacon(position, "move")
-			S.moveMode = false
-			UI.moveButton.Text = t("cmd.move")
-			UITheme.setButtonActive(UI.moveButton, false, "crimsonGreen", "crimson")
+			Fn.clearCommandModes()
+		elseif S.patrolMode then
+			fireMatchAction({type = "Patrol", target = position, entities = S.selectedEntities})
+			Fn.spawnOrderBeacon(position, "move")
+			Fn.clearCommandModes()
+		elseif S.gatherMode then
+			local resourceTarget = findResourceNearPos(position)
+			if resourceTarget then
+				fireMatchAction({type = "Gather", position = resourceTarget.Position, entities = S.selectedEntities})
+				Fn.spawnOrderBeacon(resourceTarget.Position, "gather")
+				S.targetHighlightEntity = resourceTarget
+				S.targetHighlightColor = Colors.Amber
+				S.targetHighlightUntil = os.clock() + 1.2
+				UI.panFeedback.TextColor3 = Colors.Cyan
+				UI.panFeedback.Text = t("match.gatheringFeedback")
+			else
+				executeGatherNearest()
+			end
+			Fn.clearCommandModes()
 		end
+	end
+
+	local CONTROL_GROUP_KEY_MAP: {[Enum.KeyCode]: number} = {
+		[Enum.KeyCode.One] = 1,
+		[Enum.KeyCode.Two] = 2,
+		[Enum.KeyCode.Three] = 3,
+		[Enum.KeyCode.Four] = 4,
+		[Enum.KeyCode.Five] = 5,
+		[Enum.KeyCode.Six] = 6,
+		[Enum.KeyCode.Seven] = 7,
+		[Enum.KeyCode.Eight] = 8,
+		[Enum.KeyCode.Nine] = 9,
+	}
+
+	Fn.assignControlGroup = function(slotNum: number)
+		local saved: {BasePart} = {}
+		for _, entity in S.selectedEntities do
+			if entity and entity.Parent and entity:GetAttribute("Owner") == player.UserId then
+				table.insert(saved, entity)
+				if #saved >= 12 then break end
+			end
+		end
+		if #saved == 0 then
+			UI.panFeedback.TextColor3 = Colors.Amber
+			UI.panFeedback.Text = t("match.controlGroupEmpty", {group = slotNum})
+			return
+		end
+		S.controlGroups[slotNum] = saved
+		UI.panFeedback.TextColor3 = Colors.EmeraldBright
+		UI.panFeedback.Text = t("match.controlGroupAssigned", {group = slotNum, count = #saved})
+	end
+
+	Fn.recallControlGroup = function(slotNum: number)
+		local group = S.controlGroups[slotNum]
+		if typeof(group) ~= "table" then
+			return
+		end
+		local alive: {BasePart} = {}
+		local sumX = 0
+		local sumZ = 0
+		for _, entity in group do
+			if entity and entity.Parent and entity:GetAttribute("Owner") == player.UserId then
+				table.insert(alive, entity)
+				sumX += entity.Position.X
+				sumZ += entity.Position.Z
+			end
+		end
+		S.controlGroups[slotNum] = alive
+		if #alive == 0 then
+			return
+		end
+		table.clear(S.selectedEntities)
+		for _, entity in alive do
+			table.insert(S.selectedEntities, entity)
+		end
+		Fn.refreshSelectionPanel()
+		local nowClock = os.clock()
+		if S.lastGroupTapKey == slotNum and (nowClock - (S.lastGroupTapTime or 0)) <= 0.35 then
+			S.cameraPosition = Vector2.new(sumX / #alive, sumZ / #alive)
+			clampCamera()
+			UI.panFeedback.TextColor3 = Colors.Cyan
+			UI.panFeedback.Text = t("match.controlGroupFocused", {group = slotNum, count = #alive})
+		else
+			UI.panFeedback.TextColor3 = Colors.IceBlue
+			UI.panFeedback.Text = t("match.controlGroupSelected", {group = slotNum, count = #alive})
+		end
+		S.lastGroupTapKey = slotNum
+		S.lastGroupTapTime = nowClock
 	end
 
 	local function isAnyInGameModalOpen(): boolean
@@ -16703,66 +17805,128 @@ do
 			end
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.A then
-			S.attackMode = not S.attackMode; S.moveMode = false
+		local groupNum = CONTROL_GROUP_KEY_MAP[input.KeyCode]
+		if groupNum then
+			local ctrlDown = UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)
+			if ctrlDown then
+				Fn.assignControlGroup(groupNum)
+			else
+				Fn.recallControlGroup(groupNum)
+			end
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.Home or input.KeyCode == Enum.KeyCode.F1 then
+			Fn.focusHomeBase()
+		elseif input.KeyCode == Enum.KeyCode.Space then
+			if S.lastAlertPosition then
+				S.cameraPosition = S.lastAlertPosition
+				clampCamera()
+				UI.panFeedback.TextColor3 = Colors.Amber
+				UI.panFeedback.Text = t("match.cameraToAlert")
+			else
+				Fn.focusHomeBase()
+			end
+		elseif input.KeyCode == Enum.KeyCode.A then
+			local nextState = not S.attackMode
+			Fn.clearCommandModes()
+			S.attackMode = nextState
 			UI.attackButton.Text = S.attackMode and t("cmd.attackActive") or t("cmd.attack")
 			UITheme.setButtonActive(UI.attackButton, S.attackMode, "danger", "crimson")
 		elseif input.KeyCode == Enum.KeyCode.M then
-			S.moveMode = not S.moveMode; S.attackMode = false
+			local nextState = not S.moveMode
+			Fn.clearCommandModes()
+			S.moveMode = nextState
 			UI.moveButton.Text = S.moveMode and t("cmd.moveActive") or t("cmd.move")
 			UITheme.setButtonActive(UI.moveButton, S.moveMode, "crimsonGreen", "crimson")
 		elseif input.KeyCode == Enum.KeyCode.S then
 			fireMatchAction({type = "Stop", entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)})
+			Fn.clearCommandModes()
 		elseif input.KeyCode == Enum.KeyCode.D or input.KeyCode == Enum.KeyCode.H then
 			fireMatchAction({type = "Defend", entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)})
+			Fn.clearCommandModes()
 		elseif input.KeyCode == Enum.KeyCode.P then
-			fireMatchAction({type = "Patrol", target = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5), entities = S.selectedEntities})
+			local nextState = not S.patrolMode
+			Fn.clearCommandModes()
+			S.patrolMode = nextState
+			UI.patrolButton.Text = S.patrolMode and t("cmd.patrolActive") or t("cmd.patrol")
+			UITheme.setButtonActive(UI.patrolButton, S.patrolMode, "crimsonGreen", "crimson")
 		elseif input.KeyCode == Enum.KeyCode.G then
-			executeGatherNearest()
+			local nextState = not S.gatherMode
+			Fn.clearCommandModes()
+			S.gatherMode = nextState
+			UI.gatherButton.Text = S.gatherMode and t("cmd.gatherActive") or t("cmd.gather")
+			UITheme.setButtonActive(UI.gatherButton, S.gatherMode, "crimsonGreen", "crimson")
 		elseif input.KeyCode == Enum.KeyCode.Q then
 			fireMatchAction({type = "Produce", unit = "terra-worker", entities = S.selectedEntities})
 		elseif input.KeyCode == Enum.KeyCode.E then
 			fireMatchAction({type = "Build", building = S.selectedBuilding, entities = S.selectedEntities, position = raycastPoint(workspace.CurrentCamera.ViewportSize * 0.5)})
 		elseif input.KeyCode == Enum.KeyCode.B then Fn.setCommandTab("BUILD")
-		elseif input.KeyCode == Enum.KeyCode.T then Fn.setCommandTab("TRAIN")
+		elseif input.KeyCode == Enum.KeyCode.T then
+			if not Fn.triggerStimpack() then
+				Fn.setCommandTab("TRAIN")
+			end
+		elseif input.KeyCode == Enum.KeyCode.O then
+			Fn.triggerToggleSiege()
 		elseif input.KeyCode == Enum.KeyCode.Escape then
-			if S.activeCardTab ~= "CMD" or S.attackMode or S.moveMode then
-				Fn.setCommandTab("CMD"); S.attackMode = false; S.moveMode = false
-				UI.attackButton.Text = t("cmd.attack"); UI.moveButton.Text = t("cmd.move")
-				UITheme.setButtonActive(UI.attackButton, false, "danger", "crimson")
-				UITheme.setButtonActive(UI.moveButton, false, "crimsonGreen", "crimson")
+			if S.activeCardTab ~= "CMD" or S.attackMode or S.moveMode or S.patrolMode or S.gatherMode then
+				Fn.setCommandTab("CMD")
+				Fn.clearCommandModes()
 			elseif UI.inGameMenuModal then
 				UI.inGameMenuModal.backdrop.Visible = true
 			end
-		elseif input.KeyCode == Enum.KeyCode.Space then
-			fireMatchAction({type = "Ping", position = Vector3.new(S.cameraPosition.X, 0, S.cameraPosition.Y)})
 		elseif input.UserInputType == Enum.UserInputType.MouseButton3 then
 			-- PC Middle-Mouse drag camera pan directly on the 3D battlefield
 			S.middleDragging = true
 			S.middleLastPos = Vector2.new(input.Position.X, input.Position.Y)
 		elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
-			S.boxStart = Vector2.new(input.Position.X, input.Position.Y)
-			S.boxSelecting = true
-			UI.selectionBox.Visible = true
-			UI.selectionBox.Position = UDim2.fromOffset(S.boxStart.X, S.boxStart.Y)
-			UI.selectionBox.Size = UDim2.fromOffset(1, 1)
+			if S.attackMode or S.moveMode or S.patrolMode or S.gatherMode then
+				issueAtPosition(Vector2.new(input.Position.X, input.Position.Y))
+			else
+				S.boxStart = Vector2.new(input.Position.X, input.Position.Y)
+				S.boxSelecting = true
+				UI.selectionBox.Visible = true
+				UI.selectionBox.Position = UDim2.fromOffset(S.boxStart.X, S.boxStart.Y)
+				UI.selectionBox.Size = UDim2.fromOffset(1, 1)
+			end
 		elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
-			if S.attackMode then
+			if S.attackMode or S.moveMode or S.patrolMode or S.gatherMode then
 				issueAtPosition(Vector2.new(input.Position.X, input.Position.Y))
 			else
 				local screenPos = Vector2.new(input.Position.X, input.Position.Y)
 				local position = raycastPoint(screenPos)
 				local clickedEntity = hitEntity(screenPos)
-				local matchFolder = workspace:FindFirstChild("StarfallMatch")
-				local resourceTarget = nil
-				if matchFolder then
-					for _, candidate in matchFolder:GetChildren() do
-						if candidate:IsA("BasePart") and candidate:GetAttribute("Resource") == "Minerals" and (candidate.Position - position).Magnitude < 14 then
-							resourceTarget = candidate; break
+				local resourceTarget = findResourceNearPos(position)
+
+				-- Check if only friendly production buildings (Command Center / Barracks) are selected -> Set Building Rally Point!
+				local rallyBuilding: BasePart? = nil
+				local hasMobileUnit = false
+				for _, sel in S.selectedEntities do
+					if sel and sel.Parent and sel:GetAttribute("Owner") == player.UserId then
+						local selKind = sel:GetAttribute("Kind")
+						if sel:GetAttribute("Building") == true then
+							if selKind == "Command Center" or selKind == "Barracks" then
+								rallyBuilding = rallyBuilding or sel
+							end
+						else
+							hasMobileUnit = true
 						end
 					end
 				end
-				if clickedEntity and clickedEntity:GetAttribute("Owner") ~= nil and clickedEntity:GetAttribute("Owner") ~= player.UserId then
+
+				if rallyBuilding and not hasMobileUnit then
+					local rallyTargetPos = if resourceTarget then resourceTarget.Position else position
+					local resNodeId = if resourceTarget then tostring(resourceTarget:GetAttribute("NodeId") or "") else nil
+					fireMatchAction({
+						type = "SetRally",
+						buildingId = tostring(rallyBuilding:GetAttribute("EntityId") or rallyBuilding.Name),
+						entities = S.selectedEntities,
+						targetPos = rallyTargetPos,
+						resourceId = resNodeId,
+					})
+					Fn.spawnOrderBeacon(rallyTargetPos, "rally")
+					UI.panFeedback.TextColor3 = Colors.Amber
+					UI.panFeedback.Text = t("match.rallySet")
+				elseif clickedEntity and clickedEntity:GetAttribute("Owner") ~= nil and clickedEntity:GetAttribute("Owner") ~= player.UserId then
 					fireMatchAction({type = "Attack", target = clickedEntity.Position, targetInstance = clickedEntity, entities = S.selectedEntities})
 					Fn.spawnOrderBeacon(clickedEntity.Position, "attack")
 					S.targetHighlightEntity = clickedEntity
@@ -16774,6 +17938,7 @@ do
 					S.targetHighlightEntity = resourceTarget
 					S.targetHighlightColor = Colors.Amber
 					S.targetHighlightUntil = os.clock() + 1.2
+					UI.panFeedback.TextColor3 = Colors.Cyan
 					UI.panFeedback.Text = t("match.gatheringFeedback")
 				else
 					fireMatchAction({type = "Move", position = position, entities = S.selectedEntities})
@@ -16991,12 +18156,14 @@ do
 		for _, entity in S.selectedEntities do
 			if entity and entity.Parent then
 				table.insert(parts, string.format(
-					"%s:%d:%s:%d:%d",
+					"%s:%d:%s:%d:%d:%s:%s",
 					entity.Name,
 					math.floor(tonumber(entity:GetAttribute("Health")) or 0),
 					tostring(entity:GetAttribute("CommandState") or ""),
 					math.floor((tonumber(entity:GetAttribute("ProductionProgress")) or 0) * 100),
-					math.floor((tonumber(entity:GetAttribute("ConstructionProgress")) or 0) * 100)
+					math.floor((tonumber(entity:GetAttribute("ConstructionProgress")) or 0) * 100),
+					tostring(entity:GetAttribute("StimActive") == true),
+					tostring(entity:GetAttribute("SiegeMode") == true)
 				))
 			end
 		end
@@ -17102,6 +18269,11 @@ do
 			S.middleDragging = false
 			S.middleLastPos = nil
 			S.minimapDragging = false
+			table.clear(S.controlGroups)
+			S.lastGroupTapKey = nil
+			S.lastGroupTapTime = 0
+			S.lastAlertPosition = nil
+			Fn.clearCommandModes()
 			table.clear(S.touchPoints)
 			table.clear(S.touchStarts)
 			table.clear(S.touchMovedMax)
@@ -17152,13 +18324,38 @@ do
 			UI.resourceLabel.Text = t("hud.resourceSummary", {mineral = minVal, gas = gasVal, supply = supVal, max = maxSup})
 		elseif update.type == "Ping" then
 			UI.panFeedback.Text = t("match.pingFeedback")
-			if typeof(update.position) == "Vector3" then spawnCombatFlash(update.position + Vector3.new(0, 2, 0), true) end
+			if typeof(update.position) == "Vector3" then
+				S.lastAlertPosition = Vector2.new(update.position.X, update.position.Z)
+				spawnCombatFlash(update.position + Vector3.new(0, 2, 0), true)
+			end
+		elseif update.type == "RallySet" then
+			UI.panFeedback.TextColor3 = Colors.Amber
+			UI.panFeedback.Text = t("match.rallySet")
+		elseif update.type == "AbilityUsed" then
+			if update.ability == "Stimpack" then
+				UI.panFeedback.TextColor3 = Colors.Cyan
+				UI.panFeedback.Text = t("ability.stimpackActivated", {count = tonumber(update.count) or 1})
+			elseif update.ability == "ToggleSiege" then
+				UI.panFeedback.TextColor3 = Colors.Amber
+				UI.panFeedback.Text = t("ability.siegeToggled", {count = tonumber(update.count) or 1})
+			end
 		elseif update.type == "Rejected" then
 			UI.panFeedback.TextColor3 = Colors.CrimsonSoft
-			UI.panFeedback.Text = Localization.localizeServerReason(update.reason or t("match.commandRejected"))
+			local rawReason = tostring(update.reason or "")
+			if rawReason == "Supply blocked" or rawReason == "Insufficient supply" then
+				UI.panFeedback.Text = t("match.supplyBlockedToast")
+			elseif rawReason == "Insufficient minerals" then
+				UI.panFeedback.Text = t("match.insufficientMineralsToast")
+			elseif rawReason == "Insufficient gas" then
+				UI.panFeedback.Text = t("match.insufficientGasToast")
+			else
+				UI.panFeedback.Text = Localization.localizeServerReason(update.reason or t("match.commandRejected"))
+			end
 		elseif update.type == "Gathered" then
-			UI.panFeedback.TextColor3 = Colors.Cyan
-			UI.panFeedback.Text = t("match.mineralsExtracted", {amount = update.amount or 8})
+			UI.panFeedback.TextColor3 = if update.resource == "Gas" then Colors.EmeraldBright else Colors.Cyan
+			UI.panFeedback.Text = if update.resource == "Gas"
+				then t("match.gasExtracted", {amount = update.amount or 8})
+				else t("match.mineralsExtracted", {amount = update.amount or 8})
 		elseif update.type == "ProductionStarted" then
 			S.lastProductionQueueId = typeof(update.queueId) == "string" and update.queueId or nil
 			UI.panFeedback.TextColor3 = Colors.EmeraldBright
@@ -17186,12 +18383,30 @@ do
 			UI.panFeedback.Text = t("match.winnerBanner", {winner = tostring(update.winner or "")})
 		elseif update.type == "CombatEffects" then
 			local fxList = update.effects or {}
-			UI.panFeedback.TextColor3 = Colors.Amber
-			UI.panFeedback.Text = t("match.combatHits", {count = #fxList})
+			local combatHits = 0
 			for _, fx in fxList do
 				if typeof(fx) == "table" and typeof(fx.position) == "Vector3" then
-					spawnCombatFlash(fx.position, fx.effect == "Death", fx.attackerPos, fx.weaponType)
+					if fx.effect == "Stimpack" then
+						spawnShockwave(fx.position, Colors.Cyan, 1.5, 6.2, 0.34)
+						spawnCombatFlash(fx.position + Vector3.new(0, 1.2, 0), false, nil, "Energy")
+					elseif fx.effect == "SiegeToggle" then
+						spawnShockwave(fx.position, Colors.Amber, 2.2, 7.0, 0.32)
+					elseif fx.effect == "SiegeSplash" then
+						combatHits += 1
+						S.lastAlertPosition = Vector2.new(fx.position.X, fx.position.Z)
+						local blastDiam = (tonumber(fx.splashRadius) or 8) * 2
+						spawnShockwave(fx.position, Color3.fromHex("#F97316"), 2.4, blastDiam, 0.42)
+						spawnCombatFlash(fx.position, true, fx.attackerPos, "Heavy")
+					else
+						combatHits += 1
+						S.lastAlertPosition = Vector2.new(fx.position.X, fx.position.Z)
+						spawnCombatFlash(fx.position, fx.effect == "Death", fx.attackerPos, fx.weaponType)
+					end
 				end
+			end
+			if combatHits > 0 then
+				UI.panFeedback.TextColor3 = Colors.Amber
+				UI.panFeedback.Text = t("match.combatHits", {count = combatHits})
 			end
 		elseif update.type == "MatchEnd" then
 			local isWin = update.outcome == "Victory"
@@ -17362,8 +18577,11 @@ local function refreshLocalizedText()
 	UI.stopButton.Text = t("cmd.stop")
 	UI.defendButton.Text = t("cmd.defend")
 	UI.attackButton.Text = S.attackMode and t("cmd.attackActive") or t("cmd.attack")
-	UI.patrolButton.Text = t("cmd.patrol")
-	UI.gatherButton.Text = t("cmd.gather")
+	UI.patrolButton.Text = S.patrolMode and t("cmd.patrolActive") or t("cmd.patrol")
+	UI.gatherButton.Text = S.gatherMode and t("cmd.gatherActive") or t("cmd.gather")
+	if UI.stimpackButton then UI.stimpackButton.Text = t("ability.stimpack") end
+	if UI.siegeButton then UI.siegeButton.Text = t("ability.siegeMode") end
+	if Fn.syncAbilityButtons then Fn.syncAbilityButtons() end
 	UI.produceButton.Text = t("cmd.worker")
 	UI.buildButton.Text = t("cmd.build")
 	UI.cancelProductionButton.Text = t("cmd.cancel")
@@ -17486,7 +18704,7 @@ local function applyResponsiveLayout()
 		UI.logoTitle.TextSize = 16
 		UI.marqueePanel.Visible = true
 		UI.marqueePanel.Position = UDim2.new(0, 268, 0.5, 0)
-		UI.marqueePanel.Size = UDim2.new(1, -412, 0, 40)
+		UI.marqueePanel.Size = UDim2.new(1, -284, 0, 40)
 
 		UI.bnetSidebar.Position = UDim2.fromOffset(0, 0)
 		UI.bnetSidebar.Size = UDim2.new(0, 142, 1, 0)
@@ -17517,7 +18735,7 @@ local function applyResponsiveLayout()
 		UI.logoTitle.TextSize = 18
 		UI.marqueePanel.Visible = true
 		UI.marqueePanel.Position = UDim2.new(0, 286, 0.5, 0)
-		UI.marqueePanel.Size = UDim2.new(1, -438, 0, 44)
+		UI.marqueePanel.Size = UDim2.new(1, -302, 0, 44)
 
 		UI.bnetSidebar.Position = UDim2.fromOffset(0, 0)
 		UI.bnetSidebar.Size = UDim2.new(0, 174, 1, 0)
