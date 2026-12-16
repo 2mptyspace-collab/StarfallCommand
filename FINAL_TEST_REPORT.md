@@ -61,6 +61,21 @@ Rojo 빌드에는 현재 1-10단계 소스가 패키징되어 있다. `tests\smo
 - `src\StarterPlayerScripts\Main.client.luau`: `ui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling`을 지정해 모달 오버레이 자식이 배경 뒤에 가려지지 않게 수정했고, `ConfirmCreate`/`roomDetails`/`ConfirmPassword`/`Ready`의 Y-Scale/Y-Offset 역전 좌표를 모두 바로잡았다. `clearListItems`로 `UIListLayout`을 보존하며, 데스크톱/모바일 반응형(`UIScale` 미사용) `RoomErrorOverlay`(스크롤 가능한 `TextWrapped = true` 본문 `RoomErrorMessage`와 52px `CloseRoomError` 닫기 버튼) 및 `showRoomError`를 추가해 `ROOM ERROR` 팝업과 선택 방 상세 패널 모두에 실제 실패 사유가 읽히도록 수정했다.
 - `tests\RoomManager_harness.luau` 및 `tests\smoke_check.ps1`: `GetHashMap`/`GetSortedMap` 계약 및 `GetMap` 부재 하네스 목업을 추가하고, `:GetMap(` 재발 방지, `SetAsync` 인자 순서, `entry.value`, `ZIndexBehavior.Sibling`, `UDim2.new` Y-Scale/Y-Offset 역전 방지, `RoomErrorOverlay` 전달·표시·줄바꿈 소스 회귀 검사를 추가했다.
 
+### `BuildGhost` 전면 적색 표시 버그 수정 + 공용 건설 검증 + 실시간 한국어 사유 태그(소스/빌드/정적/좌표 검증 기준, Studio·실기기 런타임 재검증 대기)
+
+소유자의 `c19ea75` `LostTemple` 실플레이 피드백("일꾼이 건물을 지으려 하면 모든 위치가 빨간색이고 사유를 알 수 없음")의 근본 원인을 규명하고 클라이언트·서버 건설 검증 통합 및 실시간 한국어 상태 태그를 적용했다.
+
+1. **확정된 근본 원인 (`Main.client.luau` ↔ `MapRegistry.luau`)**:
+   - `Main.client.luau`의 `canPlaceClientPreview`가 `(mapId, x, z)` 2개 숫자를 받는 `MapRegistry:isInsideBounds`·`isBlocked`·`isResourcePosition`에 `Vector3` 하나(`pos`/`pt`)를 전달해 `tonumber(Vector3)`가 항상 `nil` → `math.huge <= halfWidth`가 맵 전 구간에서 `false`(`OutOfBounds`)를 반환했다.
+   - 부수적으로 클라이언트/서버 간 자원·유닛 패딩, 경사로(`Ramps`)·절벽 고도 평탄성 검사, 서버 `-8` 외곽 클램핑, 다중 일꾼 선택 시 `workerId` 불일치, 그리고 `BuildGhost` 실시간 사유 표시 부재 문제가 존재했다.
+2. **적용된 수정 (`MapRegistry.luau`, `Main.server.luau`, `Main.client.luau`, `Localization.luau`)**:
+   - **공용 검증 함수 통합**: `MapRegistry:isOnRamp` 및 `MapRegistry:validateBuildFootprint(mapId, x, z, sizeX, sizeZ)`(4코너 경계 + 3×3 지형·경사로·고도 평탄성 `<= 0.5` + 자원 풋프린트 `half + 3.5`)를 신설해 클라이언트 `canPlaceClientPreview`와 서버 `canPlaceBuilding`이 100% 동일 규칙으로 판정한다(공중 유닛 제외, `action.workerId` 우선 제외, 서버 `-8` 강제 이동 제거).
+   - **실시간 한국어 사유 태그 & 3색 구분**: `BuildGhost`(`CanQuery = false`, `CanCollide = false`, `MapRegistry:getElevation` 스냅)에 `BuildGhostReasonGui`(`BillboardGui`, `Enum.ZIndexBehavior.Sibling`, `Enum.Font.GothamBold`)를 부착해 초록(`건설 가능 (클릭)`), 호박색(`미네랄 부족 ({have}/{need})`), 빨강(`건설 불가 지형 (절벽·수면·경사로)` / `다른 건물·자원과 겹침` / `맵 범위 밖`)을 실시간 표시하고, 불가 위치 클릭 시 동일 원인의 한국어 토스트를 출력한다.
+3. **`LostTemple` 4개 본진·앞마당 프로그래밍 검증 & 정적/빌드 결과**:
+   - 4개 본진 고지대(`Y = 8`, ±48스터드 4스터드 격자): **12시**(디포 206 / 배럭 178 / 커맨드 160), **2시**(190 / 172 / 163), **6시**(265 / 265 / 242), **8시**(218 / 199 / 192) 모두 충분한 건설 공간을 확인했고, 4개 앞마당(`Y = 0`) 및 저지대 개활지 건설 가능과 경사로·수로·절벽 걸침 차단을 검증했다.
+   - 전체 37개 `.luau` 정적 감사: 구분자 오류 0건, 블록 균형 오류 0건, 모호 구문 0건, `src/` `:GetDebugId(` 0건, 함수당 최대 동시 지역 변수 `Main.client.luau` 135 / `Main.server.luau` 128(한도 180 미만), `Localization.luau` `ko`/`en` 475개 키 100% 일치(참조 661건 누락 0건), 클라이언트 `UI.*` 246건/`Fn.*` 52건 미선언 0건.
+   - `.\build-place.ps1` 및 `.\tests\smoke_check.ps1` 종료 코드 0 통과(Roblox Studio 실플레이·실제 기기·멀티플레이 런타임 검증은 소유자 확인 대기 상태다).
+
 ### 빈 방 제목 검증 + 전 구간 RTS 게임 루프 & StarCraft 컨텍스트 3×3 커맨드 카드 정비(소스/빌드/정적 검증 기준, Studio·실기기 런타임 재검증 대기)
 
 소유자의 최신 빌드(`6f180cc`) Roblox Studio 실플레이 피드백을 바탕으로 방 생성 유효성 검증, 다중 파트 3D 레이캐스트·선택, 선택 대상별 3×3 커맨드 카드, 3D 건물 배치 고스트, 서버 전체 RTS 게임 루프(채집·건설·생산·전투·승패 판정)를 end-to-end로 감사·수정하고 정적 감사·빌드·회귀 검사를 통과했다.

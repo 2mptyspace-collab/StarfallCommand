@@ -1136,21 +1136,19 @@ Gameplay.triggerAbility = function(ownerId: number, ownerPlayer: Player?, abilit
 end
 
 local function canPlaceBuilding(mapId: string, position: Vector3, size: Vector3, ignorePart: BasePart?)
-	if not MapRegistry:isInsideBounds(mapId, position.X, position.Z) then return false, "Outside map bounds" end
+	local fpOk, fpReason = MapRegistry:validateBuildFootprint(mapId, position.X, position.Z, size.X, size.Z)
+	if not fpOk then
+		if fpReason == "OutOfBounds" then
+			return false, "Outside map bounds"
+		elseif fpReason == "Occupied" then
+			return false, "Overlapping resource node"
+		end
+		return false, "Blocked terrain or obstacle"
+	end
 	local halfX = size.X * 0.5
 	local halfZ = size.Z * 0.5
-	for x = -halfX, halfX, halfX do
-		for z = -halfZ, halfZ, halfZ do
-			if MapRegistry:isBlocked(mapId, position.X + x, position.Z + z) then
-				return false, "Blocked terrain or obstacle"
-			end
-		end
-	end
-	if MapRegistry:isResourcePosition(mapId, position.X, position.Z) then
-		return false, "Overlapping resource node"
-	end
 	for part, data in entities do
-		if part ~= ignorePart and part.Parent and (data.owner or data.ai) then
+		if part ~= ignorePart and part.Parent and (data.owner or data.ai) and data.movementType ~= "Aircraft" then
 			local isBld = part:GetAttribute("Building") == true
 			local otherHalfX = if isBld then (part.Size.X * 0.5 + 1.0) else 1.6
 			local otherHalfZ = if isBld then (part.Size.Z * 0.5 + 1.0) else 1.6
@@ -1968,8 +1966,17 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 			return
 		end
 		local worker: BasePart? = nil
+		local preferredWorkerId = if type(action.workerId) == "string" and action.workerId ~= "" then action.workerId else nil
 		for part, data in Gameplay.resolveOwnedEntities(player, action) do
-			if data.kind == "Worker" then worker = part; break end
+			if data.kind == "Worker" then
+				if preferredWorkerId and (getRuntimeId(part) == preferredWorkerId or part.Name == preferredWorkerId) then
+					worker = part
+					break
+				end
+				if not worker then
+					worker = part
+				end
+			end
 		end
 		if not worker then
 			MatchUpdate:FireClient(player, {type = "Rejected", reason = "Select a worker"})
@@ -1980,13 +1987,10 @@ MatchAction.OnServerEvent:Connect(function(player, action)
 			MatchUpdate:FireClient(player, {type = "Rejected", reason = "Insufficient minerals"})
 			return
 		end
-		local buildBounds = MapRegistry:getBounds(room.map)
-		local halfBuildX = math.max(20, (tonumber(buildBounds.Width) or 220) * 0.5 - 8)
-		local halfBuildZ = math.max(20, (tonumber(buildBounds.Length) or 220) * 0.5 - 8)
-		local bx = math.clamp(action.position.X, -halfBuildX, halfBuildX)
-		local bz = math.clamp(action.position.Z, -halfBuildZ, halfBuildZ)
+		local bx = action.position.X
+		local bz = action.position.Z
 		local buildGroundY = MapRegistry:getElevation(room.map, bx, bz)
-		local position = Vector3.new(bx, buildGroundY + 3, bz)
+		local position = Vector3.new(bx, buildGroundY + buildingSpec.Size.Y * 0.5, bz)
 		local size = Vector3.new(buildingSpec.Size.X, buildingSpec.Size.Y, buildingSpec.Size.Z)
 		local canPlace, placementError = canPlaceBuilding(room.map, position, size, worker)
 		if not canPlace then

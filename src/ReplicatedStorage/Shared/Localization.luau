@@ -524,6 +524,15 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["create.statusTip"] = "팁: 방을 생성하면 출격 대기실로 입장하며, 대기실에서 AI 지휘관과 색상을 설정할 수 있습니다.",
 		["waiting.enteredNotice"] = "출격 대기실에 입장했습니다: {room}",
 		["profile.recordLine"] = "일반 게임 전적: {wins}승 {losses}패",
+		["build.statusValid"] = "건설 가능 (클릭)",
+		["build.statusInsufficientMinerals"] = "미네랄 부족 ({have}/{need})",
+		["build.statusTerrainBlocked"] = "건설 불가 지형 (절벽·수면·경사로)",
+		["build.statusOccupied"] = "다른 건물·자원과 겹침",
+		["build.statusOutOfBounds"] = "맵 범위 밖",
+		["build.toastInsufficientMinerals"] = "미네랄 부족 ({have}/{need}) — 광물을 더 채집하세요.",
+		["build.toastTerrainBlocked"] = "건설 불가 지형 (절벽·수면·경사로) — 평탄한 지면에 배치하세요.",
+		["build.toastOccupied"] = "다른 건물·자원과 겹침 — 빈 공간에 배치하세요.",
+		["build.toastOutOfBounds"] = "맵 범위 밖 — 전장 안쪽에 배치하세요.",
 	},
 	en = {
 		-- Header & Brand
@@ -1039,6 +1048,15 @@ local DICTIONARIES: {[string]: {[string]: string}} = {
 		["create.statusTip"] = "TIP: Creating a room enters the Waiting Room immediately, where you can configure AI commanders and colors.",
 		["waiting.enteredNotice"] = "Entered waiting room: {room}",
 		["profile.recordLine"] = "Normal Games Record: {wins}W - {losses}L",
+		["build.statusValid"] = "CAN BUILD (CLICK)",
+		["build.statusInsufficientMinerals"] = "LOW MINERALS ({have}/{need})",
+		["build.statusTerrainBlocked"] = "UNBUILDABLE TERRAIN (CLIFF/WATER/RAMP)",
+		["build.statusOccupied"] = "BLOCKED BY BUILDING OR RESOURCE",
+		["build.statusOutOfBounds"] = "OUTSIDE MAP BOUNDS",
+		["build.toastInsufficientMinerals"] = "NOT ENOUGH MINERALS ({have}/{need}) — HARVEST MORE.",
+		["build.toastTerrainBlocked"] = "UNBUILDABLE TERRAIN (CLIFF/WATER/RAMP) — PLACE ON FLAT GROUND.",
+		["build.toastOccupied"] = "BLOCKED BY BUILDING OR RESOURCE — CHOOSE AN OPEN SPOT.",
+		["build.toastOutOfBounds"] = "OUTSIDE MAP BOUNDS — PLACE INSIDE THE BATTLEFIELD.",
 	},
 }
 

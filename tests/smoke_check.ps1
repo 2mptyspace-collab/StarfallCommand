@@ -1006,4 +1006,54 @@ foreach ($srvMarker in @(
     }
 }
 
-Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, empty room-name validation, optional-service startup, isolated channel/room chat, Hangul fonts, ambiguous-syntax audit, no GetDebugId, full-bleed 2D art, PreloadAsync, zero red hover stroke, centered ButtonLabel, uniform 1px crimson console, Patrol/Back icons, 4-bay StarCraft PC HUD, context-sensitive 3x3 Command Card + 3D Build Ghost + multi-part raycast + end-to-end RTS gameplay loop, mobile LobbyUiScale & compact MobileTacticalHud, PC/Mobile battlefield camera pan, authentic SC1 .scm Jungle World LostTemple (104 minerals, 10 geysers, 4 spawns, 9 ramps, 64x64 TerrainGrid) & PBR rendering, and 31-asset verification found"
+# BuildGhost placement validation parity, CanQuery=false, live Korean reason tag, and LostTemple 4-base buildability guards
+$mapRegSrc = Get-Content -Raw -Encoding UTF8 (Join-Path $root "src\ReplicatedStorage\Shared\MapRegistry.luau")
+foreach ($regMarker in @(
+    'function MapRegistry:isOnRamp(',
+    'function MapRegistry:validateBuildFootprint('
+)) {
+    if (-not $mapRegSrc.Contains($regMarker)) {
+        throw "MapRegistry.luau missing shared building validation helper: $regMarker"
+    }
+}
+if (-not $client.Contains("MapRegistry:validateBuildFootprint(mapId, pos.X, pos.Z, size.X, size.Z)")) {
+    throw "Main.client.luau must validate BuildGhost via shared MapRegistry:validateBuildFootprint(mapId, x, z, sizeX, sizeZ)"
+}
+if (-not $server.Contains("MapRegistry:validateBuildFootprint(mapId, position.X, position.Z, size.X, size.Z)")) {
+    throw "Main.server.luau must validate Build via shared MapRegistry:validateBuildFootprint(mapId, x, z, sizeX, sizeZ)"
+}
+if ($client -match 'MapRegistry:(?:isInsideBounds|isBlocked|isResourcePosition)\(\s*mapId\s*,\s*(?:pos|pt)\s*\)') {
+    throw "Regression: Main.client.luau passed Vector3 directly to 2-arg MapRegistry XZ method!"
+}
+foreach ($ghostMarker in @(
+    'ghost.CanQuery = false',
+    'ghost.CanCollide = false',
+    'reasonGui.Name = "BuildGhostReasonGui"',
+    'local function getBuildStatusVisual(',
+    'build.statusValid',
+    'build.statusInsufficientMinerals',
+    'build.statusTerrainBlocked',
+    'build.statusOccupied',
+    'build.statusOutOfBounds',
+    'build.toastInsufficientMinerals',
+    'build.toastTerrainBlocked',
+    'build.toastOccupied',
+    'build.toastOutOfBounds'
+)) {
+    if (-not $client.Contains($ghostMarker)) {
+        throw "Main.client.luau BuildGhost missing required marker: $ghostMarker"
+    }
+}
+foreach ($locGhost in @(
+    '건설 가능 (클릭)',
+    '미네랄 부족 ({have}/{need})',
+    '건설 불가 지형 (절벽·수면·경사로)',
+    '다른 건물·자원과 겹침',
+    '맵 범위 밖'
+)) {
+    if (-not $localization.Contains($locGhost)) {
+        throw "Localization.luau missing Korean BuildGhost status string: $locGhost"
+    }
+}
+
+Write-Host "Smoke check passed: project files, valid Roblox XML, packaged source, lobby, room, empty room-name validation, optional-service startup, isolated channel/room chat, Hangul fonts, ambiguous-syntax audit, no GetDebugId, full-bleed 2D art, PreloadAsync, zero red hover stroke, centered ButtonLabel, uniform 1px crimson console, Patrol/Back icons, 4-bay StarCraft PC HUD, context-sensitive 3x3 Command Card + 3D Build Ghost + live Korean reason tag + shared client/server placement validation + multi-part raycast + end-to-end RTS gameplay loop, mobile LobbyUiScale & compact MobileTacticalHud, PC/Mobile battlefield camera pan, authentic SC1 .scm Jungle World LostTemple (104 minerals, 10 geysers, 4 spawns, 9 ramps, 64x64 TerrainGrid) & PBR rendering, and 31-asset verification found"

@@ -372,38 +372,62 @@ function MapRegistry:getBounds(mapId)
 	return table.clone(mapModule.MapSize)
 end
 
+local function resolveXZ(x, z)
+	if z == nil and typeof(x) == "Vector3" then
+		return x.X, x.Z
+	end
+	return tonumber(x), tonumber(z)
+end
+
 function MapRegistry:isInsideBounds(mapId, x, z)
 	local bounds = self:getBounds(mapId)
-	return math.abs(tonumber(x) or math.huge) <= bounds.Width * 0.5
-		and math.abs(tonumber(z) or math.huge) <= bounds.Length * 0.5
+	local px, pz = resolveXZ(x, z)
+	return math.abs(px or math.huge) <= bounds.Width * 0.5
+		and math.abs(pz or math.huge) <= bounds.Length * 0.5
 end
 
 function MapRegistry:isBlocked(mapId, x, z)
 	local mapModule = self:requireValid(mapId)
-	if not self:isInsideBounds(mapId, x, z) then return true end
-	x = tonumber(x)
-	z = tonumber(z)
-	if not x or not z then return true end
+	local px, pz = resolveXZ(x, z)
+	if not px or not pz then return true end
+	if not self:isInsideBounds(mapId, px, pz) then return true end
 	for _, area in mapModule.ImpassableAreas do
-		if x >= area.XMin and x <= area.XMax and z >= area.ZMin and z <= area.ZMax then return true end
+		if px >= area.XMin and px <= area.XMax and pz >= area.ZMin and pz <= area.ZMax then return true end
 	end
 	for _, obstacle in mapModule.Obstacles do
 		if obstacle.Passable == true then continue end
 		local size = obstacle.Size or {X = 0, Z = 0}
 		local pos = obstacle.Position
-		if math.abs(x - pos.X) <= size.X * 0.5 and math.abs(z - pos.Z) <= size.Z * 0.5 then
+		if math.abs(px - pos.X) <= size.X * 0.5 and math.abs(pz - pos.Z) <= size.Z * 0.5 then
 			return true
 		end
 	end
 	if typeof(mapModule.WalkableAreas) == "table" and #mapModule.WalkableAreas > 0 then
 		local insideWalkableArea = false
 		for _, area in mapModule.WalkableAreas do
-			if x >= area.XMin and x <= area.XMax and z >= area.ZMin and z <= area.ZMax then
+			if px >= area.XMin and px <= area.XMax and pz >= area.ZMin and pz <= area.ZMax then
 				insideWalkableArea = true
 				break
 			end
 		end
 		if not insideWalkableArea then return true end
+	end
+	return false
+end
+
+function MapRegistry:isOnRamp(mapId, x, z)
+	local mapModule = self:get(mapId)
+	if not mapModule or typeof(mapModule.Ramps) ~= "table" then return false end
+	local px, pz = resolveXZ(x, z)
+	if not px or not pz then return false end
+	for _, ramp in mapModule.Ramps do
+		local xMin = tonumber(ramp.XMin)
+		local xMax = tonumber(ramp.XMax)
+		local zMin = tonumber(ramp.ZMin)
+		local zMax = tonumber(ramp.ZMax)
+		if xMin and xMax and zMin and zMax and px >= xMin and px <= xMax and pz >= zMin and pz <= zMax then
+			return true
+		end
 	end
 	return false
 end
@@ -477,15 +501,69 @@ end
 
 function MapRegistry:isResourcePosition(mapId, x, z)
 	local mapModule = self:requireValid(mapId)
+	local px, pz = resolveXZ(x, z)
+	if not px or not pz then return false end
 	for _, field in {"MineralNodes", "GasNodes"} do
 		for _, node in mapModule[field] do
 			local position = node.Position
-			local distance = ((tonumber(x) or math.huge) - position.X) ^ 2
-				+ ((tonumber(z) or math.huge) - position.Z) ^ 2
+			local distance = (px - position.X) ^ 2 + (pz - position.Z) ^ 2
 			if distance <= 10 ^ 2 then return true end
 		end
 	end
 	return false
+end
+
+-- Shared canonical building footprint validation used identically by Client BuildGhost and Server Build.
+-- Returns (true, "Valid") or (false, "OutOfBounds" | "TerrainBlocked" | "Occupied").
+function MapRegistry:validateBuildFootprint(mapId, x, z, sizeX, sizeZ)
+	local mapModule = self:get(mapId)
+	if not mapModule then
+		return false, "OutOfBounds"
+	end
+	local px = tonumber(x)
+	local pz = tonumber(z)
+	if not px or not pz then
+		return false, "OutOfBounds"
+	end
+	local halfX = math.max(1, (tonumber(sizeX) or 8) * 0.5)
+	local halfZ = math.max(1, (tonumber(sizeZ) or 8) * 0.5)
+
+	if not self:isInsideBounds(mapId, px - halfX, pz - halfZ)
+		or not self:isInsideBounds(mapId, px + halfX, pz - halfZ)
+		or not self:isInsideBounds(mapId, px - halfX, pz + halfZ)
+		or not self:isInsideBounds(mapId, px + halfX, pz + halfZ)
+	then
+		return false, "OutOfBounds"
+	end
+
+	local baseY = self:getElevation(mapId, px, pz)
+	for ix = -1, 1 do
+		local sx = px + ix * halfX
+		for iz = -1, 1 do
+			local sz = pz + iz * halfZ
+			if self:isBlocked(mapId, sx, sz) or self:isOnRamp(mapId, sx, sz) then
+				return false, "TerrainBlocked"
+			end
+			if math.abs(self:getElevation(mapId, sx, sz) - baseY) > 0.5 then
+				return false, "TerrainBlocked"
+			end
+		end
+	end
+
+	local resourceHalf = 3.5
+	for _, field in {"MineralNodes", "GasNodes"} do
+		local nodes = mapModule[field]
+		if typeof(nodes) == "table" then
+			for _, node in nodes do
+				local np = node.Position
+				if np and math.abs(px - np.X) < (halfX + resourceHalf) and math.abs(pz - np.Z) < (halfZ + resourceHalf) then
+					return false, "Occupied"
+				end
+			end
+		end
+	end
+
+	return true, "Valid"
 end
 
 return table.freeze(MapRegistry)

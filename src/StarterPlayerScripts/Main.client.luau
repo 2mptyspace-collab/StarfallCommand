@@ -138,6 +138,7 @@ local S: {[string]: any} = {
 	buildPlacementMode = false,
 	buildPlacementBuilding = nil,
 	buildGhostValid = false,
+	buildGhostReason = nil,
 	buildGhostPos = nil,
 	playerMinerals = 500,
 	playerGas = 150,
@@ -6332,24 +6333,40 @@ do
 		rallyVisual.beacon = beacon
 	end
 
-	-- 3D Translucent Build Placement Ghost Preview (green when valid & affordable, red when blocked/out-of-bounds/unaffordable)
+	-- 3D Translucent Build Placement Ghost Preview + Live Korean Reason Tag
+	-- Vivid green when valid & affordable, amber when terrain valid but low minerals, red when blocked/occupied/out-of-bounds.
 	local BUILDING_PREVIEW_SPEC: {[string]: {size: Vector3, cost: number, buildingType: string}} = {
-		["terra-command-center"] = {size = Vector3.new(12, 6, 12), cost = 400, buildingType = "CommandCenter"},
+		["terra-command-center"] = {size = Vector3.new(12, 5, 12), cost = 400, buildingType = "CommandCenter"},
 		["terra-supply-depot"] = {size = Vector3.new(8, 4, 8), cost = 100, buildingType = "SupplyDepot"},
 		["terra-barracks"] = {size = Vector3.new(10, 5, 10), cost = 150, buildingType = "Barracks"},
 	}
 
-	local buildGhostPart: Part? = nil
-	local buildGhostOutline: SelectionBox? = nil
+	local GHOST_COLOR_VALID = Color3.fromRGB(34, 211, 96)
+	local GHOST_COLOR_AMBER = Color3.fromRGB(245, 158, 11)
+	local GHOST_COLOR_INVALID = Color3.fromRGB(239, 68, 68)
+	local AIRCRAFT_UNIT_TYPES: {[string]: boolean} = {
+		Dropship = true,
+		Valkyrie = true,
+		Battlecruiser = true,
+	}
+
+	local buildGhost: {
+		part: Part?,
+		outline: SelectionBox?,
+		reasonGui: BillboardGui?,
+		reasonStroke: UIStroke?,
+		reasonLabel: TextLabel?,
+	} = {}
+
 	local function ensureBuildGhost(): Part
-		if buildGhostPart and buildGhostPart.Parent then
-			return buildGhostPart
+		if buildGhost.part and buildGhost.part.Parent then
+			return buildGhost.part
 		end
 		local ghost = Instance.new("Part")
 		ghost.Name = "BuildGhost"
 		ghost.Shape = Enum.PartType.Block
 		ghost.Material = Enum.Material.Neon
-		ghost.Color = Colors.EmeraldBright
+		ghost.Color = GHOST_COLOR_VALID
 		ghost.Transparency = 1
 		ghost.Anchored = true
 		ghost.CanCollide = false
@@ -6362,42 +6379,74 @@ do
 		local outline = Instance.new("SelectionBox")
 		outline.Name = "BuildGhostOutline"
 		outline.Adornee = ghost
-		outline.Color3 = Colors.EmeraldBright
+		outline.Color3 = GHOST_COLOR_VALID
 		outline.LineThickness = 0.08
 		outline.SurfaceTransparency = 0.72
-		outline.SurfaceColor3 = Colors.EmeraldBright
+		outline.SurfaceColor3 = GHOST_COLOR_VALID
 		outline.Visible = false
 		outline.Parent = ghost
 
-		buildGhostPart = ghost
-		buildGhostOutline = outline
+		local reasonGui = Instance.new("BillboardGui")
+		reasonGui.Name = "BuildGhostReasonGui"
+		reasonGui.Adornee = ghost
+		reasonGui.AlwaysOnTop = true
+		reasonGui.ResetOnSpawn = false
+		reasonGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		reasonGui.Size = UDim2.fromOffset(252, 32)
+		reasonGui.StudsOffset = Vector3.new(0, 5.5, 0)
+		reasonGui.MaxDistance = 320
+		reasonGui.Enabled = false
+		reasonGui.Parent = ghost
+
+		local badge = Instance.new("Frame")
+		badge.Name = "ReasonBadge"
+		badge.Size = UDim2.fromScale(1, 1)
+		badge.BackgroundColor3 = Color3.fromRGB(10, 14, 22)
+		badge.BackgroundTransparency = 0.14
+		badge.BorderSizePixel = 0
+		badge.Parent = reasonGui
+
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 6)
+		corner.Parent = badge
+
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = GHOST_COLOR_VALID
+		stroke.Thickness = 1.6
+		stroke.Parent = badge
+
+		local reasonLabel = Instance.new("TextLabel")
+		reasonLabel.Name = "ReasonLabel"
+		reasonLabel.Size = UDim2.new(1, -12, 1, -4)
+		reasonLabel.Position = UDim2.fromOffset(6, 2)
+		reasonLabel.BackgroundTransparency = 1
+		reasonLabel.Font = Enum.Font.GothamBold
+		reasonLabel.TextSize = 13
+		reasonLabel.TextColor3 = GHOST_COLOR_VALID
+		reasonLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+		reasonLabel.TextStrokeTransparency = 0.45
+		reasonLabel.TextXAlignment = Enum.TextXAlignment.Center
+		reasonLabel.TextYAlignment = Enum.TextYAlignment.Center
+		reasonLabel.TextTruncate = Enum.TextTruncate.AtEnd
+		reasonLabel.Text = ""
+		reasonLabel.Parent = badge
+
+		buildGhost.part = ghost
+		buildGhost.outline = outline
+		buildGhost.reasonGui = reasonGui
+		buildGhost.reasonStroke = stroke
+		buildGhost.reasonLabel = reasonLabel
 		return ghost
 	end
 
-	local function canPlaceClientPreview(mapId: string, pos: Vector3, size: Vector3, cost: number): (boolean, string?)
-		if S.playerMinerals < cost then
-			return false, "InsufficientMinerals"
-		end
-		if not MapRegistry:isInsideBounds(mapId, pos) then
-			return false, "OutOfBounds"
+	local function canPlaceClientPreview(mapId: string, pos: Vector3, size: Vector3, cost: number): (boolean, string)
+		-- Shared canonical map bounds, terrain, ramp, cliff-flatness & resource node validation (matches Server 1:1)
+		local fpOk, fpReason = MapRegistry:validateBuildFootprint(mapId, pos.X, pos.Z, size.X, size.Z)
+		if not fpOk then
+			return false, tostring(fpReason or "TerrainBlocked")
 		end
 		local halfX = size.X * 0.5
 		local halfZ = size.Z * 0.5
-		local checkPoints = {
-			pos,
-			Vector3.new(pos.X - halfX, pos.Y, pos.Z - halfZ),
-			Vector3.new(pos.X + halfX, pos.Y, pos.Z - halfZ),
-			Vector3.new(pos.X - halfX, pos.Y, pos.Z + halfZ),
-			Vector3.new(pos.X + halfX, pos.Y, pos.Z + halfZ),
-		}
-		for _, pt in checkPoints do
-			if not MapRegistry:isInsideBounds(mapId, pt) then
-				return false, "OutOfBounds"
-			end
-			if MapRegistry:isBlocked(mapId, pt) or MapRegistry:isResourcePosition(mapId, pt) then
-				return false, "Blocked"
-			end
-		end
 		local ignoreWorker: BasePart? = nil
 		for _, sel in S.selectedEntities do
 			if sel and sel.Parent and sel:GetAttribute("Owner") == player.UserId and sel:GetAttribute("Kind") == "Worker" then
@@ -6409,23 +6458,48 @@ do
 		if matchFolder then
 			for _, child in matchFolder:GetChildren() do
 				if child:IsA("BasePart") and child ~= ignoreWorker and not NON_ENTITY_NAMES[child.Name] then
-					if child:GetAttribute("EntityKind") ~= nil or child:GetAttribute("Owner") ~= nil or child:GetAttribute("Resource") ~= nil then
-						local padX = halfX + child.Size.X * 0.5 + 1.0
-						local padZ = halfZ + child.Size.Z * 0.5 + 1.0
-						if math.abs(child.Position.X - pos.X) < padX and math.abs(child.Position.Z - pos.Z) < padZ then
-							return false, "Occupied"
+					if child:GetAttribute("Owner") ~= nil then
+						local unitType = tostring(child:GetAttribute("UnitType") or "")
+						if not AIRCRAFT_UNIT_TYPES[unitType] then
+							local isBld = child:GetAttribute("Building") == true
+							local otherHalfX = if isBld then (child.Size.X * 0.5 + 1.0) else 1.6
+							local otherHalfZ = if isBld then (child.Size.Z * 0.5 + 1.0) else 1.6
+							if math.abs(child.Position.X - pos.X) < (halfX + otherHalfX)
+								and math.abs(child.Position.Z - pos.Z) < (halfZ + otherHalfZ)
+							then
+								return false, "Occupied"
+							end
 						end
 					end
 				end
 			end
 		end
-		return true, nil
+		if S.playerMinerals < cost then
+			return false, "InsufficientMinerals"
+		end
+		return true, "Valid"
+	end
+
+	local function getBuildStatusVisual(reason: string, cost: number): (Color3, string)
+		if reason == "Valid" then
+			return GHOST_COLOR_VALID, t("build.statusValid")
+		elseif reason == "InsufficientMinerals" then
+			return GHOST_COLOR_AMBER, t("build.statusInsufficientMinerals", {have = S.playerMinerals, need = cost})
+		elseif reason == "TerrainBlocked" then
+			return GHOST_COLOR_INVALID, t("build.statusTerrainBlocked")
+		elseif reason == "Occupied" then
+			return GHOST_COLOR_INVALID, t("build.statusOccupied")
+		elseif reason == "OutOfBounds" then
+			return GHOST_COLOR_INVALID, t("build.statusOutOfBounds")
+		end
+		return GHOST_COLOR_INVALID, t("cmd.buildPlacementInvalid")
 	end
 
 	local function updateBuildGhost(screenPosOverride: Vector2?)
 		if not S.buildPlacementMode or not matchUi.Visible then
-			if buildGhostPart then buildGhostPart.Transparency = 1 end
-			if buildGhostOutline then buildGhostOutline.Visible = false end
+			if buildGhost.part then buildGhost.part.Transparency = 1 end
+			if buildGhost.outline then buildGhost.outline.Visible = false end
+			if buildGhost.reasonGui then buildGhost.reasonGui.Enabled = false end
 			return
 		end
 		local bId = S.buildPlacementBuilding or S.selectedBuilding or "terra-barracks"
@@ -6433,23 +6507,37 @@ do
 		local screenPos = screenPosOverride or UserInputService:GetMouseLocation()
 		local groundPos = raycastGround(screenPos)
 		local mapId = S.activeMapMetadata and S.activeMapMetadata.MapId or "LostTemple"
-		local elevY = MapRegistry:getElevation(mapId, groundPos.X, groundPos.Z)
-		local snappedPos = Vector3.new(math.floor(groundPos.X + 0.5), elevY, math.floor(groundPos.Z + 0.5))
-		local ok = canPlaceClientPreview(mapId, snappedPos, spec.size, spec.cost)
+		local snappedX = math.floor(groundPos.X + 0.5)
+		local snappedZ = math.floor(groundPos.Z + 0.5)
+		local elevY = MapRegistry:getElevation(mapId, snappedX, snappedZ)
+		local snappedPos = Vector3.new(snappedX, elevY, snappedZ)
+		local ok, reason = canPlaceClientPreview(mapId, snappedPos, spec.size, spec.cost)
 
 		S.buildGhostPos = snappedPos
 		S.buildGhostValid = ok
+		S.buildGhostReason = reason
 
 		local ghost = ensureBuildGhost()
-		local previewColor = ok and Colors.EmeraldBright or Colors.CrimsonBright
+		local previewColor, statusText = getBuildStatusVisual(reason, spec.cost)
 		ghost.Size = spec.size
 		ghost.CFrame = CFrame.new(snappedPos.X, elevY + spec.size.Y * 0.5, snappedPos.Z)
 		ghost.Color = previewColor
-		ghost.Transparency = 0.56
-		if buildGhostOutline then
-			buildGhostOutline.Color3 = previewColor
-			buildGhostOutline.SurfaceColor3 = previewColor
-			buildGhostOutline.Visible = true
+		ghost.Transparency = 0.52
+		if buildGhost.outline then
+			buildGhost.outline.Color3 = previewColor
+			buildGhost.outline.SurfaceColor3 = previewColor
+			buildGhost.outline.Visible = true
+		end
+		if buildGhost.reasonGui then
+			buildGhost.reasonGui.StudsOffset = Vector3.new(0, spec.size.Y * 0.5 + 3.2, 0)
+			buildGhost.reasonGui.Enabled = true
+		end
+		if buildGhost.reasonStroke then
+			buildGhost.reasonStroke.Color = previewColor
+		end
+		if buildGhost.reasonLabel then
+			buildGhost.reasonLabel.TextColor3 = previewColor
+			buildGhost.reasonLabel.Text = statusText
 		end
 	end
 
@@ -6457,9 +6545,11 @@ do
 		S.buildPlacementMode = false
 		S.buildPlacementBuilding = nil
 		S.buildGhostValid = false
+		S.buildGhostReason = nil
 		S.buildGhostPos = nil
-		if buildGhostPart then buildGhostPart.Transparency = 1 end
-		if buildGhostOutline then buildGhostOutline.Visible = false end
+		if buildGhost.part then buildGhost.part.Transparency = 1 end
+		if buildGhost.outline then buildGhost.outline.Visible = false end
+		if buildGhost.reasonGui then buildGhost.reasonGui.Enabled = false end
 	end
 
 	Fn.startBuildPlacement = function(buildingId: string)
@@ -7156,10 +7246,21 @@ do
 				Fn.setCommandTab("CMD")
 			else
 				if UI.panFeedback then
-					UI.panFeedback.TextColor3 = Colors.CrimsonSoft
-					if S.playerMinerals < spec.cost then
-						UI.panFeedback.Text = t("match.insufficientMineralsToast")
+					local reason = tostring(S.buildGhostReason or "")
+					if reason == "InsufficientMinerals" then
+						UI.panFeedback.TextColor3 = Colors.Amber
+						UI.panFeedback.Text = t("build.toastInsufficientMinerals", {have = S.playerMinerals, need = spec.cost})
+					elseif reason == "TerrainBlocked" then
+						UI.panFeedback.TextColor3 = Colors.CrimsonSoft
+						UI.panFeedback.Text = t("build.toastTerrainBlocked")
+					elseif reason == "Occupied" then
+						UI.panFeedback.TextColor3 = Colors.CrimsonSoft
+						UI.panFeedback.Text = t("build.toastOccupied")
+					elseif reason == "OutOfBounds" then
+						UI.panFeedback.TextColor3 = Colors.CrimsonSoft
+						UI.panFeedback.Text = t("build.toastOutOfBounds")
 					else
+						UI.panFeedback.TextColor3 = Colors.CrimsonSoft
 						UI.panFeedback.Text = t("cmd.buildPlacementInvalid")
 					end
 				end
@@ -7876,6 +7977,8 @@ do
 			S.lastAlertPosition = nil
 			Fn.clearCommandModes()
 			if Fn.cancelBuildPlacement then Fn.cancelBuildPlacement() end
+			S.playerMinerals = 500
+			S.playerGas = 150
 			table.clear(S.selectedEntities)
 			S.activeCardTab = "EMPTY"
 			table.clear(S.touchPoints)
@@ -7916,6 +8019,9 @@ do
 			local maxSup = tonumber(update.maxSupply) or 200
 			S.playerMinerals = minVal
 			S.playerGas = gasVal
+			if S.buildPlacementMode then
+				updateBuildGhost(nil)
+			end
 			UI.mineralValLabel.Text = tostring(minVal)
 			UI.gasValLabel.Text = tostring(gasVal)
 			UI.supplyValLabel.Text = string.format("%d/%d", supVal, maxSup)
